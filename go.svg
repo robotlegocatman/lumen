@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid meet">
+  <!-- Lumen entry page for the jsDelivr link.
+       jsDelivr sends .html files as plain text, so Lumen's pages can't open from it directly.
+       This SVG can run script: it installs jsd-sw.js (a service worker for this folder), which hands
+       Lumen's pages to the browser as real web pages, then opens Lumen. -->
+  <rect width="100%" height="100%" fill="#030307"/>
+  <text x="200" y="95" text-anchor="middle" fill="#fff" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="700">lumen</text>
+  <text id="msg" x="200" y="125" text-anchor="middle" fill="#999" font-family="system-ui, -apple-system, sans-serif" font-size="11">Starting…</text>
+  <script><![CDATA[
+  (function () {
+    var msg = document.getElementById('msg');
+    function say(t) { msg.textContent = t; }
+    var target = new URL('LumenProxy/index.html' + location.search + location.hash, location.href).href;
+
+    if (!('serviceWorker' in navigator)) {
+      say('This browser has service workers turned off (Private Browsing blocks them).');
+      return;
+    }
+    navigator.serviceWorker.register(new URL('jsd-sw.js', location.href).href, { scope: new URL('./', location.href).pathname, updateViaCache: 'none' })
+      .then(function (reg) {
+        var w = reg.installing || reg.waiting || reg.active;
+        if (reg.active && reg.active.state === 'activated') return;
+        return new Promise(function (resolve, reject) {
+          var t = setTimeout(function () { reject(new Error('the worker did not start')); }, 20000);
+          w.addEventListener('statechange', function () {
+            if (w.state === 'activated') { clearTimeout(t); resolve(); }
+            if (w.state === 'redundant') { clearTimeout(t); reject(new Error('the worker failed to install')); }
+          });
+        });
+      })
+      .then(function () { say('Opening Lumen…'); location.replace(target); })
+      .catch(function (e) { say('Could not start Lumen: ' + (e && e.message || e)); });
+  })();
+  ]]></script>
+</svg>

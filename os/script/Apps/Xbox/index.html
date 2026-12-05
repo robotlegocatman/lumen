@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Xbox</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; width:100%; overflow:hidden; background:#000; font-family:system-ui,sans-serif; }
+  iframe { width:100%; height:100%; border:none; }
+  #ld { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:#888; background:#050507; z-index:2; }
+  #ld.err { color:#f87171; }
+  .spin { width:28px; height:28px; border:2px solid #333; border-top-color:#fff; border-radius:50%; animation:s 0.8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div id="ld"><div class="spin"></div><div id="ld-msg">Starting Lumen proxy…</div></div>
+  <iframe id="ifr" allowfullscreen allow="autoplay; fullscreen; gamepad; microphone; camera; clipboard-read; clipboard-write"></iframe>
+  <script src="/uv/uv.bundle.js"></script>
+  <script src="/uv/uv.config.js"></script>
+  <script>
+  (async function () {
+    var TARGET = 'https://www.xbox.com/en-US/play';
+    var ld = document.getElementById('ld');
+    var msg = document.getElementById('ld-msg');
+    var ifr = document.getElementById('ifr');
+
+    function setMsg(t, err) {
+      msg.textContent = t;
+      if (err) ld.classList.add('err');
+    }
+
+    function encodeUrl(url) {
+      try {
+        if (typeof Ultraviolet !== 'undefined' && Ultraviolet.codec && Ultraviolet.codec.xor) {
+          return Ultraviolet.codec.xor.encode(url);
+        }
+      } catch (e) {}
+      try {
+        if (self.__uv$config && typeof self.__uv$config.encodeUrl === 'function') {
+          return self.__uv$config.encodeUrl(url);
+        }
+      } catch (e) {}
+      return btoa(unescape(encodeURIComponent(url))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+
+    try {
+      if ('serviceWorker' in navigator) {
+        setMsg('Registering proxy…');
+        await navigator.serviceWorker.register('/uv/sw.js', { scope: '/uv/' });
+        await navigator.serviceWorker.ready;
+      }
+    } catch (e) {
+      setMsg('Proxy SW failed: ' + (e.message || e), true);
+      // still try load
+    }
+
+    var prefix = (self.__uv$config && self.__uv$config.prefix) || '/uv/service/';
+    var path = prefix + encodeUrl(TARGET);
+    setMsg('Loading Xbox…');
+    ifr.onload = function () { ld.style.display = 'none'; };
+    ifr.onerror = function () { setMsg('Failed to load frame', true); };
+    ifr.src = path;
+    // hide loader after a few seconds even if onload blocked by cross-origin
+    setTimeout(function () { ld.style.display = 'none'; }, 4000);
+  })();
+  </script>
+</body>
+</html>
