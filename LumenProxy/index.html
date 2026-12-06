@@ -7805,33 +7805,48 @@ if (!consoleBody) return;
             { id: 'col_gradient', category: 'color', name: 'Prism Gradient', desc: 'Animated tri-color starlight gradient', price: 250, cssClass: 'uname-gradient', swatch: 'linear-gradient(90deg,#38bdf8,#c084fc,#f472b6)' }
         ];
 
+        /* Lux lives on Lumen's chat server (/~chat/wallet, shop/*), tied to your chat account, so nobody can edit
+         * their balance. luxServerWallet is the server's latest answer; signed out, you have no Lux. The old
+         * browser-only wallet (LUX_STORAGE_KEY) isn't used anymore. */
+        let luxServerWallet = null;
+
         function loadLuxState() {
-            const fallback = {
-                lux: 100,
-                lastDailyClaim: Date.now(),
-                owned: [],
-                equipped: { accessory: null, effect: null, tag: null, color: null }
-            };
-            try {
-                const raw = localStorage.getItem(LUX_STORAGE_KEY);
-                if (!raw) {
-                    localStorage.setItem(LUX_STORAGE_KEY, JSON.stringify(fallback));
-                    return fallback;
-                }
-                const parsed = JSON.parse(raw);
-                return {
-                    lux: typeof parsed.lux === 'number' ? parsed.lux : 100,
-                    lastDailyClaim: typeof parsed.lastDailyClaim === 'number' ? parsed.lastDailyClaim : 0,
-                    owned: Array.isArray(parsed.owned) ? parsed.owned : [],
-                    equipped: Object.assign({ accessory: null, effect: null, tag: null, color: null }, parsed.equipped || {})
-                };
-            } catch (e) {
-                return fallback;
+            const w = luxServerWallet;
+            if (!w) {
+                return { lux: 0, lastDailyClaim: Date.now(), owned: [], redeemed: [], guest: true,
+                    equipped: { accessory: null, effect: null, tag: null, color: null } };
             }
+            return {
+                lux: w.lux,
+                lastDailyClaim: w.lastDailyClaim,
+                owned: w.owned.slice(),
+                redeemed: w.redeemed.slice(),
+                equipped: Object.assign({ accessory: null, effect: null, tag: null, color: null }, w.equipped)
+            };
         }
 
-        function saveLuxState(st) {
-            try { localStorage.setItem(LUX_STORAGE_KEY, JSON.stringify(st)); } catch (e) {}
+        function saveLuxState() { /* the server keeps Lux now */ }
+
+        // Every Lux change goes through the server; it answers with the new wallet.
+        async function luxCall(path, body) {
+            const r = await getSupabase().lumen.call(path, body ? { method: 'POST', body } : {});
+            if (r.data && r.data.wallet) luxServerWallet = r.data.wallet;
+            renderLuxShop();
+            if (typeof updateChatUserUI === 'function') updateChatUserUI();
+            return r;
+        }
+
+        async function refreshLuxWallet() {
+            const sb = getSupabase();
+            if (!sb.lumen.signedIn()) { luxServerWallet = null; renderLuxShop(); return; }
+            await luxCall('wallet');
+        }
+
+        function luxNeedsSignIn() {
+            if (luxServerWallet) return false;
+            alert('Sign in to Lumen Chat to use Lux. Your Lux and items are saved to your account.');
+            if (typeof setView === 'function') setView('chat');
+            return true;
         }
 
         function getEquippedCosmetics() {
@@ -7863,15 +7878,16 @@ if (!consoleBody) return;
 
             const balEl = document.getElementById('shopLuxBalance');
             const chatBalEl = document.getElementById('chatLuxBalance');
-            if (balEl) balEl.textContent = `✦ ${st.lux} Lux`;
-            if (chatBalEl) chatBalEl.textContent = `✦ ${st.lux} Lux`;
+            const balText = st.guest ? 'Sign in for Lux' : `✦ ${st.lux} Lux`;
+            if (balEl) balEl.textContent = balText;
+            if (chatBalEl) chatBalEl.textContent = balText;
 
-            const claimable = canClaimDailyLux(st);
+            const claimable = !st.guest && canClaimDailyLux(st);
             ['shopDailyBtn', 'chatDailyBtn'].forEach(btnId => {
                 const btn = document.getElementById(btnId);
                 if (!btn) return;
-                btn.disabled = !claimable;
-                btn.textContent = claimable ? `Claim Daily +${LUX_DAILY_AMOUNT} Lux` : formatDailyCooldown(st);
+                btn.disabled = !st.guest && !claimable;
+                btn.textContent = st.guest ? 'Sign in to earn Lux' : (claimable ? `Claim Daily +${LUX_DAILY_AMOUNT} Lux` : formatDailyCooldown(st));
             });
 
             // Update Live Preview
@@ -7967,23 +7983,19 @@ if (!consoleBody) return;
 
                 const actionBtn = card.querySelector('button');
                 if (actionBtn && (!item.unbuyable || owned)) {
-                    actionBtn.addEventListener('click', () => {
+                    actionBtn.addEventListener('click', async () => {
+                        if (luxNeedsSignIn()) return;
                         const cur = loadLuxState();
+                        actionBtn.disabled = true;
+                        let r;
                         if (!cur.owned.includes(item.id)) {
                             if (item.unbuyable) return;
-                            if (cur.lux < item.price) {
-                                alert(`Not enough Lux! You need ✦ ${item.price} Lux (you have ✦ ${cur.lux} Lux). Claim your daily +100 Lux!`);
-                                return;
-                            }
-                            cur.lux -= item.price;
-                            cur.owned.push(item.id);
-                            cur.equipped[item.category] = item.id;
+                            r = await luxCall('shop/buy', { item: item.id });
                         } else {
-                            cur.equipped[item.category] = (cur.equipped[item.category] === item.id) ? null : item.id;
+                            r = await luxCall('shop/equip', { category: item.category, item: cur.equipped[item.category] === item.id ? null : item.id });
                         }
-                        saveLuxState(cur);
-                        renderLuxShop();
-                        if (typeof updateChatUserUI === 'function') updateChatUserUI();
+                        actionBtn.disabled = false;
+                        if (r.error) alert(r.error.message);
                     });
                 }
 
@@ -7991,13 +8003,11 @@ if (!consoleBody) return;
             });
         }
 
-        function claimDailyLuxReward() {
-            const st = loadLuxState();
-            if (!canClaimDailyLux(st)) return;
-            st.lux += LUX_DAILY_AMOUNT;
-            st.lastDailyClaim = Date.now();
-            saveLuxState(st);
-            renderLuxShop();
+        async function claimDailyLuxReward() {
+            if (luxNeedsSignIn()) return;
+            if (!canClaimDailyLux(loadLuxState())) return;
+            const r = await luxCall('wallet/daily', {});
+            if (r.error) alert(r.error.message);
         }
 
         document.querySelectorAll('#shopCatTabs .shop-cat-btn').forEach(btn => {
@@ -8031,12 +8041,10 @@ if (!consoleBody) return;
 
         const shopUnequipAllBtn = document.getElementById('shopUnequipAllBtn');
         if (shopUnequipAllBtn) {
-            shopUnequipAllBtn.addEventListener('click', () => {
-                const st = loadLuxState();
-                st.equipped = { accessory: null, effect: null, tag: null, color: null };
-                saveLuxState(st);
-                renderLuxShop();
-                if (typeof updateChatUserUI === 'function') updateChatUserUI();
+            shopUnequipAllBtn.addEventListener('click', async () => {
+                if (luxNeedsSignIn()) return;
+                const r = await luxCall('shop/equip', { clear: true });
+                if (r.error) alert(r.error.message);
             });
         }
 
@@ -8067,10 +8075,14 @@ if (!consoleBody) return;
             const err = message => ({ message: message || 'Could not reach the chat server.' });
 
             function save(next) {
+                const changed = !!session !== !!next || (session && next && session.token !== next.token);
                 session = next;
                 if (next) localStorage.setItem(LUMEN_CHAT_SESSION, JSON.stringify(next));
                 else localStorage.removeItem(LUMEN_CHAT_SESSION);
-                channels.forEach(ch => ch._reconnect());
+                if (changed) {
+                    channels.forEach(ch => ch._reconnect());
+                    if (typeof refreshLuxWallet === 'function') setTimeout(refreshLuxWallet, 0);
+                }
             }
 
             async function api(path, { method = 'GET', body } = {}) {
@@ -8083,7 +8095,18 @@ if (!consoleBody) return;
                 } catch (e) {
                     return { error: err() };
                 }
-                if (res.status === 401 && session && path !== 'login' && path !== 'signup') save(null);
+                if (res.status === 401 && session && path !== 'login' && path !== 'signup') {
+                    // Signed out on the server (or banned): show the sign-in form with the reason.
+                    save(null);
+                    if (typeof sbUser !== 'undefined' && sbUser) {
+                        sbUser = null; sbProfile = null;
+                        try {
+                            updateChatUserUI();
+                            chatAuthStatus.textContent = (data && data.error) || 'Please sign in again.';
+                            chatAuthStatus.className = 'status-msg error';
+                        } catch (e) {}
+                    }
+                }
                 if (!res.ok) return { error: err(data && data.error) };
                 return { data };
             }
@@ -8108,6 +8131,7 @@ if (!consoleBody) return;
                         return { data: { session: session ? { user: asUser(session.user) } : null }, error: null };
                     }
                     session.user = r.data.user;
+                    localStorage.setItem(LUMEN_CHAT_SESSION, JSON.stringify(session));
                     return { data: { session: { user: asUser(r.data.user) } }, error: null };
                 },
                 async signOut() {
@@ -8196,7 +8220,9 @@ if (!consoleBody) return;
                         sock.onmessage = (e) => {
                             if (e.data === 'pong') return;
                             let msg; try { msg = JSON.parse(e.data); } catch (x) { return; }
-                            handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new }); } catch (x) {} } });
+                            // Banned while here: asking the server again signs this page out and shows the reason.
+                            if (msg.event === 'SIGNED_OUT') { closed = true; api('me'); return; }
+                            handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
                         };
                         sock.onclose = () => {
                             clearInterval(pinger);
@@ -8207,13 +8233,37 @@ if (!consoleBody) return;
                 return ch;
             }
 
-            return { auth, from, channel, removeChannel(ch) { if (ch && ch._close) ch._close(); return Promise.resolve('ok'); } };
+            // Lumen's own extras (not Supabase calls): Lux, moderation, your role.
+            const lumen = {
+                call: api,
+                signedIn: () => !!session,
+                user: () => session ? session.user : null,
+                role: () => (session && session.user && session.user.role) || 'user',
+                isMod: () => !!session && ['mod', 'owner'].includes(session.user.role),
+                async refreshMe() { if (session) { const r = await api('me'); if (r.data && r.data.user) { session.user = r.data.user; save(session); } } }
+            };
+
+            return { auth, from, channel, lumen, removeChannel(ch) { if (ch && ch._close) ch._close(); return Promise.resolve('ok'); } };
         }
 
-        // Video parties need the old server, so hide their buttons for now.
-        (function hidePartyButtons() {
+        // Video parties need the old server, so hide their buttons for now. Also: OWNER/MOD badges and the message menu.
+        (function chatExtraStyles() {
             const st = document.createElement('style');
-            st.textContent = '#chatStartPartyBtn, .friend-dm-item .friend-mini-btn.accept { display: none !important; }';
+            st.textContent = `
+                #chatStartPartyBtn, .friend-dm-item .friend-mini-btn.accept { display: none !important; }
+                .lumen-nametag.tag-role-owner { background: linear-gradient(120deg, #f59e0b, #facc15); color: #1c1402; }
+                .lumen-nametag.tag-role-mod { background: #16a34a; color: #f0fdf4; }
+                .chat-msg { position: relative; }
+                .chat-msg-tools { position: absolute; top: 2px; right: 6px; display: none; gap: 4px; z-index: 3; }
+                .chat-msg.own .chat-msg-tools { right: auto; left: 6px; }
+                .chat-msg:hover .chat-msg-tools, .chat-msg-tools:focus-within { display: flex; }
+                .chat-msg-tools button { font: 600 0.7rem/1 inherit; padding: 4px 7px; border-radius: 6px; cursor: pointer;
+                    border: 1px solid rgba(255,255,255,0.14); background: rgba(20,20,24,0.92); color: #e4e4e7; }
+                .chat-msg-tools button:hover { background: rgba(60,60,70,0.95); }
+                .chat-msg-tools button.danger { color: #fca5a5; border-color: rgba(248,113,113,0.4); }
+                .chat-msg-tools select { font: 600 0.7rem/1 inherit; padding: 3px 4px; border-radius: 6px;
+                    border: 1px solid rgba(255,255,255,0.14); background: rgba(20,20,24,0.92); color: #e4e4e7; }
+            `;
             document.head.appendChild(st);
         })();
 
@@ -8226,6 +8276,118 @@ if (!consoleBody) return;
         function getSupabase() {
             if (!sbClient) sbClient = createLumenChatClient();
             return sbClient;
+        }
+        // Signed in from an earlier visit: load the Lux wallet now (the chat itself loads when you open Chat).
+        refreshLuxWallet();
+
+        // Moderation from the chat: the message menu and /commands both end up here.
+        async function chatModAction(path, body) {
+            const r = await getSupabase().lumen.call(path, { method: 'POST', body });
+            chatSystemNote(r.error ? r.error.message : (r.data.message || 'Done.'), !!r.error);
+            return r;
+        }
+
+        function chatSystemNote(text, isError) {
+            const n = document.createElement('div');
+            n.className = 'ai-bubble sys';
+            if (isError) n.style.color = 'var(--danger)';
+            n.textContent = text;
+            chatFeed.appendChild(n);
+            chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function parseDuration(s) {
+            const m = /^(\d+)\s*(m|min|h|hr|d|w)?$/i.exec(String(s || '').trim());
+            if (!m) return null;
+            const n = parseInt(m[1], 10), u = (m[2] || 'm').toLowerCase();
+            return n * (u.startsWith('h') ? 60 : u === 'd' ? 1440 : u === 'w' ? 10080 : 1);
+        }
+
+        // /commands typed in the message box. Returns true if it was one.
+        async function runChatCommand(text) {
+            const [cmd, who, ...rest] = text.slice(1).split(/\s+/);
+            const c = (cmd || '').toLowerCase();
+            const lumen = getSupabase().lumen;
+            const known = ['timeout', 'untimeout', 'ban', 'banpurge', 'unban', 'mod', 'unmod', 'modlist', 'modlog', 'help'];
+            if (!known.includes(c)) return false;
+            if (c === 'help') {
+                chatSystemNote(lumen.isMod()
+                    ? 'Mod commands: /timeout name 10m|2h|1d [reason] · /untimeout name · /ban name [reason] · /banpurge name [reason] (also deletes their messages) · /unban name · /modlist · /modlog' + (lumen.role() === 'owner' ? ' · /mod name · /unmod name' : '') + '. Hover a message for Delete, Timeout and Ban.'
+                    : 'Hover over one of your messages to delete it. /clear empties your screen.');
+                return true;
+            }
+            if (!lumen.isMod()) { chatSystemNote('Only moderators can use /' + c + '.', true); return true; }
+            if (c === 'modlist') {
+                const r = await lumen.call('mod/list');
+                if (r.error) { chatSystemNote(r.error.message, true); return true; }
+                const d = r.data;
+                chatSystemNote('Staff: ' + (d.mods.map(m => m.username + ' (' + m.role + ')').join(', ') || 'none')
+                    + ' · Banned: ' + (d.banned.map(b => b.username + (b.reason ? ' — ' + b.reason : '')).join(', ') || 'none')
+                    + ' · Timed out: ' + (d.timedOut.map(t => t.username + ' until ' + new Date(t.until).toLocaleString()).join(', ') || 'none'));
+                return true;
+            }
+            if (c === 'modlog') {
+                const r = await lumen.call('mod/log');
+                if (r.error) { chatSystemNote(r.error.message, true); return true; }
+                chatSystemNote(r.data.log.slice(0, 15).map(l => new Date(l.at).toLocaleString() + ' — ' + l.actor + ': ' + l.action + ' ' + l.target + (l.detail ? ' (' + l.detail + ')' : '')).join('\n') || 'No mod actions yet.');
+                return true;
+            }
+            if (!who) { chatSystemNote('Who? Example: /' + c + ' someone' + (c === 'timeout' ? ' 10m' : ''), true); return true; }
+            if (c === 'timeout') {
+                const minutes = parseDuration(rest[0]);
+                if (!minutes) { chatSystemNote('How long? Example: /timeout ' + who + ' 10m (m = minutes, h = hours, d = days, w = weeks)', true); return true; }
+                await chatModAction('mod/timeout', { user: who, minutes, reason: rest.slice(1).join(' ') });
+            } else if (c === 'untimeout') await chatModAction('mod/timeout', { user: who, minutes: 0 });
+            else if (c === 'ban' || c === 'banpurge') await chatModAction('mod/ban', { user: who, reason: rest.join(' '), purge: c === 'banpurge' });
+            else if (c === 'unban') await chatModAction('mod/unban', { user: who });
+            else if (c === 'mod' || c === 'unmod') await chatModAction('mod/role', { user: who, role: c === 'mod' ? 'mod' : 'user' });
+            return true;
+        }
+
+        // The little menu that shows when you hover a message.
+        function addMessageTools(wrap, row) {
+            const lumen = getSupabase().lumen;
+            const me = lumen.user();
+            if (!me || !row.id || row.type !== 'text') return;
+            const own = row.user_id === me.id;
+            const rank = { user: 0, mod: 1, owner: 2 };
+            const canMod = lumen.isMod() && !own && rank[row.role || 'user'] < rank[lumen.role()];
+            if (!own && !canMod) return;
+            const tools = document.createElement('div');
+            tools.className = 'chat-msg-tools';
+            const btn = (label, fn, danger) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.textContent = label;
+                if (danger) b.className = 'danger';
+                b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+                tools.appendChild(b);
+            };
+            btn('Delete', async () => {
+                const r = await getSupabase().lumen.call('delete-message', { method: 'POST', body: { id: row.id } });
+                if (r.error) chatSystemNote(r.error.message, true); else wrap.remove();
+            }, true);
+            if (canMod) {
+                const sel = document.createElement('select');
+                sel.title = 'Time out ' + row.username;
+                sel.innerHTML = '<option value="">Timeout…</option><option value="5">5 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option><option value="10080">1 week</option>';
+                sel.addEventListener('click', e => e.stopPropagation());
+                sel.addEventListener('change', async () => {
+                    const minutes = parseInt(sel.value, 10);
+                    sel.value = '';
+                    if (!minutes) return;
+                    const reason = prompt('Reason for timing out ' + row.username + ' (optional):', '');
+                    if (reason === null) return;
+                    await chatModAction('mod/timeout', { user: row.user_id, minutes, reason });
+                });
+                tools.appendChild(sel);
+                btn('Ban', async () => {
+                    const reason = prompt('Ban ' + row.username + '? They can’t sign in again until unbanned.\nReason (optional):', '');
+                    if (reason === null) return;
+                    const purge = confirm('Also delete all of ' + row.username + '’s messages?');
+                    await chatModAction('mod/ban', { user: row.user_id, reason, purge });
+                }, true);
+            }
+            wrap.appendChild(tools);
         }
 
         const chatAuthWrap = document.getElementById('chatAuthWrap');
@@ -8929,7 +9091,12 @@ if (!consoleBody) return;
             wrap.className = 'chat-msg' + (isOwn ? ' own' : '');
             if (row.id) wrap.dataset.msgId = String(row.id);
 
-            const eq = (isOwn && typeof getEquippedCosmetics === 'function') ? getEquippedCosmetics() : {};
+            // The cosmetics the sender had on when they sent it (from the server), so everyone sees them.
+            const byId = id => (id && SHOP_CATALOG.find(i => i.id === id)) || null;
+            const rc = row.cosmetics || {};
+            const eq = row.cosmetics
+                ? { accessory: byId(rc.accessory), effect: byId(rc.effect), tag: byId(rc.tag), color: byId(rc.color) }
+                : ((isOwn && typeof getEquippedCosmetics === 'function') ? getEquippedCosmetics() : {});
             const avWrap = document.createElement('div');
             avWrap.className = 'lumen-pfp-wrap sm';
             if (eq.accessory) {
@@ -8949,8 +9116,10 @@ if (!consoleBody) return;
             const meta = document.createElement('div');
             meta.className = 'chat-msg-meta';
             const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '');
+            const roleHtml = row.role === 'owner' ? '<span class="lumen-nametag tag-role-owner">OWNER</span>'
+                : row.role === 'mod' ? '<span class="lumen-nametag tag-role-mod">MOD</span>' : '';
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
-            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${tagHtml}<span>${ts}</span>`;
+            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span>${ts}</span>`;
 
             body.appendChild(meta);
 
@@ -8989,6 +9158,7 @@ if (!consoleBody) return;
 
             wrap.appendChild(avWrap);
             wrap.appendChild(body);
+            addMessageTools(wrap, row);
 
             chatFeed.appendChild(wrap);
             chatFeed.scrollTop = chatFeed.scrollHeight;
@@ -9067,6 +9237,21 @@ if (!consoleBody) return;
                         }
                     }
                 )
+                .on(
+                    'postgres_changes',
+                    {
+                        event: 'DELETE',
+                        schema: 'public',
+                        table: 'chat_messages',
+                        filter: 'channel=eq.' + currentChatRoom
+                    },
+                    (payload) => {
+                        // A message deleted by its author or a moderator disappears for everyone.
+                        const id = payload.old && payload.old.id;
+                        const el = id && chatFeed.querySelector(`[data-msg-id="${id}"]`);
+                        if (el) el.remove();
+                    }
+                )
                 .subscribe();
         }
 
@@ -9085,6 +9270,7 @@ if (!consoleBody) return;
             }
 
             if (!sb || !sbUser) return;
+            if (text.startsWith('/') && await runChatCommand(text)) return;
             const uname = getDisplayName(sbUser, sbProfile);
 
             const { data, error } = await sb
@@ -9202,46 +9388,27 @@ if (!consoleBody) return;
                 });
             }
 
-            const PROMO_CODES = {
-                'LIMITED500': { lux: 500, items: ['tag_mythic', 'acc_exclusive_antlers', 'fx_exclusive_prism', 'col_exclusive_prism'], msg: 'LIMITED CODE REDEEMED: +500 Lux & ALL Exclusive Cosmetics (Mythic Tag, Antlers, Prism Halo & Gradient Color) unlocked!' },
-                'CHRISTMAS':  { lux: 250, item: 'acc_santa',  msg: 'Redeemed CHRISTMAS: +250 Lux & Festive Santa Hat unlocked!' },
-                'SANTA':      { lux: 150, item: 'acc_antlers',msg: 'Redeemed SANTA: +150 Lux & Frost Reindeer Antlers unlocked!' },
-                'UPDATE':     { lux: 200, item: 'fx_aurora',  msg: 'Redeemed UPDATE: +200 Lux & Aurora Ring unlocked!' },
-                'HOLIDAY':    { lux: 200, item: null,         msg: 'Redeemed HOLIDAY: +200 Lux!' },
-                'LUMEN':      { lux: 100, item: null,         msg: 'Redeemed LUMEN: +100 Lux!' }
-            };
-
+            // Promo codes are checked by Lumen's chat server (PROMO_CODES in router/src/chat.js), once per account.
             const redeemBtn = document.getElementById('shopRedeemBtn');
             const codeInput = document.getElementById('shopCodeInput');
             const codeStatus = document.getElementById('shopCodeStatus');
 
             if (redeemBtn && codeInput && codeStatus) {
-                redeemBtn.addEventListener('click', () => {
+                redeemBtn.addEventListener('click', async () => {
                     const code = (codeInput.value || '').trim().toUpperCase();
-                    if (!code || !PROMO_CODES[code]) {
-                        codeStatus.style.color = '#f87171';
-                        codeStatus.textContent = 'Invalid or expired promo code.';
+                    if (!code) return;
+                    if (luxNeedsSignIn()) return;
+                    redeemBtn.disabled = true;
+                    const r = await luxCall('wallet/redeem', { code });
+                    redeemBtn.disabled = false;
+                    if (r.error) {
+                        codeStatus.style.color = /already/i.test(r.error.message) ? '#fbbf24' : '#f87171';
+                        codeStatus.textContent = r.error.message;
                         return;
                     }
-                    const st = loadLuxState();
-                    st.redeemed = Array.isArray(st.redeemed) ? st.redeemed : [];
-                    if (st.redeemed.includes(code)) {
-                        codeStatus.style.color = '#fbbf24';
-                        codeStatus.textContent = 'You already redeemed this code!';
-                        return;
-                    }
-                    const reward = PROMO_CODES[code];
-                    st.lux += reward.lux;
-                    const itemsToAdd = reward.items || (reward.item ? [reward.item] : []);
-                    itemsToAdd.forEach(it => {
-                        if (!st.owned.includes(it)) st.owned.push(it);
-                    });
-                    st.redeemed.push(code);
-                    saveLuxState(st);
-                    renderLuxShop();
                     codeInput.value = '';
                     codeStatus.style.color = '#34d399';
-                    codeStatus.textContent = reward.msg;
+                    codeStatus.textContent = r.data.message;
                 });
             }
         })();
