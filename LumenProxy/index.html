@@ -3782,7 +3782,6 @@ body.low-detail #loadingStarCanvas {
 }
 
 </style>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style id="lumen-chrome-dock-ui">
 /* Show Santa hat & festive logo glow ONLY when Christmas wallpaper/theme is active */
@@ -8047,9 +8046,176 @@ if (!consoleBody) return;
         if (chatOpenShopBtn) chatOpenShopBtn.addEventListener('click', () => setView('shop'));
         renderLuxShop();
 
-        /* ========== 10. SUPABASE ACCOUNT & LIVE COMMUNITY CHAT ========== */
-        const SUPABASE_URL = 'https://aewmxslhouuihfqdtzzb.supabase.co';
-        const SUPABASE_KEY = localStorage.getItem('lumen_supabase_anon') || 'sb_publishable_P-Y9ZYnvTP3Cz71uf-nrDw_kbIscDH1';
+        /* ========== 10. ACCOUNTS & LIVE COMMUNITY CHAT ========== */
+        /* LUMEN CHAT CLIENT. The chat used to run on a Supabase project that isn't ours. It now runs on our own
+         * server at /~chat/ (the router Worker's LumenChat Durable Object, robotlegocatman/singlefile router/src/chat.js).
+         * This client answers the same calls the chat code below makes (sb.auth.*, sb.from(...), sb.channel(...)),
+         * so the screens didn't change. Video parties aren't on the new server yet, so their buttons are hidden. */
+        const LUMEN_CHAT_BASE = (/(^|\.)(poop\.skin|moderncentral\.net)$/i.test(location.hostname)
+            && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
+            ? location.origin + '/~chat/' : 'https://trymy.poop.skin/~chat/';
+        const LUMEN_CHAT_SESSION = 'lumen_chat_session';
+
+        function createLumenChatClient() {
+            let session = null;
+            try { session = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null'); } catch (e) {}
+            const channels = new Set();
+
+            const asUser = u => u ? { id: u.id, email: u.username.toLowerCase() + '@users.lumen.app', user_metadata: { username: u.username } } : null;
+            const asProfile = u => u ? { id: u.id, username: u.username } : null;
+            const nameFromEmail = email => String(email || '').split('@')[0];
+            const err = message => ({ message: message || 'Could not reach the chat server.' });
+
+            function save(next) {
+                session = next;
+                if (next) localStorage.setItem(LUMEN_CHAT_SESSION, JSON.stringify(next));
+                else localStorage.removeItem(LUMEN_CHAT_SESSION);
+                channels.forEach(ch => ch._reconnect());
+            }
+
+            async function api(path, { method = 'GET', body } = {}) {
+                const headers = { 'content-type': 'application/json' };
+                if (session && session.token) headers.authorization = 'Bearer ' + session.token;
+                let res, data = null;
+                try {
+                    res = await fetch(LUMEN_CHAT_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+                    data = await res.json().catch(() => null);
+                } catch (e) {
+                    return { error: err() };
+                }
+                if (res.status === 401 && session && path !== 'login' && path !== 'signup') save(null);
+                if (!res.ok) return { error: err(data && data.error) };
+                return { data };
+            }
+
+            async function signIn(path, username, password) {
+                const r = await api(path, { method: 'POST', body: { username, password } });
+                if (r.error) return { data: { user: null, session: null }, error: r.error };
+                save({ token: r.data.token, user: r.data.user });
+                const user = asUser(r.data.user);
+                return { data: { user, session: { user } }, error: null };
+            }
+
+            const auth = {
+                signUp: ({ email, password, options }) =>
+                    signIn('signup', (options && options.data && options.data.username) || nameFromEmail(email), password),
+                signInWithPassword: ({ email, password }) => signIn('login', nameFromEmail(email), password),
+                async getSession() {
+                    if (!session) return { data: { session: null }, error: null };
+                    const r = await api('me');
+                    if (r.error || !r.data || !r.data.user) {
+                        // Offline: keep the saved sign-in; signed out on the server: forget it.
+                        return { data: { session: session ? { user: asUser(session.user) } : null }, error: null };
+                    }
+                    session.user = r.data.user;
+                    return { data: { session: { user: asUser(r.data.user) } }, error: null };
+                },
+                async signOut() {
+                    if (session) await api('logout', { method: 'POST' });
+                    save(null);
+                    return { error: null };
+                }
+            };
+
+            // sb.from(table): just the queries Lumen's chat, profile and friends code makes.
+            function from(table) {
+                const q = { op: 'select', eq: {}, ilike: {}, row: null, limit: 100, single: false };
+                const run = async () => {
+                    if (table === 'profiles') {
+                        if (q.op === 'upsert') return { data: session ? asProfile(session.user) : null, error: session ? null : err('Sign in first.') };
+                        if (q.op !== 'select') return { data: null, error: null };
+                        if (!session) return { data: null, error: null };
+                        if (q.eq.id && session.user && q.eq.id === session.user.id) return { data: asProfile(session.user), error: null };
+                        const qs = q.eq.id ? 'id=' + encodeURIComponent(q.eq.id) : q.ilike.username ? 'name=' + encodeURIComponent(q.ilike.username) : '';
+                        if (!qs) return { data: null, error: null };
+                        const r = await api('profile?' + qs);
+                        return r.error ? { data: null, error: r.error } : { data: r.data.profile, error: null };
+                    }
+                    if (table === 'chat_messages') {
+                        if (q.op === 'select') {
+                            if (!q.eq.channel) return { data: [], error: null };
+                            const r = await api('messages?channel=' + encodeURIComponent(q.eq.channel) + '&limit=' + q.limit);
+                            return r.error ? { data: null, error: r.error } : { data: r.data.messages, error: null };
+                        }
+                        if (q.op === 'insert') {
+                            const r = await api('messages', { method: 'POST', body: { channel: q.row.channel, content: q.row.content, type: q.row.type || 'text' } });
+                            return r.error ? { data: null, error: r.error } : { data: r.data.message, error: null };
+                        }
+                    }
+                    return { data: null, error: err('Not available on this server.') };
+                };
+                const b = {
+                    select() { return b; }, order() { return b; }, or() { return b; }, neq() { return b; }, in() { return b; },
+                    eq(k, v) { q.eq[k] = v; return b; },
+                    ilike(k, v) { q.ilike[k] = v; return b; },
+                    limit(n) { q.limit = n; return b; },
+                    insert(row) { q.op = 'insert'; q.row = Array.isArray(row) ? row[0] : row; return b; },
+                    upsert(row) { q.op = 'upsert'; q.row = row; return b; },
+                    update(row) { q.op = 'update'; q.row = row; return b; },
+                    delete() { q.op = 'delete'; return b; },
+                    single() { q.single = true; return b; },
+                    maybeSingle() { q.single = true; return b; },
+                    then(resolve, reject) { return run().then(resolve, reject); }
+                };
+                return b;
+            }
+
+            // sb.channel(name).on('postgres_changes', {event, table, filter}, cb).subscribe(): live chat_messages inserts
+            // for one room, over a WebSocket to /~chat/ws (reconnects by itself).
+            function channel() {
+                const handlers = [];
+                let room = null, ws = null, closed = false, retry = 0, timer = null, pinger = null;
+                const ch = {
+                    on(type, filter, cb) {
+                        if (type === 'postgres_changes' && filter && filter.table === 'chat_messages') {
+                            const m = /^channel=eq\.(.+)$/.exec(filter.filter || '');
+                            if (m) room = m[1];
+                            handlers.push({ event: filter.event, cb });
+                        }
+                        return ch;
+                    },
+                    subscribe() { channels.add(ch); ch._reconnect(); return ch; },
+                    unsubscribe() { ch._close(); return Promise.resolve('ok'); },
+                    send() { return Promise.resolve('ok'); },
+                    track() { return Promise.resolve('ok'); },
+                    _close() {
+                        closed = true; channels.delete(ch); clearTimeout(timer); clearInterval(pinger);
+                        if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+                    },
+                    async _reconnect() {
+                        if (closed || !room) return;
+                        clearTimeout(timer); clearInterval(pinger);
+                        if (ws) { const old = ws; ws = null; try { old.close(); } catch (e) {} }
+                        if (!session) return; // connects when someone signs in
+                        const r = await api('ticket', { method: 'POST', body: { channel: room } });
+                        if (closed) return;
+                        if (r.error) { timer = setTimeout(() => ch._reconnect(), Math.min(30000, 2000 * ++retry)); return; }
+                        const sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'ws?ticket=' + encodeURIComponent(r.data.ticket));
+                        ws = sock;
+                        sock.onopen = () => { retry = 0; pinger = setInterval(() => { try { sock.send('ping'); } catch (e) {} }, 25000); };
+                        sock.onmessage = (e) => {
+                            if (e.data === 'pong') return;
+                            let msg; try { msg = JSON.parse(e.data); } catch (x) { return; }
+                            handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new }); } catch (x) {} } });
+                        };
+                        sock.onclose = () => {
+                            clearInterval(pinger);
+                            if (ws === sock && !closed) { ws = null; timer = setTimeout(() => ch._reconnect(), Math.min(30000, 1000 * 2 ** retry++)); }
+                        };
+                    }
+                };
+                return ch;
+            }
+
+            return { auth, from, channel, removeChannel(ch) { if (ch && ch._close) ch._close(); return Promise.resolve('ok'); } };
+        }
+
+        // Video parties need the old server, so hide their buttons for now.
+        (function hidePartyButtons() {
+            const st = document.createElement('style');
+            st.textContent = '#chatStartPartyBtn, .friend-dm-item .friend-mini-btn.accept { display: none !important; }';
+            document.head.appendChild(st);
+        })();
 
         let sbClient = null;
 
@@ -8058,10 +8224,7 @@ if (!consoleBody) return;
         let authMode = 'login'; // 'login' | 'signup'
 
         function getSupabase() {
-            const key = localStorage.getItem('lumen_supabase_anon') || SUPABASE_KEY;
-            if (!sbClient && window.supabase && typeof window.supabase.createClient === 'function') {
-                sbClient = window.supabase.createClient(SUPABASE_URL, key);
-            }
+            if (!sbClient) sbClient = createLumenChatClient();
             return sbClient;
         }
 
