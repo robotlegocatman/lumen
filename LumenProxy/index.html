@@ -4451,9 +4451,11 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 </div>
 
                 <div class="chat-channels-label">Channels</div>
-                <button type="button" class="chat-channel-btn active" data-channel="general"># general</button>
-                <button type="button" class="chat-channel-btn" data-channel="gaming"># gaming</button>
-                <button type="button" class="chat-channel-btn" data-channel="off-topic"># off-topic</button>
+                <div id="chatChannelList">
+                    <button type="button" class="chat-channel-btn active" data-channel="general"># general</button>
+                    <button type="button" class="chat-channel-btn" data-channel="gaming"># gaming</button>
+                    <button type="button" class="chat-channel-btn" data-channel="off-topic"># off-topic</button>
+                </div>
 
                 <div class="chat-friends-section" id="chatFriendsSection">
                     <div class="chat-channels-label" style="margin-top:0;">Friends &amp; Private DMs</div>
@@ -4477,7 +4479,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <span id="chatChannelTitle"># general</span>
                         <span class="chat-topbar-sub" id="chatChannelSub">Live community chat</span>
                     </div>
-                    <button type="button" class="btn btn-ghost" id="chatRefreshBtn" style="height:34px;padding:0 12px;font-size:0.8rem;">Refresh</button>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-ghost" id="chatServerBtn" style="height:34px;padding:0 12px;font-size:0.8rem;" hidden>⚙ Server</button>
+                        <button type="button" class="btn btn-ghost" id="chatRefreshBtn" style="height:34px;padding:0 12px;font-size:0.8rem;">Refresh</button>
+                    </div>
                 </div>
 
                 <!-- Sign In / Create Account Gate -->
@@ -7794,7 +7799,7 @@ if (!consoleBody) return;
                         { id: 'tag_mythic', category: 'tag', name: '✦ NORTH POLE MYTHIC', desc: 'CODE-ONLY: Exclusive animated prismatic holiday creator tag', price: 9999, unbuyable: true, label: '✦ MYTHIC', cssClass: 'tag-mythic', limited: true },
             { id: 'acc_exclusive_antlers', category: 'accessory', name: 'Frost Reindeer Antlers', desc: 'CODE-ONLY: Exclusive glowing ice-gold reindeer antlers', price: 9999, unbuyable: true, limited: true, svg: `<svg viewBox="0 0 56 30" width="34" height="19"><path d="M18 27C14 20 10 12 12 4M12 13L6 9M14 18L8 17" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" fill="none"/><path d="M38 27C42 20 46 12 44 4M44 13L50 9M42 18L48 17" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" fill="none"/><circle cx="28" cy="24" r="3.5" fill="#ef4444" stroke="#ffffff" stroke-width="1"/></svg>` },
             { id: 'fx_exclusive_prism', category: 'effect', name: 'Prism Halo Effect', desc: 'CODE-ONLY: Exclusive radiant rainbow aura', price: 9999, unbuyable: true, limited: true, cssClass: 'pfp-fx-prism' },
-            { id: 'col_exclusive_prism', category: 'color', name: 'Prism Gradient', desc: 'CODE-ONLY: Exclusive iridescent username shimmer', price: 9999, unbuyable: true, limited: true, cssStyle: 'background:linear-gradient(120deg,#ff0077,#00f5d4,#ffcc00);-webkit-background-clip:text;-webkit-text-fill-color:transparent;' },
+            { id: 'col_exclusive_prism', category: 'color', name: 'Prism Gradient', desc: 'CODE-ONLY: Exclusive iridescent username shimmer', price: 9999, unbuyable: true, limited: true, cssClass: 'uname-prism-exclusive', swatch: 'linear-gradient(120deg,#ff0077,#00f5d4,#ffcc00)' },
 
             // Username Colors
             { id: 'col_gold', category: 'color', name: 'Solar Gold', desc: 'Radiant gold username text', price: 120, cssClass: 'uname-gold', swatch: '#facc15' },
@@ -8061,7 +8066,8 @@ if (!consoleBody) return;
          * so the screens didn't change. Video parties aren't on the new server yet, so their buttons are hidden. */
         const LUMEN_CHAT_BASE = (/(^|\.)(poop\.skin|moderncentral\.net)$/i.test(location.hostname)
             && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
-            ? location.origin + '/~chat/' : 'https://trymy.poop.skin/~chat/';
+            ? location.origin + '/~chat/'
+            : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';
         const LUMEN_CHAT_SESSION = 'lumen_chat_session';
 
         function createLumenChatClient() {
@@ -8222,6 +8228,7 @@ if (!consoleBody) return;
                             let msg; try { msg = JSON.parse(e.data); } catch (x) { return; }
                             // Banned while here: asking the server again signs this page out and shows the reason.
                             if (msg.event === 'SIGNED_OUT') { closed = true; api('me'); return; }
+                            if (msg.event === 'SERVER') { window.dispatchEvent(new Event('lumen-server-changed')); return; }
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
                         };
                         sock.onclose = () => {
@@ -8238,8 +8245,11 @@ if (!consoleBody) return;
                 call: api,
                 signedIn: () => !!session,
                 user: () => session ? session.user : null,
-                role: () => (session && session.user && session.user.role) || 'user',
-                isMod: () => !!session && ['mod', 'owner'].includes(session.user.role),
+                role: () => (session && session.user && session.user.role) || 'member',
+                rank: () => (session && session.user && session.user.rank) || 0,
+                can: perm => !!session && (session.user.role === 'owner' || (session.user.perms || []).includes(perm)),
+                // Any staff permission (bypassing slowmode alone doesn't count).
+                isMod: () => !!session && (session.user.role === 'owner' || (session.user.perms || []).some(p => p !== 'bypass_slowmode')),
                 async refreshMe() { if (session) { const r = await api('me'); if (r.data && r.data.user) { session.user = r.data.user; save(session); } } }
             };
 
@@ -8253,6 +8263,38 @@ if (!consoleBody) return;
                 #chatStartPartyBtn, .friend-dm-item .friend-mini-btn.accept { display: none !important; }
                 .lumen-nametag.tag-role-owner { background: linear-gradient(120deg, #f59e0b, #facc15); color: #1c1402; }
                 .lumen-nametag.tag-role-mod { background: #16a34a; color: #f0fdf4; }
+                .lumen-nametag.tag-role-custom { color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,0.35); }
+                .chat-channel-btn .ch-note { margin-left: auto; font-size: 0.72rem; opacity: 0.7; }
+                #chatMessageInput:disabled { opacity: 0.55; cursor: not-allowed; }
+                .uname-prism-exclusive { background: linear-gradient(120deg, #ff0077, #00f5d4, #ffcc00, #ff0077); background-size: 200% auto;
+                    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800;
+                    animation: unamePrismShift 4s linear infinite; }
+                @keyframes unamePrismShift { to { background-position: 200% center; } }
+                .srv-overlay { position: fixed; inset: 0; z-index: 99990; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 20px; }
+                .srv-modal { width: min(760px, 100%); max-height: min(86vh, 760px); display: flex; flex-direction: column; background: #111114;
+                    border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; color: #e4e4e7; box-shadow: 0 30px 80px rgba(0,0,0,0.6); overflow: hidden; }
+                .srv-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+                .srv-head h3 { margin: 0; font-size: 1rem; flex: 1; }
+                .srv-tabs { display: flex; gap: 4px; padding: 10px 18px 0; }
+                .srv-tabs button { background: transparent; border: 0; color: #a1a1aa; font: 600 0.85rem inherit; padding: 8px 12px; border-radius: 8px 8px 0 0; cursor: pointer; }
+                .srv-tabs button.on { color: #fff; background: rgba(255,255,255,0.08); }
+                .srv-body { padding: 16px 18px; overflow: auto; flex: 1; border-top: 1px solid rgba(255,255,255,0.08); }
+                .srv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; margin-bottom: 8px; background: rgba(255,255,255,0.02); }
+                .srv-row .grow { flex: 1; min-width: 140px; }
+                .srv-row label { font-size: 0.72rem; color: #a1a1aa; display: flex; flex-direction: column; gap: 3px; }
+                .srv-modal input[type=text], .srv-modal input[type=number], .srv-modal select { background: #1c1c21; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.14);
+                    border-radius: 7px; padding: 6px 8px; font: 0.82rem inherit; }
+                .srv-modal input[type=color] { width: 34px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+                .srv-btn { background: #27272a; color: #e4e4e7; border: 1px solid rgba(255,255,255,0.14); border-radius: 7px; padding: 6px 10px; font: 600 0.78rem inherit; cursor: pointer; }
+                .srv-btn:hover { background: #3f3f46; }
+                .srv-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+                .srv-btn.danger { color: #fca5a5; border-color: rgba(248,113,113,0.4); }
+                .srv-btn:disabled { opacity: 0.4; cursor: default; }
+                .srv-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; width: 100%; margin-top: 4px; }
+                .srv-perms label { flex-direction: row; align-items: center; gap: 6px; font-size: 0.78rem; color: #d4d4d8; }
+                .srv-note { font-size: 0.78rem; color: #a1a1aa; margin: 0 0 10px; }
+                .srv-status { font-size: 0.8rem; min-height: 18px; padding: 0 18px 10px; }
+                .srv-log { font-size: 0.78rem; line-height: 1.5; white-space: pre-wrap; }
                 .chat-msg { position: relative; }
                 .chat-msg-tools { position: absolute; top: 2px; right: 6px; display: none; gap: 4px; z-index: 3; }
                 .chat-msg.own .chat-msg-tools { right: auto; left: 6px; }
@@ -8296,6 +8338,13 @@ if (!consoleBody) return;
             chatFeed.scrollTop = chatFeed.scrollHeight;
         }
 
+        function parseSeconds(s) {
+            const m = /^(\d+)\s*(s|sec|m|min|h|hr)?$/i.exec(String(s || '').trim());
+            if (!m) return null;
+            const n = parseInt(m[1], 10), u = (m[2] || 's').toLowerCase();
+            return n * (u.startsWith('h') ? 3600 : u.startsWith('m') ? 60 : 1);
+        }
+
         function parseDuration(s) {
             const m = /^(\d+)\s*(m|min|h|hr|d|w)?$/i.exec(String(s || '').trim());
             if (!m) return null;
@@ -8308,20 +8357,37 @@ if (!consoleBody) return;
             const [cmd, who, ...rest] = text.slice(1).split(/\s+/);
             const c = (cmd || '').toLowerCase();
             const lumen = getSupabase().lumen;
-            const known = ['timeout', 'untimeout', 'ban', 'banpurge', 'unban', 'mod', 'unmod', 'modlist', 'modlog', 'help'];
+            const known = ['timeout', 'untimeout', 'ban', 'banpurge', 'unban', 'mod', 'unmod', 'role', 'slowmode', 'modlist', 'modlog', 'help'];
             if (!known.includes(c)) return false;
             if (c === 'help') {
-                chatSystemNote(lumen.isMod()
-                    ? 'Mod commands: /timeout name 10m|2h|1d [reason] · /untimeout name · /ban name [reason] · /banpurge name [reason] (also deletes their messages) · /unban name · /modlist · /modlog' + (lumen.role() === 'owner' ? ' · /mod name · /unmod name' : '') + '. Hover a message for Delete, Timeout and Ban.'
+                const cmds = [];
+                if (lumen.can('timeout_members')) cmds.push('/timeout name 10m|2h|1d [reason]', '/untimeout name');
+                if (lumen.can('ban_members')) cmds.push('/ban name [reason]', '/banpurge name [reason] (also deletes their messages)', '/unban name');
+                if (lumen.can('manage_roles')) cmds.push('/role name rolename', '/mod name', '/unmod name');
+                if (lumen.can('manage_channels')) cmds.push('/slowmode 30s|5m|off (this channel)');
+                if (lumen.isMod()) cmds.push('/modlist');
+                if (lumen.can('view_mod_log')) cmds.push('/modlog');
+                chatSystemNote(cmds.length
+                    ? 'Commands: ' + cmds.join(' · ') + '. Hover a message for its tools.' + (lumen.isMod() ? ' ⚙ Server (top right) has channels, roles and members.' : '')
                     : 'Hover over one of your messages to delete it. /clear empties your screen.');
                 return true;
             }
-            if (!lumen.isMod()) { chatSystemNote('Only moderators can use /' + c + '.', true); return true; }
+            const need = { timeout: 'timeout_members', untimeout: 'timeout_members', ban: 'ban_members', banpurge: 'ban_members', unban: 'ban_members',
+                mod: 'manage_roles', unmod: 'manage_roles', role: 'manage_roles', slowmode: 'manage_channels', modlog: 'view_mod_log' }[c];
+            if (need ? !lumen.can(need) : !lumen.isMod()) { chatSystemNote('You don’t have permission to use /' + c + '.', true); return true; }
+            if (c === 'slowmode') {
+                const ch = chatServer && chatServer.channels.find(x => x.id === currentChatRoom);
+                if (!ch) { chatSystemNote('Open a channel first (slowmode doesn’t apply to DMs).', true); return true; }
+                const secs = /^(off|0)$/i.test(who || '') ? 0 : parseSeconds(who);
+                if (secs === null) { chatSystemNote('How long? Example: /slowmode 30s, /slowmode 5m, /slowmode off', true); return true; }
+                await chatModAction('admin/channels', { action: 'update', id: ch.id, slowmode: secs });
+                return true;
+            }
             if (c === 'modlist') {
                 const r = await lumen.call('mod/list');
                 if (r.error) { chatSystemNote(r.error.message, true); return true; }
                 const d = r.data;
-                chatSystemNote('Staff: ' + (d.mods.map(m => m.username + ' (' + m.role + ')').join(', ') || 'none')
+                chatSystemNote('Staff: ' + (d.staff.map(m => m.username + ' (' + m.role + ')').join(', ') || 'none')
                     + ' · Banned: ' + (d.banned.map(b => b.username + (b.reason ? ' — ' + b.reason : '')).join(', ') || 'none')
                     + ' · Timed out: ' + (d.timedOut.map(t => t.username + ' until ' + new Date(t.until).toLocaleString()).join(', ') || 'none'));
                 return true;
@@ -8340,7 +8406,13 @@ if (!consoleBody) return;
             } else if (c === 'untimeout') await chatModAction('mod/timeout', { user: who, minutes: 0 });
             else if (c === 'ban' || c === 'banpurge') await chatModAction('mod/ban', { user: who, reason: rest.join(' '), purge: c === 'banpurge' });
             else if (c === 'unban') await chatModAction('mod/unban', { user: who });
-            else if (c === 'mod' || c === 'unmod') await chatModAction('mod/role', { user: who, role: c === 'mod' ? 'mod' : 'user' });
+            else if (c === 'mod' || c === 'unmod') await chatModAction('mod/role', { user: who, role: c === 'mod' ? 'mod' : 'member' });
+            else if (c === 'role') {
+                const want = rest.join(' ').trim().toLowerCase();
+                const role = chatServer && chatServer.roles.find(r => r.id === want || r.name.toLowerCase() === want);
+                if (!role) { chatSystemNote('Which role? ' + (chatServer ? chatServer.roles.filter(r => r.id !== 'owner').map(r => r.name).join(', ') : ''), true); return true; }
+                await chatModAction('mod/role', { user: who, role: role.id });
+            }
             return true;
         }
 
@@ -8350,9 +8422,10 @@ if (!consoleBody) return;
             const me = lumen.user();
             if (!me || !row.id || row.type !== 'text') return;
             const own = row.user_id === me.id;
-            const rank = { user: 0, mod: 1, owner: 2 };
-            const canMod = lumen.isMod() && !own && rank[row.role || 'user'] < rank[lumen.role()];
-            if (!own && !canMod) return;
+            const below = !own && chatRoleOf(row.role).rank < lumen.rank();
+            const canDelete = own || (below && lumen.can('manage_messages'));
+            const canTimeout = below && lumen.can('timeout_members'), canBan = below && lumen.can('ban_members');
+            if (!canDelete && !canTimeout && !canBan) return;
             const tools = document.createElement('div');
             tools.className = 'chat-msg-tools';
             const btn = (label, fn, danger) => {
@@ -8362,11 +8435,11 @@ if (!consoleBody) return;
                 b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
                 tools.appendChild(b);
             };
-            btn('Delete', async () => {
+            if (canDelete) btn('Delete', async () => {
                 const r = await getSupabase().lumen.call('delete-message', { method: 'POST', body: { id: row.id } });
                 if (r.error) chatSystemNote(r.error.message, true); else wrap.remove();
             }, true);
-            if (canMod) {
+            if (canTimeout) {
                 const sel = document.createElement('select');
                 sel.title = 'Time out ' + row.username;
                 sel.innerHTML = '<option value="">Timeout…</option><option value="5">5 minutes</option><option value="60">1 hour</option><option value="1440">1 day</option><option value="10080">1 week</option>';
@@ -8380,6 +8453,8 @@ if (!consoleBody) return;
                     await chatModAction('mod/timeout', { user: row.user_id, minutes, reason });
                 });
                 tools.appendChild(sel);
+            }
+            if (canBan) {
                 btn('Ban', async () => {
                     const reason = prompt('Ban ' + row.username + '? They can’t sign in again until unbanned.\nReason (optional):', '');
                     if (reason === null) return;
@@ -8389,6 +8464,365 @@ if (!consoleBody) return;
             }
             wrap.appendChild(tools);
         }
+
+        /* Channels, roles and Server Settings. The server (router/src/chat.js) decides who can do what; this only
+         * shows it. GET /~chat/server gives the channels you can see, every role (with colour, rank and permissions)
+         * and your own role. When an owner or admin changes something, every open page gets {event:"SERVER"}. */
+        let chatServer = null;
+        let chatServerLoading = null;
+        const fmtSecs = s => !s ? 'off' : s >= 3600 ? (s / 3600) + 'h' : s >= 60 ? (s / 60) + 'm' : s + 's';
+
+        // Loads channels and roles. Returns true if the open channel had to change (deleted, or hidden from you).
+        async function loadChatServer() {
+            const lumen = getSupabase().lumen;
+            const btn = document.getElementById('chatServerBtn');
+            if (!lumen.signedIn()) { chatServer = null; if (btn) btn.hidden = true; return false; }
+            if (chatServerLoading) return chatServerLoading;
+            chatServerLoading = (async () => {
+                const r = await lumen.call('server');
+                if (r.error || !r.data) return false;
+                chatServer = r.data;
+                if (btn) btn.hidden = !lumen.isMod();
+                let moved = false;
+                const cur = chatServer.channels.find(c => c.id === currentChatRoom);
+                if (!cur && !currentChatRoom.startsWith('dm_') && chatServer.channels.length) {
+                    currentChatRoom = chatServer.channels[0].id;
+                    moved = true;
+                }
+                renderChatChannels();
+                const now = chatServer.channels.find(c => c.id === currentChatRoom);
+                if (now) applyChatChannelHeader(now);
+                if (srvOverlay) renderServerSettings();
+                return moved;
+            })();
+            try { return await chatServerLoading; } finally { chatServerLoading = null; }
+        }
+
+        function chatRoleOf(roleId) {
+            if (roleId === 'owner') return { id: 'owner', name: 'Owner', rank: 1000, color: '#f59e0b' };
+            const r = chatServer && chatServer.roles.find(x => x.id === (roleId === 'user' ? 'member' : roleId));
+            return r || { id: 'member', name: 'Member', rank: 0, color: '#a1a1aa' };
+        }
+
+        function chatRoleBadge(roleId) {
+            if (!roleId || roleId === 'member' || roleId === 'user') return '';
+            if (roleId === 'owner') return '<span class="lumen-nametag tag-role-owner">OWNER</span>';
+            const r = chatServer && chatServer.roles.find(x => x.id === roleId);
+            if (!r) return roleId === 'mod' ? '<span class="lumen-nametag tag-role-mod">MOD</span>' : '';
+            return `<span class="lumen-nametag tag-role-custom" style="background:${escapeHtml(r.color)}">${escapeHtml(r.name.toUpperCase())}</span>`;
+        }
+
+        function renderChatChannels() {
+            const list = document.getElementById('chatChannelList');
+            if (!list || !chatServer) return;
+            list.innerHTML = '';
+            chatServer.channels.forEach(c => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'chat-channel-btn' + (c.id === currentChatRoom ? ' active' : '');
+                b.dataset.channel = c.id;
+                b.title = c.topic || '';
+                const notes = (c.slowmode ? '🐢' : '') + (c.canPost ? '' : '🔒') + (c.viewRank > 0 ? '👁' : '');
+                b.innerHTML = '# ' + escapeHtml(c.name) + (notes ? `<span class="ch-note">${notes}</span>` : '');
+                list.appendChild(b);
+            });
+        }
+
+        function setChatComposer(canPost, why) {
+            const inp = document.getElementById('chatMessageInput');
+            const send = document.getElementById('chatSendBtn');
+            inp.disabled = !canPost;
+            if (send) send.disabled = !canPost;
+            if (!canPost && why) inp.placeholder = why;
+        }
+
+        function applyChatChannelHeader(c) {
+            document.querySelectorAll('#chatChannelList .chat-channel-btn').forEach(b => b.classList.toggle('active', b.dataset.channel === c.id));
+            document.getElementById('chatChannelTitle').textContent = '# ' + c.name;
+            const lumen = getSupabase().lumen;
+            const slow = c.slowmode ? ' · 🐢 Slowmode ' + fmtSecs(c.slowmode) + (lumen.can('bypass_slowmode') ? ' (not for you)' : '') : '';
+            document.getElementById('chatChannelSub').textContent = (c.topic || 'Live community chat') + slow;
+            document.getElementById('chatMessageInput').placeholder = 'Message #' + c.name + '...';
+            setChatComposer(c.canPost, 'Only some roles can post in #' + c.name);
+        }
+
+        async function openChatChannel(id) {
+            currentChatRoom = id;
+            const c = chatServer && chatServer.channels.find(x => x.id === id);
+            if (c) applyChatChannelHeader(c);
+            else {
+                document.querySelectorAll('#chatChannelList .chat-channel-btn').forEach(b => b.classList.toggle('active', b.dataset.channel === id));
+                document.getElementById('chatChannelTitle').textContent = '# ' + id;
+                document.getElementById('chatChannelSub').textContent = 'Live community chat';
+                document.getElementById('chatMessageInput').placeholder = 'Message #' + id + '...';
+                setChatComposer(true);
+            }
+            window.dispatchEvent(new Event('lumen-channel-open'));
+            if (sbUser) {
+                await loadChatMessages();
+                subscribeToChatRoom();
+            }
+        }
+
+        // Someone changed channels or roles (maybe yours): reload them, and your own permissions.
+        let chatServerChangeTimer = null;
+        window.addEventListener('lumen-server-changed', () => {
+            clearTimeout(chatServerChangeTimer);
+            chatServerChangeTimer = setTimeout(async () => {
+                await getSupabase().lumen.refreshMe();
+                const moved = await loadChatServer();
+                if (moved && sbUser) { await loadChatMessages(); subscribeToChatRoom(); }
+            }, 300);
+        });
+
+        // ---- Server Settings ----
+        let srvOverlay = null, srvTab = null, srvMemberQuery = '';
+
+        function openServerSettings() {
+            const lumen = getSupabase().lumen;
+            if (!lumen.isMod()) return;
+            if (srvOverlay) srvOverlay.remove();
+            srvOverlay = document.createElement('div');
+            srvOverlay.className = 'srv-overlay';
+            srvOverlay.innerHTML = `<div class="srv-modal" role="dialog" aria-label="Server Settings">
+                <div class="srv-head"><h3>⚙ Server Settings</h3><button type="button" class="srv-btn" data-close>Close</button></div>
+                <div class="srv-tabs"></div><div class="srv-status"></div><div class="srv-body"></div></div>`;
+            srvOverlay.addEventListener('click', e => { if (e.target === srvOverlay || e.target.closest('[data-close]')) closeServerSettings(); });
+            document.addEventListener('keydown', srvEsc);
+            document.body.appendChild(srvOverlay);
+            renderServerSettings();
+        }
+        function srvEsc(e) { if (e.key === 'Escape') closeServerSettings(); }
+        function closeServerSettings() {
+            if (srvOverlay) srvOverlay.remove();
+            srvOverlay = null;
+            document.removeEventListener('keydown', srvEsc);
+        }
+
+        function srvStatus(text, isError) {
+            const el = srvOverlay && srvOverlay.querySelector('.srv-status');
+            if (!el) return;
+            el.textContent = text || '';
+            el.style.color = isError ? '#f87171' : '#34d399';
+        }
+
+        async function srvDo(path, body) {
+            const r = await getSupabase().lumen.call(path, { method: 'POST', body });
+            srvStatus(r.error ? r.error.message : (r.data.message || 'Saved.'), !!r.error);
+            if (!r.error) {
+                if (path === 'mod/role' || path === 'admin/roles') await getSupabase().lumen.refreshMe();
+                await loadChatServer();
+            }
+            return r;
+        }
+
+        function renderServerSettings() {
+            if (!srvOverlay || !chatServer) return;
+            const lumen = getSupabase().lumen;
+            const tabs = [
+                ['channels', 'Channels', lumen.can('manage_channels')],
+                ['roles', 'Roles', lumen.can('manage_roles')],
+                ['members', 'Members', lumen.isMod()],
+                ['log', 'Mod log', lumen.can('view_mod_log')]
+            ].filter(t => t[2]);
+            if (!tabs.length) { closeServerSettings(); return; }
+            if (!tabs.some(t => t[0] === srvTab)) srvTab = tabs[0][0];
+            const tabBar = srvOverlay.querySelector('.srv-tabs');
+            tabBar.innerHTML = '';
+            tabs.forEach(([id, label]) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.textContent = label; b.className = id === srvTab ? 'on' : '';
+                b.addEventListener('click', () => { srvTab = id; srvStatus(''); renderServerSettings(); });
+                tabBar.appendChild(b);
+            });
+            const body = srvOverlay.querySelector('.srv-body');
+            body.innerHTML = '';
+            ({ channels: srvChannels, roles: srvRoles, members: srvMembers, log: srvLog })[srvTab](body);
+        }
+
+        const srvEl = (tag, props = {}, kids = []) => {
+            const e = document.createElement(tag);
+            for (const [k, v] of Object.entries(props)) {
+                if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+                else if (k in e) e[k] = v; else e.setAttribute(k, v);
+            }
+            kids.forEach(k => e.append(k));
+            return e;
+        };
+        const labeled = (text, input, grow) => srvEl('label', { className: grow ? 'grow' : '' }, [text, input]);
+
+        // Who can see / post: a role and everyone above it.
+        function srvRoleSelect(value) {
+            const sel = srvEl('select');
+            chatServer.roles.slice().sort((a, b) => a.rank - b.rank).forEach(r => {
+                sel.append(srvEl('option', { value: r.id, textContent: r.id === 'member' ? 'Everyone' : r.id === 'owner' ? 'Owner only' : r.name + ' and up' }));
+            });
+            sel.value = value;
+            return sel;
+        }
+
+        const SLOW_STEPS = [0, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600];
+        function srvSlowSelect(value) {
+            const sel = srvEl('select');
+            const steps = SLOW_STEPS.includes(value) ? SLOW_STEPS : SLOW_STEPS.concat(value).sort((a, b) => a - b);
+            steps.forEach(s => sel.append(srvEl('option', { value: String(s), textContent: s ? fmtSecs(s) : 'Off' })));
+            sel.value = String(value);
+            return sel;
+        }
+
+        function srvChannels(body) {
+            body.append(srvEl('p', { className: 'srv-note', textContent: 'Slowmode is how long each person waits between messages. You (the owner) and roles with “Ignore slowmode” skip it. “Can see” and “Can post” pick the lowest role allowed; every role above it is allowed too.' }));
+            const list = chatServer.channels;
+            list.forEach((c, i) => {
+                const name = srvEl('input', { type: 'text', value: c.name, maxLength: 32 });
+                const topic = srvEl('input', { type: 'text', value: c.topic, maxLength: 120, placeholder: 'Topic' });
+                const slow = srvSlowSelect(c.slowmode), view = srvRoleSelect(c.viewRole), post = srvRoleSelect(c.postRole);
+                body.append(srvEl('div', { className: 'srv-row' }, [
+                    labeled('Name', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post),
+                    srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↑', title: 'Move up', disabled: i === 0, on: { click: () => srvDo('admin/channels', { action: 'move', id: c.id, dir: 'up' }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↓', title: 'Move down', disabled: i === list.length - 1, on: { click: () => srvDo('admin/channels', { action: 'move', id: c.id, dir: 'down' }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Save', on: { click: () => srvDo('admin/channels', {
+                        action: 'update', id: c.id, name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn danger', textContent: 'Delete', on: { click: () => {
+                        if (confirm('Delete #' + c.name + ' and all of its messages? This can’t be undone.')) srvDo('admin/channels', { action: 'delete', id: c.id });
+                    } } })
+                ]));
+            });
+            const name = srvEl('input', { type: 'text', placeholder: 'new-channel', maxLength: 32 });
+            const topic = srvEl('input', { type: 'text', placeholder: 'Topic (optional)', maxLength: 120 });
+            const slow = srvSlowSelect(0), view = srvRoleSelect('member'), post = srvRoleSelect('member');
+            body.append(srvEl('div', { className: 'srv-row', style: 'border-style:dashed' }, [
+                labeled('New channel', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post),
+                srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Create', on: { click: () => srvDo('admin/channels', {
+                    action: 'create', name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value }) } })
+            ]));
+        }
+
+        function srvRoles(body) {
+            const lumen = getSupabase().lumen;
+            const owner = lumen.role() === 'owner';
+            body.append(srvEl('p', { className: 'srv-note', textContent: 'Higher in the list = more power. Nobody can time out, ban, or delete messages from someone at their own level or above, or hand out or edit a role at or above their own. The Owner is always on top: every permission, and nobody can touch them.' }));
+            body.append(srvEl('div', { className: 'srv-row' }, [chatRoleBadgeEl('owner'), srvEl('span', { className: 'grow', textContent: 'Every permission · ignores slowmode and the spam limit · can’t be timed out, banned or have messages deleted' })]));
+            const roles = chatServer.roles.filter(r => r.id !== 'owner');
+            roles.forEach((r, i) => {
+                const locked = !owner && r.rank >= lumen.rank();
+                const color = srvEl('input', { type: 'color', value: r.color, disabled: locked });
+                const name = srvEl('input', { type: 'text', value: r.name, maxLength: 24, disabled: locked || r.id === 'member' });
+                const perms = srvEl('div', { className: 'srv-perms' });
+                const boxes = Object.entries(chatServer.permissions).map(([p, desc]) => {
+                    const box = srvEl('input', { type: 'checkbox', checked: r.perms.includes(p), disabled: locked || (!owner && !lumen.can(p)), value: p });
+                    perms.append(srvEl('label', { title: desc }, [box, permLabel(p)]));
+                    return box;
+                });
+                const isMember = r.id === 'member';
+                body.append(srvEl('div', { className: 'srv-row' }, [
+                    color, labeled(isMember ? 'Everyone (default role)' : 'Role', name, true),
+                    srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↑', title: 'Move up', disabled: locked || isMember || i === 0, on: { click: () => srvDo('admin/roles', { action: 'move', id: r.id, dir: 'up' }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↓', title: 'Move down', disabled: locked || isMember || i >= roles.length - 2, on: { click: () => srvDo('admin/roles', { action: 'move', id: r.id, dir: 'down' }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Save', disabled: locked, on: { click: () => srvDo('admin/roles', {
+                        action: 'update', id: r.id, name: name.value, color: color.value, perms: boxes.filter(b => b.checked).map(b => b.value) }) } }),
+                    srvEl('button', { type: 'button', className: 'srv-btn danger', textContent: 'Delete', disabled: locked || isMember, on: { click: () => {
+                        if (confirm('Delete the ' + r.name + ' role? People who have it become Members.')) srvDo('admin/roles', { action: 'delete', id: r.id });
+                    } } }),
+                    perms
+                ]));
+            });
+            const name = srvEl('input', { type: 'text', placeholder: 'Role name', maxLength: 24 });
+            const color = srvEl('input', { type: 'color', value: '#3b82f6' });
+            body.append(srvEl('div', { className: 'srv-row', style: 'border-style:dashed' }, [
+                color, labeled('New role (starts just above Everyone; move it up after)', name, true),
+                srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Create', on: { click: () => srvDo('admin/roles', { action: 'create', name: name.value, color: color.value, perms: [] }) } })
+            ]));
+        }
+
+        function permLabel(p) {
+            return { manage_channels: 'Manage channels & slowmode', manage_roles: 'Manage roles', manage_messages: 'Delete messages',
+                timeout_members: 'Time people out', ban_members: 'Ban people', bypass_slowmode: 'Ignore slowmode', view_mod_log: 'See mod log' }[p] || p;
+        }
+
+        function chatRoleBadgeEl(roleId) {
+            const s = srvEl('span');
+            s.innerHTML = chatRoleBadge(roleId) || '<span class="lumen-nametag">MEMBER</span>';
+            return s;
+        }
+
+        async function srvMembers(body) {
+            const lumen = getSupabase().lumen;
+            const search = srvEl('input', { type: 'text', placeholder: 'Search usernames…', value: srvMemberQuery });
+            const out = srvEl('div');
+            body.append(srvEl('div', { className: 'srv-row' }, [labeled('Find a member', search, true)]), out);
+            const run = async () => {
+                srvMemberQuery = search.value.trim();
+                const [m, l] = await Promise.all([lumen.call('mod/members?q=' + encodeURIComponent(srvMemberQuery)), lumen.call('mod/list')]);
+                if (!srvOverlay || srvTab !== 'members') return;
+                out.innerHTML = '';
+                if (m.error) { srvStatus(m.error.message, true); return; }
+                m.data.members.forEach(u => out.append(srvMemberRow(u)));
+                if (!m.data.members.length) out.append(srvEl('p', { className: 'srv-note', textContent: 'No one found.' }));
+                if (l.data) {
+                    const list = (title, rows) => rows.length && out.append(srvEl('p', { className: 'srv-note', style: 'margin-top:14px', textContent: title + ': ' + rows.join(' · ') }));
+                    list('Staff', l.data.staff.map(s => s.username + ' (' + s.role + ')'));
+                    list('Banned', l.data.banned.map(b => b.username + (b.reason ? ' — ' + b.reason : '')));
+                    list('Timed out', l.data.timedOut.map(t => t.username + ' until ' + new Date(t.until).toLocaleString()));
+                }
+            };
+            let t = null;
+            search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
+            run();
+        }
+
+        function srvMemberRow(u) {
+            const lumen = getSupabase().lumen;
+            const me = lumen.user();
+            const below = u.rank < lumen.rank() && (!me || u.id !== me.id);
+            const row = srvEl('div', { className: 'srv-row' });
+            const state = u.banned ? ' · banned' : u.timeoutUntil ? ' · timed out until ' + new Date(u.timeoutUntil).toLocaleString() : '';
+            row.append(chatRoleBadgeEl(u.role), srvEl('span', { className: 'grow', textContent: u.username + state }));
+            const refresh = () => { srvTab = 'members'; renderServerSettings(); };
+            if (lumen.can('manage_roles')) {
+                const sel = srvEl('select', { disabled: !below });
+                chatServer.roles.filter(r => r.id !== 'owner' && (r.rank < lumen.rank() || r.id === u.role))
+                    .forEach(r => sel.append(srvEl('option', { value: r.id, textContent: r.name })));
+                sel.value = u.role;
+                sel.addEventListener('change', async () => { await srvDo('mod/role', { user: u.id, role: sel.value }); refresh(); });
+                row.append(sel);
+            }
+            if (lumen.can('timeout_members')) {
+                const sel = srvEl('select', { disabled: !below });
+                [['', u.timeoutUntil ? 'Timed out' : 'Timeout…'], ['5', '5 minutes'], ['60', '1 hour'], ['1440', '1 day'], ['10080', '1 week']]
+                    .concat(u.timeoutUntil ? [['0', 'Lift timeout']] : [])
+                    .forEach(([v, txt]) => sel.append(srvEl('option', { value: v, textContent: txt })));
+                sel.addEventListener('change', async () => {
+                    if (sel.value === '') return;
+                    const minutes = Number(sel.value);
+                    const reason = minutes ? prompt('Reason for timing out ' + u.username + ' (optional):', '') : '';
+                    if (reason === null) { sel.value = ''; return; }
+                    await srvDo('mod/timeout', { user: u.id, minutes, reason });
+                    refresh();
+                });
+                row.append(sel);
+            }
+            if (lumen.can('ban_members')) {
+                row.append(srvEl('button', { type: 'button', className: 'srv-btn danger', textContent: u.banned ? 'Unban' : 'Ban', disabled: !below, on: { click: async () => {
+                    if (u.banned) { await srvDo('mod/unban', { user: u.id }); refresh(); return; }
+                    const reason = prompt('Ban ' + u.username + '? They can’t sign in again until unbanned.\nReason (optional):', '');
+                    if (reason === null) return;
+                    const purge = confirm('Also delete all of ' + u.username + '’s messages?');
+                    await srvDo('mod/ban', { user: u.id, reason, purge });
+                    refresh();
+                } } }));
+            }
+            return row;
+        }
+
+        async function srvLog(body) {
+            const r = await getSupabase().lumen.call('mod/log');
+            if (r.error) { srvStatus(r.error.message, true); return; }
+            body.append(srvEl('div', { className: 'srv-log', textContent: r.data.log.map(l =>
+                new Date(l.at).toLocaleString() + ' — ' + l.actor + ': ' + l.action + ' ' + l.target + (l.detail ? ' (' + l.detail + ')' : '')).join('\n') || 'No mod actions yet.' }));
+        }
+
+        document.getElementById('chatServerBtn').addEventListener('click', openServerSettings);
 
         const chatAuthWrap = document.getElementById('chatAuthWrap');
         const chatRoomWrap = document.getElementById('chatRoomWrap');
@@ -9116,8 +9550,7 @@ if (!consoleBody) return;
             const meta = document.createElement('div');
             meta.className = 'chat-msg-meta';
             const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '');
-            const roleHtml = row.role === 'owner' ? '<span class="lumen-nametag tag-role-owner">OWNER</span>'
-                : row.role === 'mod' ? '<span class="lumen-nametag tag-role-mod">MOD</span>' : '';
+            const roleHtml = chatRoleBadge(row.role);
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
             meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span>${ts}</span>`;
 
@@ -9168,6 +9601,7 @@ if (!consoleBody) return;
         async function loadChatMessages() {
             const sb = getSupabase();
             if (!sb || !sbUser) return;
+            if (!chatServer || chatServer.me.id !== sbUser.id) await loadChatServer();
             chatFeed.innerHTML = '<div class="ai-bubble sys">Loading #' + escapeHtml(currentChatRoom) + '...</div>';
 
             const { data, error } = await sb
@@ -9303,17 +9737,9 @@ if (!consoleBody) return;
             }
         });
 
-        document.querySelectorAll('.chat-channel-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                document.querySelectorAll('.chat-channel-btn').forEach(b => b.classList.toggle('active', b === btn));
-                currentChatRoom = btn.dataset.channel;
-                document.getElementById('chatChannelTitle').textContent = '# ' + currentChatRoom;
-                document.getElementById('chatMessageInput').placeholder = 'Message #' + currentChatRoom + '...';
-                if (sbUser) {
-                    await loadChatMessages();
-                    subscribeToChatRoom();
-                }
-            });
+        document.getElementById('chatChannelList').addEventListener('click', (e) => {
+            const btn = e.target.closest('.chat-channel-btn');
+            if (btn) openChatChannel(btn.dataset.channel);
         });
 
         document.getElementById('chatRefreshBtn').addEventListener('click', () => {
@@ -9621,6 +10047,7 @@ function renderFriendsUI() {
                         document.getElementById('chatChannelTitle').textContent = '@ ' + fr.username;
                         document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
                         document.getElementById('chatMessageInput').placeholder = 'Message @' + fr.username + '...';
+                        setChatComposer(true);
                         renderFriendsUI();
                         await loadChatMessages();
                         subscribeToChatRoom();
@@ -9784,13 +10211,7 @@ function renderFriendsUI() {
                 });
             }
 
-            document.querySelectorAll('.chat-channel-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const subEl = document.getElementById('chatChannelSub');
-                    if (subEl) subEl.textContent = 'Live community chat';
-                    renderFriendsUI();
-                });
-            });
+            window.addEventListener('lumen-channel-open', () => renderFriendsUI());
 
             renderFriendsUI();
             setTimeout(() => {
