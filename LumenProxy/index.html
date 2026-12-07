@@ -2825,6 +2825,7 @@
 
         .chat-composer-bar input {
             flex: 1;
+            min-width: 0;
             height: 44px;
             padding: 0 16px;
             border-radius: 999px;
@@ -2862,6 +2863,17 @@
 
         @media (max-width: 720px) {
             .chat-sidebar { display: none; }
+        }
+
+        /* Phones: the call button shows just its icon and everything is a little tighter, so Send stays on screen. */
+        @media (max-width: 600px) {
+            .chat-composer-bar { padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+            .chat-party-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+            .chat-party-btn span { display: none; }
+            .chat-attach-btn { width: 40px !important; height: 40px !important; flex: 0 0 40px !important; }
+            .chat-composer-bar input { height: 40px; padding: 0 12px; }
+            #chatSendBtn { height: 40px; padding: 0 14px !important; flex: 0 0 auto; }
+            .chat-reply-bar { margin: 0 10px -4px; }
         }
 
         @media (max-width: 720px) {
@@ -4598,9 +4610,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                                 <span id="partyMuteLabel">Mute</span>
                             </button>
-                            <button type="button" class="party-ctrl-btn" id="partyCamBtn" title="Toggle webcam">
+                            <button type="button" class="party-ctrl-btn off" id="partyCamBtn" title="Turn your camera on or off">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-                                <span id="partyCamLabel">Cam On</span>
+                                <span id="partyCamLabel">Start Video</span>
                             </button>
                             <button type="button" class="party-ctrl-btn leave" id="partyLeaveBtn" title="Leave call">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
@@ -4613,8 +4625,8 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div class="chat-attach-tray" id="chatAttachTray" hidden></div>
                     <div class="chat-reply-bar" id="chatReplyBar" hidden></div>
                     <form class="chat-composer-bar" id="chatComposerForm" action="javascript:void(0)">
-                        <button type="button" class="chat-party-btn" id="chatStartPartyBtn" title="Start a FaceTime Party in this channel">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                        <button type="button" class="chat-party-btn" id="chatStartPartyBtn" title="Start a voice call here (anyone can turn on video in the call)" aria-label="Start a call">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                             <span>Party</span>
                         </button>
                         <button type="button" class="chat-attach-btn" id="chatAttachBtn" title="Attach pictures, GIFs or videos (up to 25 MB)" aria-label="Attach files">
@@ -8332,6 +8344,7 @@ if (!consoleBody) return;
                             // Banned while here: asking the server again signs this page out and shows the reason.
                             if (msg.event === 'SIGNED_OUT') { closed = true; api('me'); return; }
                             if (msg.event === 'SERVER') { window.dispatchEvent(new Event('lumen-server-changed')); return; }
+                            if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
                         };
@@ -9100,6 +9113,7 @@ if (!consoleBody) return;
         })();
 
         const MT_ICONS = {
+            react: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/><path d="M19 2v6M16 5h6"/></svg>',
             reply: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
             edit: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
             del: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
@@ -9152,6 +9166,7 @@ if (!consoleBody) return;
                 sep.className = 'mt-sep';
                 tools.appendChild(sep);
             }
+            btn('react', 'Add Reaction', (e) => openReactionPicker(e.currentTarget, wrap));
             btn('reply', 'Reply', () => setChatReply(wrap._row || row));
             if (own) btn('edit', 'Edit', () => startEditMessage(wrap));
             if (canDelete) btn('del', 'Delete (hold Shift to skip the question)', (e) => deleteChatMessage(wrap, e.shiftKey), true);
@@ -9268,6 +9283,177 @@ if (!consoleBody) return;
                 if (msg && msg._row) msg._row = { ...msg._row, reply };
             });
         }
+
+        // ---- Reactions, like Discord: pills under a message; click one to add or take back yours.
+        // The server keeps them (POST messages/react) and tells everyone in the room ({event:"REACT"}). ----
+        (function reactionStyles() {
+            if (document.getElementById('reactionStyles')) return;
+            const st = document.createElement('style');
+            st.id = 'reactionStyles';
+            st.textContent = `
+                .chat-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+                .chat-reactions:empty { display: none; }
+                .chat-reaction { height: 26px; padding: 0 8px; border-radius: 8px; border: 1px solid transparent; background: #2b2d31;
+                    color: #dbdee1; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+                .chat-reaction:hover { border-color: rgba(255,255,255,0.22); }
+                .chat-reaction .rx-emoji { font-size: 1.05rem; line-height: 1; }
+                .chat-reaction.mine { background: rgba(88,101,242,0.22); border-color: #5865f2; color: #fff; }
+                .chat-reaction.rx-add { opacity: 0; padding: 0 6px; color: #b5bac1; }
+                .chat-msg:hover .chat-reaction.rx-add, .chat-reaction.rx-add:focus { opacity: 1; }
+                @media (hover: none) { .chat-reaction.rx-add { opacity: 1; } }
+                .rx-picker { position: fixed; z-index: 100000; width: 320px; max-width: calc(100vw - 16px); max-height: 380px; display: flex; flex-direction: column;
+                    border-radius: 12px; background: #2b2d31; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 12px 36px rgba(0,0,0,0.5); overflow: hidden; }
+                .rx-picker-top { padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+                .rx-picker-top input { width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; border: 0; background: #1e1f22; color: #dbdee1;
+                    font: inherit; font-size: 0.85rem; outline: none; }
+                .rx-picker-body { overflow-y: auto; padding: 4px 8px 10px; }
+                .rx-picker-cat { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #b5bac1; margin: 8px 2px 4px; }
+                .rx-picker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+                .rx-picker-grid button { height: 34px; border: 0; border-radius: 6px; background: none; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+                .rx-picker-grid button:hover { background: rgba(255,255,255,0.08); }
+            `;
+            document.head.appendChild(st);
+        })();
+
+        const RX_CATEGORIES = [
+            ['Smileys', '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 😌 😔 😪 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾'],
+            ['People', '👍 👎 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🤟 🤘 👌 🤌 🤏 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤙 💪 🦾 🖕 ✍️ 🫡 🫶 👀 👁️ 👅 👄 🧠 🫠 🗿'],
+            ['Hearts', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💯 💢 💥 💫 💦 💨 🔥 ✨ ⭐ 🌟 ⚡'],
+            ['Nature & food', '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🦆 🦉 🐺 🐴 🦄 🐝 🐛 🦋 🐌 🐢 🐍 🐙 🦈 🐬 🐳 🌵 🎄 🌲 🌸 🌹 🌻 🍎 🍌 🍉 🍇 🍓 🍒 🍑 🥑 🍕 🍔 🍟 🌭 🌮 🍿 🍩 🍪 🎂 🍰 🍫 🍬 ☕ 🧃 🥤'],
+            ['Activities & things', '⚽ 🏀 🏈 ⚾ 🎾 🏐 🎮 🕹️ 🎲 🧩 🎯 🎳 🏆 🥇 🎉 🎊 🎁 🎈 🎃 🎅 ⛄ ❄️ ☃️ 🎵 🎶 🎤 🎧 🎸 📱 💻 🖥️ ⌨️ 🖱️ 📷 💡 📚 ✏️ 📌 📎 🔒 🔑 💰 💎 🚀 ✈️ 🚗 🏠 ⏰ ⌛'],
+            ['Symbols', '✅ ❌ ❓ ❗ ‼️ ⁉️ ⚠️ 🚫 ⛔ 💤 🆗 🆒 🆕 🆙 🔝 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ ➕ ➖ ✖️ ➗ 💲 ™️ ©️ ®️ 1️⃣ 2️⃣ 3️⃣ 🇺🇸 🏳️‍🌈 🏴‍☠️']
+        ].map(([name, list]) => [name, list.split(' ')]);
+        const RX_RECENT_KEY = 'lumen_recent_reactions';
+        const rxRecent = () => { try { return JSON.parse(localStorage.getItem(RX_RECENT_KEY) || '[]').slice(0, 16); } catch (e) { return []; } };
+        function rxRemember(emoji) {
+            const list = [emoji, ...rxRecent().filter(e => e !== emoji)].slice(0, 16);
+            try { localStorage.setItem(RX_RECENT_KEY, JSON.stringify(list)); } catch (e) {}
+        }
+        const RX_EMOJI = /(\p{Extended_Pictographic}|\p{Regional_Indicator})/u;
+
+        // The pills under a message (and a small add button that shows when you hover it).
+        function renderReactionsBar(row) {
+            const bar = document.createElement('div');
+            bar.className = 'chat-reactions';
+            fillReactionsBar(bar, row);
+            return bar;
+        }
+        function fillReactionsBar(bar, row) {
+            bar.innerHTML = '';
+            const list = Array.isArray(row.reactions) ? row.reactions : [];
+            if (!list.length) return;
+            const me = getSupabase().lumen.user();
+            list.forEach(rx => {
+                const mine = !!me && (rx.users || []).includes(me.id);
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'chat-reaction' + (mine ? ' mine' : '');
+                const names = (rx.names || []).slice();
+                const others = rx.count - names.length;
+                b.title = (names.length ? names.join(', ') + (others > 0 ? ' and ' + others + ' more' : '') : rx.count + ' people') + ' reacted with ' + rx.emoji;
+                b.innerHTML = `<span class="rx-emoji">${escapeHtml(rx.emoji)}</span><span>${rx.count}</span>`;
+                b.addEventListener('click', (e) => { e.stopPropagation(); toggleReaction(row.id, rx.emoji); });
+                bar.appendChild(b);
+            });
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'chat-reaction rx-add';
+            add.title = 'Add Reaction';
+            add.innerHTML = MT_ICONS.react;
+            add.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const wrap = bar.closest('.chat-msg');
+                if (wrap) openReactionPicker(add, wrap);
+            });
+            bar.appendChild(add);
+        }
+        function setMessageReactions(id, reactions) {
+            const el = chatFeed.querySelector(`.chat-msg[data-msg-id="${id}"]`);
+            if (!el || !el._row) return;
+            el._row = { ...el._row, reactions };
+            let bar = el.querySelector('.chat-reactions');
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.className = 'chat-reactions';
+                el.querySelector('.chat-msg-body').appendChild(bar);
+            }
+            fillReactionsBar(bar, el._row);
+        }
+        async function toggleReaction(id, emoji) {
+            const r = await getSupabase().lumen.call('messages/react', { method: 'POST', body: { id, emoji } });
+            if (r.error) return chatSystemNote(r.error.message, true);
+            setMessageReactions(id, r.data.reactions);
+        }
+        window.addEventListener('lumen-react', (e) => {
+            const d = e.detail;
+            if (d && d.message_id) setMessageReactions(d.message_id, d.reactions || []);
+        });
+
+        // The emoji picker.
+        let rxPicker = null;
+        function closeReactionPicker() { if (rxPicker) { rxPicker.remove(); rxPicker = null; } }
+        function openReactionPicker(anchor, wrap) {
+            const row = wrap && wrap._row;
+            if (!row) return;
+            const reopen = rxPicker && rxPicker._for === row.id;
+            closeReactionPicker();
+            if (reopen) return;
+            const pick = (emoji) => { closeReactionPicker(); rxRemember(emoji); toggleReaction(row.id, emoji); };
+            const box = document.createElement('div');
+            box.className = 'rx-picker';
+            box._for = row.id;
+            box.addEventListener('click', e => e.stopPropagation());
+            const top = document.createElement('div');
+            top.className = 'rx-picker-top';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.placeholder = 'Type or paste any emoji, then Enter';
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') { e.stopPropagation(); closeReactionPicker(); return; }
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const emoji = input.value.trim();
+                if (!RX_EMOJI.test(emoji)) { input.value = ''; input.placeholder = 'That isn’t an emoji'; return; }
+                pick(emoji);
+            });
+            top.appendChild(input);
+            const body = document.createElement('div');
+            body.className = 'rx-picker-body';
+            const section = (name, list) => {
+                if (!list.length) return;
+                const h = document.createElement('div');
+                h.className = 'rx-picker-cat';
+                h.textContent = name;
+                const grid = document.createElement('div');
+                grid.className = 'rx-picker-grid';
+                list.forEach(emoji => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = emoji;
+                    b.title = emoji;
+                    b.addEventListener('click', () => pick(emoji));
+                    grid.appendChild(b);
+                });
+                body.append(h, grid);
+            };
+            section('Recently used', rxRecent());
+            RX_CATEGORIES.forEach(([name, list]) => section(name, list));
+            box.append(top, body);
+            document.body.appendChild(box);
+            rxPicker = box;
+            const a = anchor.getBoundingClientRect();
+            const w = box.offsetWidth, h = box.offsetHeight;
+            let left = Math.min(window.innerWidth - w - 8, a.right - w);
+            let topPx = a.bottom + 6;
+            if (topPx + h > window.innerHeight - 8) topPx = Math.max(8, a.top - h - 6);
+            box.style.left = Math.max(8, left) + 'px';
+            box.style.top = topPx + 'px';
+            if (!matchMedia('(hover: none)').matches) input.focus();
+        }
+        document.addEventListener('click', () => closeReactionPicker());
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeReactionPicker(); });
+        window.addEventListener('resize', () => closeReactionPicker());
+        document.getElementById('chatFeed')?.addEventListener('scroll', () => closeReactionPicker(), { passive: true });
 
         var chatReplyTarget = null;
         function setChatReply(row) {
@@ -9879,7 +10065,7 @@ if (!consoleBody) return;
         let activePartyHostId = null;
         let localPartyStream = null;
         let partyMuted = false;
-        let partyCamOn = true;
+        let partyCamOn = false; // calls start as voice calls; video is a button away
         let partyPeers = {}; // remoteUserId -> RTCPeerConnection
         let partyRealtimeSub = null;
         let partyParticipantsMap = {};
@@ -9899,7 +10085,7 @@ if (!consoleBody) return;
             partyMuteBtn.classList.toggle('off', partyMuted);
             partyMuteLabel.textContent = partyMuted ? 'Unmute' : 'Mute';
             partyCamBtn.classList.toggle('off', !partyCamOn);
-            partyCamLabel.textContent = partyCamOn ? 'Cam On' : 'Cam Off';
+            partyCamLabel.textContent = partyCamOn ? 'Stop Video' : 'Start Video';
             updateAllPartyJoinButtons();
         }
 
@@ -10006,10 +10192,16 @@ if (!consoleBody) return;
             partyPeers[remoteUserId] = pc;
 
             if (localPartyStream) {
-                localPartyStream.getTracks().forEach(track => {
-                    pc.addTrack(track, localPartyStream);
-                });
+                localPartyStream.getAudioTracks().forEach(track => pc.addTrack(track, localPartyStream));
             }
+            // The side making the offer adds the video slot; the other side gets it from the offer (see handlePartySignal).
+            if (shouldCreateOffer) {
+                // No microphone here: still offer to hear the other side.
+                if (!localPartyStream || !localPartyStream.getAudioTracks().length) pc.addTransceiver('audio', { direction: 'recvonly' });
+                const cam = localPartyStream && localPartyStream.getVideoTracks()[0];
+                pc.addTransceiver(cam || 'video', { direction: 'sendrecv', streams: localPartyStream ? [localPartyStream] : [] });
+            }
+            pc._remoteStream = new MediaStream();
 
             pc.onicecandidate = (e) => {
                 if (e.candidate) {
@@ -10018,7 +10210,8 @@ if (!consoleBody) return;
             };
 
             pc.ontrack = (e) => {
-                const remoteStream = e.streams && e.streams[0];
+                if (!pc._remoteStream.getTracks().includes(e.track)) pc._remoteStream.addTrack(e.track);
+                const remoteStream = pc._remoteStream;
                 const meta = partyParticipantsMap[remoteUserId] || {};
                 upsertPartyTile(remoteUserId, meta.name || remoteUsername || 'Member', remoteStream, false, !!meta.muted, meta.camOn !== false, meta.avatar);
             };
@@ -10060,6 +10253,14 @@ if (!consoleBody) return;
             try {
                 if (data.kind === 'offer') {
                     await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
+                    // Answer with our own video slot (empty until the camera is turned on).
+                    const slot = pc.getTransceivers().find(t => t.receiver.track && t.receiver.track.kind === 'video');
+                    if (slot) {
+                        slot.direction = 'sendrecv';
+                        const cam = localPartyStream && localPartyStream.getVideoTracks()[0];
+                        if (cam && slot.sender.track !== cam) await slot.sender.replaceTrack(cam);
+                        if (localPartyStream && slot.sender.setStreams) { try { slot.sender.setStreams(localPartyStream); } catch (e) {} }
+                    }
                     for (const c of pc._pendingIce.splice(0)) await pc.addIceCandidate(c).catch(() => {});
                     await pc.setLocalDescription(await pc.createAnswer());
                     sendPartySignal(fromId, 'answer', pc.localDescription);
@@ -10078,22 +10279,14 @@ if (!consoleBody) return;
 
         async function acquireLocalMedia() {
             if (localPartyStream) return localPartyStream;
+            partyCamOn = false;
             try {
-                localPartyStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-                partyCamOn = true;
+                localPartyStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
                 partyMuted = false;
-            } catch (err) {
-                // Fallback to audio-only if camera is unavailable or denied
-                try {
-                    localPartyStream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
-                    partyCamOn = false;
-                    partyMuted = false;
-                } catch (audioErr) {
-                    // Join as listener/viewer if neither mic nor camera is granted
-                    localPartyStream = new MediaStream();
-                    partyCamOn = false;
-                    partyMuted = true;
-                }
+            } catch (audioErr) {
+                // No microphone (or it was refused): listen only.
+                localPartyStream = new MediaStream();
+                partyMuted = true;
             }
             return localPartyStream;
         }
@@ -10208,30 +10401,28 @@ if (!consoleBody) return;
             }
         });
 
+        // Video on: ask for the camera and put it in every connection's video slot. Off: stop it (the light goes off).
         partyCamBtn.addEventListener('click', async () => {
-            partyCamOn = !partyCamOn;
-            if (localPartyStream) {
-                const videoTracks = localPartyStream.getVideoTracks();
-                if (videoTracks.length > 0) {
-                    videoTracks.forEach(t => { t.enabled = partyCamOn; });
-                } else if (partyCamOn) {
-                    try {
-                        const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
-                        const newTrack = camStream.getVideoTracks()[0];
-                        if (newTrack) {
-                            localPartyStream.addTrack(newTrack);
-                            Object.values(partyPeers).forEach(pc => pc.addTrack(newTrack, localPartyStream));
-                        }
-                    } catch (e) {
-                        partyCamOn = false;
-                    }
-                }
+            if (!localPartyStream || !activePartyId) return;
+            const videoSlots = () => Object.values(partyPeers).map(pc => pc.getTransceivers().find(t => t.receiver.track && t.receiver.track.kind === 'video')).filter(Boolean);
+            if (!partyCamOn) {
+                let cam;
+                try { cam = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0]; }
+                catch (e) { chatSystemNote('Couldn’t turn on your camera: ' + (e && e.name === 'NotAllowedError' ? 'the browser blocked it.' : 'none was found.'), true); return; }
+                if (!cam || !activePartyId) { if (cam) cam.stop(); return; }
+                localPartyStream.addTrack(cam);
+                for (const slot of videoSlots()) { try { await slot.sender.replaceTrack(cam); } catch (e) {} }
+                partyCamOn = true;
+            } else {
+                localPartyStream.getVideoTracks().forEach(t => { t.stop(); localPartyStream.removeTrack(t); });
+                for (const slot of videoSlots()) { try { await slot.sender.replaceTrack(null); } catch (e) {} }
+                partyCamOn = false;
             }
+            const mine = partyGrid.querySelector(`[data-peer-id="${sbUser.id}"] video`);
+            if (mine) { mine.srcObject = null; mine.srcObject = localPartyStream; }
             updatePartyControlsUI();
-            if (sbUser && activePartyId) {
-                upsertPartyTile(sbUser.id, getDisplayName(sbUser, sbProfile), localPartyStream, true, partyMuted, partyCamOn);
-                sendPartyState();
-            }
+            upsertPartyTile(sbUser.id, getDisplayName(sbUser, sbProfile), localPartyStream, true, partyMuted, partyCamOn);
+            sendPartyState();
         });
 
         partyLeaveBtn.addEventListener('click', leavePartyCall);
@@ -10359,11 +10550,11 @@ if (!consoleBody) return;
                 card.innerHTML = `
                     <div class="chat-party-info">
                         <div class="chat-party-icon">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                         </div>
                         <div>
                             <div class="chat-party-title">${escapeHtml(author)}'s Party</div>
-                            <div class="chat-party-sub">${isEnded ? 'Call ended' : 'FaceTime Video &amp; Voice Call'}</div>
+                            <div class="chat-party-sub">${isEnded ? 'Call ended' : 'Voice call · video optional'}</div>
                         </div>
                     </div>
                     <button type="button" class="chat-party-join-btn${btnClass}" data-party-id="${escapeHtml(row.party_id)}"${isEnded ? ' disabled' : ''}>${btnLabel}</button>
@@ -10390,6 +10581,7 @@ if (!consoleBody) return;
                 }
                 const files = Array.isArray(row.attachments) ? row.attachments : [];
                 if (files.length) body.appendChild(renderChatAttachments(files));
+                body.appendChild(renderReactionsBar(row));
             }
 
             const side = document.createElement('span');
