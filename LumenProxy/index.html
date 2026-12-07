@@ -6,6 +6,157 @@
     <title>Lumen Proxy</title>
     <link rel="icon" id="lumenFavicon" href="data:,">
     <script>
+    /* Settings sync: Lumen's sign-in and settings (the localStorage keys starting lumen_ or staticProxy_) are saved on
+       our server for this browser, so every Lumen link, on any of our domains, has the same ones. Nothing to do by
+       hand. A change here saves within a second; another link picks it up when it next loads (and reloads once if it
+       had already read something older). The server side and how domains find each other: router/src/sync.js in
+       robotlegocatman/singlefile. */
+    (function () {
+        var SITES = ['poop.skin', 'moderncentral.net', 'unitreview.website', 'spellingdrills.site', 'notecardhub.space', 'graphingnotes.online'];
+        var host = location.hostname.toLowerCase(), dev = /^(localhost|127\.0\.0\.1)$/.test(host);
+        var site = SITES.filter(function (d) { return host === d || host.slice(-d.length - 1) === '.' + d; })[0];
+        if ((!site && !dev) || /^(ah|chowclicker)\.moderncentral\.net$/.test(host)) return;
+        var BASE = dev ? 'http://localhost:8799/~sync/' : location.origin + '/~sync/';
+        var OTHERS = dev ? [] : SITES.filter(function (d) { return d !== site; }).map(function (d) { return 'https://sync.' + d + '/~sync/'; });
+        var SYNCED = /^(lumen_|staticProxy_)[\w.\-]{1,80}$/, MAX = 1024 * 1024, META = 'lsync_meta', CHECK_MS = 3600 * 1000;
+        var ls;
+        try { ls = window.localStorage; if (!ls || !window.fetch) return; } catch (e) { return; }
+        var proto = Storage.prototype, getItem = proto.getItem, setItem = proto.setItem, removeItem = proto.removeItem, keyAt = proto.key;
+        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0 };
+        try {
+            var m = JSON.parse(getItem.call(ls, META) || 'null');
+            if (m && typeof m === 'object') for (var f in meta) if (m[f] != null) meta[f] = m[f];
+        } catch (e) {}
+        var ready = false, early = {}, timer = 0, inflight = null;
+
+        function save() { try { setItem.call(ls, META, JSON.stringify(meta)); } catch (e) {} }
+        function post(base, route, body, keepalive) {
+            return fetch(base + route, {
+                method: 'POST', credentials: 'include', cache: 'no-store', keepalive: !!keepalive,
+                headers: { 'content-type': 'text/plain' }, body: JSON.stringify(body || {})
+            }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+        }
+        function mark(k) {
+            k = String(k);
+            meta.dirty[k] = 1;
+            if (!ready) early[k] = 1; // written while the page starts up: a newer saved value still wins
+            save();
+            clearTimeout(timer);
+            if (ready) timer = setTimeout(push, 800);
+        }
+
+        // Every change to a synced key, from anywhere in the page, is noticed here.
+        proto.setItem = function (k, v) {
+            var mine = this === ls && SYNCED.test(k), before = mine ? getItem.call(this, k) : null;
+            setItem.call(this, k, v);
+            if (mine && before !== String(v)) mark(k);
+        };
+        proto.removeItem = function (k) {
+            var had = this === ls && SYNCED.test(k) && getItem.call(this, k) !== null;
+            removeItem.call(this, k);
+            if (had) mark(k);
+        };
+
+        function push(leaving) {
+            clearTimeout(timer);
+            if (inflight) return leaving ? inflight : inflight.then(function () { return push(); });
+            var keys = Object.keys(meta.dirty);
+            if (!keys.length) return Promise.resolve();
+            var set = {}, del = [], sent = {}, size = 0, any = false;
+            keys.forEach(function (k) {
+                var v = getItem.call(ls, k);
+                sent[k] = v;
+                if (v === null) { del.push(k); any = true; }
+                else if (v.length > MAX) delete meta.dirty[k]; // too big to share: stays on this link
+                else { set[k] = v; size += v.length; any = true; }
+            });
+            if (!any) { save(); return Promise.resolve(); }
+            inflight = post(BASE, 'push', { set: set, del: del }, size < 60000).then(function (r) {
+                inflight = null;
+                if (!r || !r.vers) { if (!leaving) timer = setTimeout(push, 30000); return; }
+                if (r.profile !== meta.profile) { meta.profile = r.profile; meta.created = r.created; meta.vers = {}; }
+                Object.keys(r.vers).forEach(function (k) {
+                    meta.vers[k] = r.vers[k];
+                    if (getItem.call(ls, k) === sent[k]) delete meta.dirty[k];
+                });
+                (r.skipped || []).forEach(function (k) { delete meta.dirty[k]; });
+                save();
+                if (Object.keys(meta.dirty).length && !leaving) timer = setTimeout(push, 800);
+            });
+            return inflight;
+        }
+
+        // Fetch what changed elsewhere. Resolves true if a value this page may already have read was replaced.
+        function pull() {
+            return post(BASE, 'pull', { profile: meta.profile, vers: meta.vers }).then(function (r) {
+                if (!r || !r.vers) return false;
+                var same = r.profile === meta.profile, changed = false;
+                if (!same) { meta.profile = r.profile; meta.vers = {}; }
+                meta.created = r.created || 0;
+                var values = r.values || {};
+                Object.keys(r.vers).forEach(function (k) {
+                    if (!SYNCED.test(k) || !(r.vers[k] > (meta.vers[k] || 0))) return;
+                    if (same && meta.dirty[k] && !early[k]) return; // changed here and not saved yet: this one wins
+                    delete meta.dirty[k];
+                    var v = Object.prototype.hasOwnProperty.call(values, k) ? values[k] : null;
+                    if (getItem.call(ls, k) !== v) {
+                        changed = true;
+                        try { v === null ? removeItem.call(ls, k) : setItem.call(ls, k, v); } catch (e) {}
+                    }
+                    meta.vers[k] = r.vers[k];
+                });
+                // Anything kept here that the saved copy has never had goes up.
+                for (var i = 0; i < ls.length; i++) {
+                    var k = keyAt.call(ls, i);
+                    if (k && SYNCED.test(k) && !(k in r.vers)) meta.dirty[k] = 1;
+                }
+                save();
+                return changed;
+            });
+        }
+
+        // Join this domain's copy to the oldest copy any of our other domains has for this browser (the first domain
+        // used). Each answers through its own cookie, sent as a third-party cookie; browsers that block those get
+        // no answers, and then links still share within this domain.
+        function joinUp() {
+            if (!OTHERS.length || Date.now() - meta.checked < CHECK_MS) return Promise.resolve(false);
+            meta.checked = Date.now();
+            save();
+            return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })).then(function (list) {
+                var best = null;
+                list.forEach(function (t) {
+                    if (t && t.ticket && t.profile && (!best || t.created < best.created || (t.created === best.created && t.profile < best.profile))) best = t;
+                });
+                if (!best || best.profile === meta.profile) return false;
+                if (meta.profile && (meta.created < best.created || (meta.created === best.created && meta.profile < best.profile))) return false; // this domain's copy is home
+                return push(true).then(function () { return post(BASE, 'link', { ticket: best.ticket }); }).then(function (l) { return !!(l && l.profile); });
+            });
+        }
+
+        function reloadOnce() {
+            try {
+                if (Date.now() - (+sessionStorage.getItem('lsync_reloaded') || 0) < 20000) return;
+                sessionStorage.setItem('lsync_reloaded', String(Date.now()));
+            } catch (e) { return; }
+            location.reload();
+        }
+
+        var first = false;
+        pull().then(function (changed) {
+            first = changed;
+            ready = true;
+            return push();
+        }).then(joinUp).then(function (joined) {
+            return joined ? pull().then(function (c) { return push().then(function () { return c; }); }) : false;
+        }).then(function (changed) {
+            if (first || changed) reloadOnce();
+        }).catch(function () { ready = true; });
+
+        addEventListener('pagehide', function () { if (ready) push(true); });
+        document.addEventListener('visibilitychange', function () { if (ready && document.visibilityState === 'hidden') push(true); });
+    })();
+    </script>
+    <script>
     /* Tab cloaking (Settings > Cloaking): applied before anything renders so the real title never shows. */
     (function () {
         // Supabase moved to project aewmxslhouuihfqdtzzb (the old one was restricted).
