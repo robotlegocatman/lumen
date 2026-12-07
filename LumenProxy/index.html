@@ -24,7 +24,7 @@
         var ls;
         try { ls = window.localStorage; if (!ls || !window.fetch) return; } catch (e) { return; }
         var proto = Storage.prototype, getItem = proto.getItem, setItem = proto.setItem, removeItem = proto.removeItem, keyAt = proto.key;
-        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0, hopped: 0, third: 0 };
+        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0, hopped: 0, tp: 0 };
         try {
             var m = JSON.parse(getItem.call(ls, META) || 'null');
             if (m && typeof m === 'object') for (var f in meta) if (m[f] != null) meta[f] = m[f];
@@ -126,7 +126,7 @@
 
         // Join this domain's copy up with the copies our other domains have for this browser (the server folds them
         // into the oldest). Each domain answers through its own cookie, sent as a third-party cookie. Where the browser
-        // blocks those (school Chromebooks, Incognito, Safari: a test cookie never comes back), visit the other domains
+        // blocks those or keeps them in a separate jar per site (no ticket comes back), visit the other domains
         // once instead, a quick trip of redirects that comes back here with their tickets after # (HOP).
         function link(tickets) {
             return push(true).then(function () { return post(BASE, 'link', { tickets: tickets }); }).then(function (l) { return !!(l && l.merged); });
@@ -134,36 +134,30 @@
         function joinUp() {
             if (HOP) return HOP.length ? link(HOP) : Promise.resolve(false);
             // At most hourly, once this browser is known to allow third-party cookies or has made the trip here.
-            if (!OTHERS.length || (Date.now() - meta.checked < CHECK_MS && (meta.third || meta.hopped))) return Promise.resolve(false);
+            if (!OTHERS.length || (Date.now() - meta.checked < CHECK_MS && (meta.tp || meta.hopped))) return Promise.resolve(false);
             meta.checked = Date.now();
             save();
-            var ask = function () { return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })); };
-            var useful = function (list) { return list.filter(function (t) { return t && t.ticket && t.profile !== meta.profile; }).map(function (t) { return t.ticket; }); };
-            var works = function (list) {
-                var ok = list.some(function (t) { return t && (t.seen || t.ticket); });
-                if (ok) { meta.third = 1; save(); }
-                return ok;
-            };
-            return ask().then(function (one) {
-                if (works(one) && !useful(one).length) return false; // third-party cookies work; no other domain has a different copy
-                if (useful(one).length) return link(useful(one));
-                return ask().then(function (two) {
-                    if (works(two) && !useful(two).length) return false;
-                    if (useful(two).length) return link(useful(two));
-                    // Third-party cookies are blocked. Once per domain, go round the domains that just answered.
-                    var stops = OTHERS.filter(function (b, i) { return one[i] || two[i]; }).map(function (b) { return new URL(b).origin; });
-                    if (!stops.length || meta.hopped || window.top !== window || location.pathname !== '/LumenProxy/') return false;
-                    try {
-                        if (Date.now() - (+sessionStorage.getItem('lsync_hop') || 0) < 60000) return false;
-                        sessionStorage.setItem('lsync_hop', String(Date.now()));
-                    } catch (e) { return false; }
-                    meta.hopped = Date.now();
-                    save();
-                    return push(true).then(function () {
-                        location.replace(stops[0] + '/~sync/hop?r=' + encodeURIComponent(location.origin + location.pathname + location.search)
-                            + '&n=' + encodeURIComponent(stops.slice(1).join(',')));
-                        return new Promise(function () {}); // leaving for the trip
-                    });
+            return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })).then(function (list) {
+                var useful = list.filter(function (t) { return t && t.ticket && t.profile !== meta.profile; }).map(function (t) { return t.ticket; });
+                if (useful.length) return link(useful);
+                // A ticket proves that domain's real cookie came along (tickets are only given to a copy saved on that
+                // domain's own pages), so third-party cookies work here. A test cookie proves nothing: browsers that
+                // keep a separate cookie jar per site (Chrome, Firefox, Brave) hand it back from that separate jar.
+                if (list.some(function (t) { return t && t.ticket; })) { meta.tp = 1; save(); return false; }
+                // No other domain could see its copy: blocked, separate jars, or this is the first domain used.
+                // Once per domain, go round the domains that answered; later domains' trips find this one too.
+                var stops = OTHERS.filter(function (b, i) { return list[i]; }).map(function (b) { return new URL(b).origin; });
+                if (!stops.length || meta.hopped || window.top !== window || location.pathname !== '/LumenProxy/') return false;
+                try {
+                    if (Date.now() - (+sessionStorage.getItem('lsync_hop') || 0) < 60000) return false;
+                    sessionStorage.setItem('lsync_hop', String(Date.now()));
+                } catch (e) { return false; }
+                meta.hopped = Date.now();
+                save();
+                return push(true).then(function () {
+                    location.replace(stops[0] + '/~sync/hop?r=' + encodeURIComponent(location.origin + location.pathname + location.search)
+                        + '&n=' + encodeURIComponent(stops.slice(1).join(',')));
+                    return new Promise(function () {}); // leaving for the trip
                 });
             });
         }
