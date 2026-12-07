@@ -24,7 +24,7 @@
         var ls;
         try { ls = window.localStorage; if (!ls || !window.fetch) return; } catch (e) { return; }
         var proto = Storage.prototype, getItem = proto.getItem, setItem = proto.setItem, removeItem = proto.removeItem, keyAt = proto.key;
-        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0, hopped: 0 };
+        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0, hopped: 0, third: 0 };
         try {
             var m = JSON.parse(getItem.call(ls, META) || 'null');
             if (m && typeof m === 'object') for (var f in meta) if (m[f] != null) meta[f] = m[f];
@@ -133,18 +133,23 @@
         }
         function joinUp() {
             if (HOP) return HOP.length ? link(HOP) : Promise.resolve(false);
-            if (!OTHERS.length || Date.now() - meta.checked < CHECK_MS) return Promise.resolve(false);
+            // At most hourly, once this browser is known to allow third-party cookies or has made the trip here.
+            if (!OTHERS.length || (Date.now() - meta.checked < CHECK_MS && (meta.third || meta.hopped))) return Promise.resolve(false);
             meta.checked = Date.now();
             save();
             var ask = function () { return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })); };
             var useful = function (list) { return list.filter(function (t) { return t && t.ticket && t.profile !== meta.profile; }).map(function (t) { return t.ticket; }); };
-            var works = function (list) { return list.some(function (t) { return t && (t.seen || t.ticket); }); };
+            var works = function (list) {
+                var ok = list.some(function (t) { return t && (t.seen || t.ticket); });
+                if (ok) { meta.third = 1; save(); }
+                return ok;
+            };
             return ask().then(function (one) {
+                if (works(one) && !useful(one).length) return false; // third-party cookies work; no other domain has a different copy
                 if (useful(one).length) return link(useful(one));
-                if (works(one)) return false; // third-party cookies work, and no other domain has a different copy
                 return ask().then(function (two) {
+                    if (works(two) && !useful(two).length) return false;
                     if (useful(two).length) return link(useful(two));
-                    if (works(two)) return false;
                     // Third-party cookies are blocked. Once per domain, go round the domains that just answered.
                     var stops = OTHERS.filter(function (b, i) { return one[i] || two[i]; }).map(function (b) { return new URL(b).origin; });
                     if (!stops.length || meta.hopped || window.top !== window || location.pathname !== '/LumenProxy/') return false;
