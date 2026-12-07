@@ -8344,6 +8344,7 @@ if (!consoleBody) return;
                             // Banned while here: asking the server again signs this page out and shows the reason.
                             if (msg.event === 'SIGNED_OUT') { closed = true; api('me'); return; }
                             if (msg.event === 'SERVER') { window.dispatchEvent(new Event('lumen-server-changed')); return; }
+                            if (msg.event === 'FRIENDS') { window.dispatchEvent(new Event('lumen-friends')); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
@@ -9970,6 +9971,7 @@ if (!consoleBody) return;
                 chatRoomWrap.hidden = true;
             }
             if (typeof renderLuxShop === 'function') renderLuxShop();
+            window.dispatchEvent(new Event('lumen-friends'));
         }
 
         document.getElementById('chatAuthForm').addEventListener('submit', async () => {
@@ -11116,260 +11118,119 @@ if (!consoleBody) return;
             });
         });
 
-        (function initPersistentFriendsAndPrivateCalls() {
-            const FRIENDS_STORE_KEY = 'lumen_friends_state_v2';
-            const FRIEND_BUS_CHANNEL = '__lumen_friend_events__';
-            let friendSub = null;
-
-            function loadLocalFriends() {
-                try {
-                    const raw = localStorage.getItem(FRIENDS_STORE_KEY);
-                    const parsed = raw ? JSON.parse(raw) : {};
-                    return {
-                        friends: Array.isArray(parsed.friends) ? parsed.friends : [],
-                        incoming: Array.isArray(parsed.incoming) ? parsed.incoming : []
-                    };
-                } catch (e) {
-                    return { friends: [], incoming: [] };
-                }
-            }
-
-            function saveLocalFriends(state) {
-                try { localStorage.setItem(FRIENDS_STORE_KEY, JSON.stringify(state)); } catch (e) {}
-            }
-
-            function getPrivateDmRoom(uidA, uidB) {
-                return 'dm_' + [String(uidA), String(uidB)].sort().join('_');
-            }
-
-            
-            window.removeFriend = async function(friendId) {
-                const cur = loadLocalFriends();
-                cur.friends = cur.friends.filter(f => f.id !== friendId);
-                saveLocalFriends(cur);
-                const sb = getSupabase();
-                if (sb && sbUser) {
-                    await sb.from('friendships').delete().or(`and(user_id.eq.${sbUser.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${sbUser.id})`);
-                }
-                renderFriendsUI();
-            };
-
-function renderFriendsUI() {
-                const reqList = document.getElementById('friendRequestsList');
-                const dmList = document.getElementById('friendsDmList');
-                if (!reqList || !dmList) return;
-
-                const st = loadLocalFriends();
-                reqList.innerHTML = '';
-                dmList.innerHTML = '';
-
-                st.incoming.forEach(req => {
-                    const row = document.createElement('div');
-                    row.className = 'friend-req-item';
-                    row.innerHTML = `
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="Friend Request">${escapeHtml(req.username)}</span>
-                        <div style="display:flex;gap:4px;flex-shrink:0;">
-                            <button type="button" class="friend-mini-btn accept">Accept</button>
-                            <button type="button" class="friend-mini-btn decline">✕</button>
-                        </div>
-                    `;
-                    row.querySelector('.accept').addEventListener('click', () => acceptFriendRequest(req));
-                    row.querySelector('.decline').addEventListener('click', () => {
-                        const cur = loadLocalFriends();
-                        cur.incoming = cur.incoming.filter(r => r.id !== req.id);
-                        saveLocalFriends(cur);
-                        renderFriendsUI();
-                    });
-                    reqList.appendChild(row);
-                });
-
-                st.friends.forEach(fr => {
-                    const dmRoom = sbUser ? getPrivateDmRoom(sbUser.id, fr.id) : ('dm_' + fr.id);
-                    const item = document.createElement('div');
-                    item.className = 'friend-dm-item' + (currentChatRoom === dmRoom ? ' active' : '');
-                    item.innerHTML = `
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@ ${escapeHtml(fr.username)}</span>
-                        <button type="button" class="friend-mini-btn accept" title="Start Private Voice Call">Call</button>
-                    `;
-                    item.addEventListener('click', async (e) => {
-                        if (!sbUser) return;
-                        document.querySelectorAll('.chat-channel-btn').forEach(b => b.classList.remove('active'));
-                        currentChatRoom = getPrivateDmRoom(sbUser.id, fr.id);
-                        document.getElementById('chatChannelTitle').textContent = '@ ' + fr.username;
-                        document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
-                        document.getElementById('chatMessageInput').placeholder = 'Message @' + fr.username + '...';
-                        setChatComposer(true);
-                        setChatAttach(true);
-                        renderFriendsUI();
-                        await loadChatMessages();
-                        subscribeToChatRoom();
-
-                        if (e.target.closest('button')) {
-                            const startPartyBtn = document.getElementById('chatStartPartyBtn');
-                            if (startPartyBtn) startPartyBtn.click();
-                        }
-                    });
-                    dmList.appendChild(item);
-                });
-            }
-
-            function processFriendPayload(payload) {
-                if (!sbUser || !payload) return;
-                const cur = loadLocalFriends();
-                let changed = false;
-
-                if (payload.event === 'friend_request' && payload.to_id === sbUser.id) {
-                    if (!cur.friends.some(f => f.id === payload.from_id) && !cur.incoming.some(r => r.id === payload.from_id)) {
-                        cur.incoming.push({ id: payload.from_id, username: payload.from_username });
-                        changed = true;
-                    }
-                } else if (payload.event === 'friend_accept' && payload.to_id === sbUser.id) {
-                    cur.incoming = cur.incoming.filter(r => r.id !== payload.from_id);
-                    if (!cur.friends.some(f => f.id === payload.from_id)) {
-                        cur.friends.push({ id: payload.from_id, username: payload.from_username });
-                        changed = true;
-                    }
-                }
-                if (changed) {
-                    saveLocalFriends(cur);
-                    renderFriendsUI();
-                }
-            }
-
-            async function syncFriendHistoryFromDb() {
-                const sb = getSupabase();
-                if (!sb || !sbUser) return;
-                const { data } = await sb
-                    .from('chat_messages')
-                    .select('content, created_at')
-                    .eq('channel', FRIEND_BUS_CHANNEL)
-                    .order('created_at', { ascending: true })
-                    .limit(100);
-                if (Array.isArray(data)) {
-                    data.forEach(row => {
-                        try {
-                            const parsed = JSON.parse(row.content);
-                            processFriendPayload(parsed);
-                        } catch (e) {}
-                    });
-                }
-            }
-
-            async function dispatchFriendEvent(payload) {
-                const sb = getSupabase();
-                if (!sb || !sbUser) return;
-                await sb.from('chat_messages').insert({
-                    channel: FRIEND_BUS_CHANNEL,
-                    user_id: sbUser.id,
-                    username: payload.from_username,
-                    content: JSON.stringify(payload),
-                    type: 'text'
-                });
-            }
-
-            async function acceptFriendRequest(req) {
-                const cur = loadLocalFriends();
-                cur.incoming = cur.incoming.filter(r => r.id !== req.id);
-                if (!cur.friends.some(f => f.id === req.id)) {
-                    cur.friends.push({ id: req.id, username: req.username });
-                }
-                saveLocalFriends(cur);
-                renderFriendsUI();
-
-                if (sbUser) {
-                    const myName = getDisplayName(sbUser, sbProfile);
-                    await dispatchFriendEvent({
-                        event: 'friend_accept',
-                        to_id: req.id,
-                        from_id: sbUser.id,
-                        from_username: myName
-                    });
-                }
-            }
-
-            function subscribeFriendSignals() {
-                const sb = getSupabase();
-                if (!sb || friendSub) return;
-                friendSub = sb.channel('lumen-friend-db-sync')
-                    .on(
-                        'postgres_changes',
-                        {
-                            event: 'INSERT',
-                            schema: 'public',
-                            table: 'chat_messages',
-                            filter: 'channel=eq.' + FRIEND_BUS_CHANNEL
-                        },
-                        (msg) => {
-                            try {
-                                const parsed = JSON.parse(msg.new.content);
-                                processFriendPayload(parsed);
-                            } catch (e) {}
-                        }
-                    )
-                    .subscribe();
-            }
-
+        // ---- Friends live on the chat server: GET friends, POST friends/request|accept|decline|cancel|remove.
+        // The server tells both people ({event:"FRIENDS"}) when anything changes. ----
+        (function initServerFriends() {
+            try { localStorage.removeItem('lumen_friends_state_v2'); } catch (e) {}
+            let lists = { friends: [], incoming: [], outgoing: [] };
+            const reqList = document.getElementById('friendRequestsList');
+            const dmList = document.getElementById('friendsDmList');
             const addForm = document.getElementById('friendAddForm');
             const addInput = document.getElementById('friendAddInput');
             const statusMsg = document.getElementById('friendStatusMsg');
+            let statusTimer = null;
+            const say = (text) => {
+                if (!statusMsg) return;
+                statusMsg.textContent = text || '';
+                clearTimeout(statusTimer);
+                if (text) statusTimer = setTimeout(() => { statusMsg.textContent = ''; }, 4000);
+            };
+            const getPrivateDmRoom = (a, b) => 'dm_' + [String(a), String(b)].sort().join('_');
+            const me = () => getSupabase() && getSupabase().lumen.user();
 
-            if (addForm && addInput) {
-                addForm.addEventListener('submit', async () => {
-                    const sb = getSupabase();
-                    const targetName = normalizeUsername(addInput.value);
-                    if (!targetName) return;
-                    if (!sb || !sbUser) {
-                        statusMsg.textContent = 'Sign in to add friends.';
-                        return;
-                    }
-                    const myName = getDisplayName(sbUser, sbProfile);
-                    if (targetName.toLowerCase() === myName.toLowerCase()) {
-                        statusMsg.textContent = 'You cannot add yourself.';
-                        return;
-                    }
+            async function loadFriends() {
+                if (!me()) { lists = { friends: [], incoming: [], outgoing: [] }; return render(); }
+                const r = await getSupabase().lumen.call('friends');
+                if (!r.error && r.data) lists = r.data;
+                render();
+            }
+            let loadTimer = null;
+            const refresh = () => { clearTimeout(loadTimer); loadTimer = setTimeout(loadFriends, 150); };
 
-                    statusMsg.textContent = 'Searching user...';
-                    const { data: targetUser, error } = await sb
-                        .from('profiles')
-                        .select('id, username')
-                        .ilike('username', targetName)
-                        .maybeSingle();
+            async function act(action, body) {
+                const r = await getSupabase().lumen.call('friends/' + action, { method: 'POST', body });
+                if (r.error) { say(r.error.message); return; }
+                const { message, ...rest } = r.data || {};
+                if (rest.friends) lists = rest;
+                say(message);
+                render();
+            }
+            window.removeFriend = (id) => act('remove', { id });
 
-                    if (error || !targetUser) {
-                        statusMsg.textContent = 'User not found.';
-                        return;
-                    }
+            function row(cls, name, avatar, buttons) {
+                const el = document.createElement('div');
+                el.className = cls;
+                el.innerHTML = `<span style="display:flex;align-items:center;gap:6px;min-width:0;"><span class="chat-avatar" style="width:20px;height:20px;font-size:0.6rem;flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span></span><div style="display:flex;gap:4px;flex-shrink:0;"></div>`;
+                applyChatAvatar(el.querySelector('.chat-avatar'), avatar || null, name.replace(/^@ /, ''));
+                el.querySelector('span span:last-child').textContent = name;
+                const box = el.querySelector('div');
+                buttons.forEach(([label, kind, title, fn]) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'friend-mini-btn ' + kind;
+                    b.textContent = label;
+                    b.title = title;
+                    b.addEventListener('click', (e) => { e.stopPropagation(); fn(e); });
+                    box.appendChild(b);
+                });
+                return el;
+            }
 
-                    const cur = loadLocalFriends();
-                    const existingReq = cur.incoming.find(r => r.id === targetUser.id);
-                    if (existingReq) {
-                        await acceptFriendRequest(existingReq);
-                        addInput.value = '';
-                        statusMsg.textContent = 'Added ' + targetUser.username + '!';
-                        setTimeout(() => { statusMsg.textContent = ''; }, 3500);
-                        return;
-                    }
+            async function openDm(fr, call) {
+                const u = me();
+                if (!u) return;
+                document.querySelectorAll('.chat-channel-btn').forEach(b => b.classList.remove('active'));
+                currentChatRoom = getPrivateDmRoom(u.id, fr.id);
+                document.getElementById('chatChannelTitle').textContent = '@ ' + fr.username;
+                document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
+                document.getElementById('chatMessageInput').placeholder = 'Message @' + fr.username + '...';
+                setChatComposer(true);
+                setChatAttach(true);
+                render();
+                await loadChatMessages();
+                subscribeToChatRoom();
+                if (call) document.getElementById('chatStartPartyBtn')?.click();
+            }
 
-                    await dispatchFriendEvent({
-                        event: 'friend_request',
-                        to_id: targetUser.id,
-                        from_id: sbUser.id,
-                        from_username: myName
-                    });
-
-                    addInput.value = '';
-                    statusMsg.textContent = 'Request sent to ' + targetUser.username + '!';
-                    setTimeout(() => { statusMsg.textContent = ''; }, 3500);
+            function render() {
+                if (!reqList || !dmList) return;
+                reqList.innerHTML = '';
+                dmList.innerHTML = '';
+                lists.incoming.forEach(r => reqList.appendChild(row('friend-req-item', r.username, r.avatar, [
+                    ['Accept', 'accept', 'Accept friend request', () => act('accept', { id: r.id })],
+                    ['✕', 'decline', 'Decline', () => act('decline', { id: r.id })]
+                ])));
+                lists.outgoing.forEach(r => {
+                    const el = row('friend-req-item', r.username + ' · pending', r.avatar, [
+                        ['✕', 'decline', 'Cancel request', () => act('cancel', { id: r.id })]
+                    ]);
+                    el.style.opacity = '0.75';
+                    reqList.appendChild(el);
+                });
+                const u = me();
+                lists.friends.forEach(fr => {
+                    const el = row('friend-dm-item', '@ ' + fr.username, fr.avatar, [
+                        ['Call', 'accept', 'Start Private Voice Call', () => openDm(fr, true)],
+                        ['✕', 'decline', 'Remove friend', () => { if (confirm('Remove ' + fr.username + ' from your friends?')) act('remove', { id: fr.id }); }]
+                    ]);
+                    if (u && currentChatRoom === getPrivateDmRoom(u.id, fr.id)) el.classList.add('active');
+                    el.addEventListener('click', () => openDm(fr, false));
+                    dmList.appendChild(el);
                 });
             }
 
-            window.addEventListener('lumen-channel-open', () => renderFriendsUI());
+            addForm?.addEventListener('submit', async () => {
+                const name = normalizeUsername(addInput.value);
+                if (!name) return;
+                if (!me()) return say('Sign in to add friends.');
+                say('Sending...');
+                await act('request', { username: name });
+                addInput.value = '';
+            });
 
-            renderFriendsUI();
-            setTimeout(() => {
-                subscribeFriendSignals();
-                syncFriendHistoryFromDb();
-            }, 1400);
+            window.addEventListener('lumen-friends', refresh);
+            window.addEventListener('lumen-channel-open', () => { render(); refresh(); });
+            refresh();
         })();
         /* ========== 11. FINGER / TOUCH RUBBER-BAND UI STRETCH PHYSICS ========== */
         (function initFingerStretchPhysics() {
