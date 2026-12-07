@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Promo codes · Lumen</title>
+<link rel="icon" href="data:,">
+<!-- Promo codes for Lumen's chat (Lux and shop items), for the owner and the Admin role. Codes work the moment
+     they're saved; the chat server checks who you are (router/src/chat.js in robotlegocatman/singlefile, promo/*). -->
+<style>
+  :root {
+    --bg: #050507; --surface: #0e0e12; --surface-2: #15151b; --line: rgba(255, 255, 255, .09); --line-2: rgba(255, 255, 255, .18);
+    --text: #f5f6fa; --muted: #9a9aa6; --faint: #6b6b78; --danger: #f87171; --success: #34d399; --info: #60a5fa; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  #app { display: flex; flex-direction: column; gap: 20px; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.5 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif; padding: 40px 20px 80px; }
+  main { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  header { display: flex; flex-direction: column; gap: 6px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 14px; width: fit-content; }
+  .back:hover { color: var(--text); }
+  h1 { font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+  h2 { font-size: 17px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  h2 small { color: var(--faint); font-weight: 500; font-size: 13px; }
+  .who { color: var(--muted); font-size: 14px; min-height: 21px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+  .gate { align-items: flex-start; }
+  .gate a { color: var(--text); }
+  .grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; }
+  .grid.two { grid-template-columns: 1fr 1fr; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  label small, .hint { color: var(--faint); font-weight: 400; font-size: 12px; }
+  input { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 14px; color-scheme: dark; }
+  input:focus { outline: none; border-color: var(--line-2); }
+  input[readonly] { color: var(--muted); }
+  #code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-transform: uppercase; letter-spacing: .04em; }
+  fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; }
+  legend { padding: 0 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .items { display: flex; flex-direction: column; gap: 10px; }
+  .items h3 { font-size: 12px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { position: relative; display: inline-block; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span { display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
+  .chip input:checked + span { background: var(--text); color: #050507; border-color: transparent; }
+  .chip input:focus-visible + span { outline: 2px solid var(--info); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  button { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+  button:hover { border-color: var(--line-2); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--text); color: #050507; border-color: transparent; }
+  button.danger { color: var(--danger); }
+  button.small { height: 32px; padding: 0 12px; font-size: 13px; }
+  .status { font-size: 14px; }
+  .status.ok { color: var(--success); }
+  .status.err { color: var(--danger); }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .empty { color: var(--faint); font-size: 14px; }
+  .code { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; background: var(--surface-2); }
+  .code.editing { border-color: var(--line-2); }
+  .code-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .code-name { font: 600 16px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; }
+  .pill.active { color: var(--success); }
+  .pill.scheduled { color: var(--info); }
+  .pill.expired, .pill.usedup { color: var(--faint); }
+  .code-meta { grid-column: 1; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+  .code-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: flex-start; }
+  @media (max-width: 640px) {
+    body { padding: 28px 14px 60px; }
+    .grid, .grid.two { grid-template-columns: 1fr; }
+    .code { grid-template-columns: 1fr; }
+    .code-actions { grid-column: 1; grid-row: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="back" href="../">← Back to Lumen</a>
+    <h1>Promo codes</h1>
+    <p class="who" id="who">Checking your account…</p>
+  </header>
+
+  <section class="card gate" id="gate" hidden>
+    <p id="gateText"></p>
+    <a href="../" id="gateLink">Open Lumen</a>
+  </section>
+
+  <div id="app" hidden>
+    <form class="card" id="form" autocomplete="off" novalidate>
+      <h2 id="formTitle">New code</h2>
+      <div class="grid">
+        <label>Code name
+          <input id="code" maxlength="32" placeholder="FREE250" spellcheck="false" required>
+          <small>2–32 letters, numbers, _ or -. People type this to redeem it.</small>
+        </label>
+        <label>Lux
+          <input id="lux" type="number" min="0" max="100000" step="1" value="0" inputmode="numeric">
+        </label>
+        <label>Max uses
+          <input id="uses" type="number" min="0" step="1" value="0" inputmode="numeric">
+          <small>0 = unlimited</small>
+        </label>
+      </div>
+      <div class="grid two">
+        <label>Starts
+          <input id="starts" type="datetime-local">
+          <small>Leave blank to start right away.</small>
+        </label>
+        <label>Expires
+          <input id="expires" type="datetime-local">
+          <small>Leave blank to never expire.</small>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Items it unlocks (optional)</legend>
+        <div class="items" id="items"></div>
+      </fieldset>
+      <label>Message when redeemed (optional)
+        <input id="msg" maxlength="200" placeholder="Leave blank for: Redeemed FREE250: +250 Lux!">
+      </label>
+      <p class="hint" id="tz"></p>
+      <div class="row">
+        <button type="submit" class="primary" id="save">Create code</button>
+        <button type="button" id="cancel" hidden>Cancel editing</button>
+        <span class="status" id="status" role="status"></span>
+      </div>
+    </form>
+
+    <section class="card">
+      <h2>All codes <small id="count"></small></h2>
+      <div class="list" id="list"><p class="empty">Loading…</p></div>
+    </section>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  // The chat server for this link (the same rule Lumen's chat uses).
+  var host = location.hostname;
+  var CHAT = /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|hf\.space|deno\.(net|dev))$/i.test(host)
+      && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(host)
+    ? location.origin + '/~chat/'
+    : /^(localhost|127\.0\.0\.1)$/.test(host) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';
+
+  // Shop names (from Lumen's shop); anything else shows its id tidied up.
+  var NAMES = {"acc_crown":"Solar Crown","acc_santa":"Festive Santa Hat","acc_halo":"Astral Halo","acc_cat":"Cyber Ears","acc_horns":"Crimson Horns",
+    "acc_antlers":"Frost Reindeer Antlers","acc_valkyrie":"Starlight Valkyrie Helm","fx_aurora":"Aurora Ring","fx_solar":"Solar Flare",
+    "fx_neon":"Emerald Pulse","fx_sakura":"Sakura Bloom","fx_prism":"Prism Halo","tag_vip":"VIP Tag","tag_nova":"NOVA Tag","tag_og":"OG Tag",
+    "tag_cyber":"CYBER Tag","tag_eclipse":"ECLIPSE Tag","tag_mythic":"✦ NORTH POLE MYTHIC","acc_exclusive_antlers":"Frost Reindeer Antlers",
+    "fx_exclusive_prism":"Prism Halo Effect"};
+  var GROUPS = { accessory: 'Accessories', effect: 'Effects', tag: 'Tags', color: 'Name colors', font: 'Name fonts' };
+  function itemName(id) {
+    var n = NAMES[id] || id.replace(/^[a-z]+_/, '').replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); });
+    return /exclusive/.test(id) && !/exclusive/i.test(n) ? n + ' (code-only)' : n;
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var session = null;
+  try { session = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); } catch (e) {}
+  var codes = [], editing = null;
+
+  function api(path, body) {
+    return fetch(CHAT + path, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: Object.assign({ authorization: 'Bearer ' + (session && session.token) }, body ? { 'content-type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return r.ok ? j : Promise.reject(new Error(j.error || 'The chat server said no (' + r.status + ').')); });
+    }, function () { return Promise.reject(new Error('Couldn’t reach the chat server.')); });
+  }
+
+  function gate(text, linkText) {
+    $('who').textContent = '';
+    $('gateText').textContent = text;
+    $('gateLink').textContent = linkText || 'Open Lumen';
+    $('gate').hidden = false;
+  }
+
+  // Dates: <input type="datetime-local"> holds local time with no zone.
+  function toInput(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  function fromInput(v) { return v ? new Date(v).getTime() : 0; }
+  function show(ms) { return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); }
+
+  function status(text, ok) {
+    var s = $('status');
+    s.textContent = text || '';
+    s.className = 'status' + (text ? (ok ? ' ok' : ' err') : '');
+  }
+
+  function state(c, now) {
+    if (c.starts && c.starts > now) return ['scheduled', 'Scheduled'];
+    if (c.expires && c.expires <= now) return ['expired', 'Expired'];
+    if (c.max_uses && c.uses >= c.max_uses) return ['usedup', 'Used up'];
+    return ['active', 'Active'];
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function render() {
+    var list = $('list'), now = Date.now();
+    list.textContent = '';
+    $('count').textContent = codes.length ? codes.length + (codes.length === 1 ? ' code' : ' codes') : '';
+    if (!codes.length) { list.appendChild(el('p', 'empty', 'No codes yet. Make one above.')); return; }
+    codes.forEach(function (c) {
+      var st = state(c, now);
+      var card = el('div', 'code' + (editing === c.code ? ' editing' : ''));
+      var top = el('div', 'code-top');
+      top.appendChild(el('span', 'code-name', c.code));
+      top.appendChild(el('span', 'pill ' + st[0], st[1]));
+      card.appendChild(top);
+
+      var meta = el('div', 'code-meta');
+      var reward = [];
+      if (c.lux) reward.push('+' + c.lux + ' Lux');
+      if (c.items.length) reward.push(c.items.map(itemName).join(', '));
+      meta.appendChild(el('span', '', reward.join(' · ') || 'Nothing'));
+      meta.appendChild(el('span', '', c.max_uses ? c.uses + ' of ' + c.max_uses + ' used' : c.uses + ' used · unlimited'));
+      var times = [];
+      if (c.starts) times.push((c.starts > now ? 'Starts ' : 'Started ') + show(c.starts));
+      times.push(c.expires ? (c.expires > now ? 'Expires ' : 'Expired ') + show(c.expires) : 'Never expires');
+      meta.appendChild(el('span', '', times.join(' · ')));
+      if (c.msg) meta.appendChild(el('span', '', 'Message: ' + c.msg));
+      card.appendChild(meta);
+
+      var actions = el('div', 'code-actions');
+      var edit = el('button', 'small', 'Edit');
+      edit.type = 'button';
+      edit.addEventListener('click', function () { startEdit(c); });
+      var del = el('button', 'small danger', 'Remove');
+      del.type = 'button';
+      del.addEventListener('click', function () {
+        if (!confirm('Remove ' + c.code + '? It stops working right away. People who already redeemed it keep what they got.')) return;
+        del.disabled = true;
+        api('promo/remove', { code: c.code }).then(function (r) {
+          codes = r.codes || codes;
+          if (editing === c.code) resetForm();
+          render();
+          status(r.message, true);
+        }, function (e) { del.disabled = false; status(e.message, false); });
+      });
+      actions.appendChild(edit);
+      actions.appendChild(del);
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  }
+
+  function buildItems(items) {
+    var box = $('items'), by = {};
+    box.textContent = '';
+    items.forEach(function (it) { (by[it.category] = by[it.category] || []).push(it.id); });
+    Object.keys(by).forEach(function (cat) {
+      var group = el('div');
+      group.appendChild(el('h3', '', GROUPS[cat] || cat));
+      var chips = el('div', 'chips');
+      by[cat].forEach(function (id) {
+        var l = el('label', 'chip');
+        var box2 = el('input');
+        box2.type = 'checkbox';
+        box2.value = id;
+        l.appendChild(box2);
+        l.appendChild(el('span', '', itemName(id)));
+        l.title = id;
+        chips.appendChild(l);
+      });
+      group.appendChild(chips);
+      box.appendChild(group);
+    });
+  }
+
+  function startEdit(c) {
+    editing = c.code;
+    $('formTitle').textContent = 'Edit ' + c.code;
+    $('code').value = c.code;
+    $('code').readOnly = true;
+    $('lux').value = c.lux;
+    $('uses').value = c.max_uses;
+    $('starts').value = toInput(c.starts);
+    $('expires').value = toInput(c.expires);
+    $('msg').value = c.msg || '';
+    [].forEach.call($('items').querySelectorAll('input'), function (b) { b.checked = c.items.indexOf(b.value) >= 0; });
+    $('save').textContent = 'Save changes';
+    $('cancel').hidden = false;
+    status('');
+    render();
+    $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function resetForm() {
+    editing = null;
+    $('form').reset();
+    $('code').readOnly = false;
+    $('formTitle').textContent = 'New code';
+    $('save').textContent = 'Create code';
+    $('cancel').hidden = true;
+  }
+
+  $('cancel').addEventListener('click', function () { resetForm(); status(''); render(); });
+  $('code').addEventListener('input', function () {
+    var c = this.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (c !== this.value) this.value = c;
+  });
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = $('code').value.trim().toUpperCase();
+    var starts = fromInput($('starts').value), expires = fromInput($('expires').value);
+    var items = [].map.call($('items').querySelectorAll('input:checked'), function (b) { return b.value; });
+    var lux = Number($('lux').value || 0), uses = Number($('uses').value || 0);
+    if (!/^[A-Z0-9_-]{2,32}$/.test(code)) return status('Give the code a name: 2–32 letters, numbers, _ or -.', false);
+    if (!lux && !items.length) return status('Give it some Lux or at least one item.', false);
+    if (expires && expires <= Date.now()) return status('The expiry is in the past.', false);
+    if (starts && expires && starts >= expires) return status('The code has to start before it expires.', false);
+    if (!editing && codes.some(function (c) { return c.code === code; })
+      && !confirm(code + ' already exists. Replace it with these settings? (Its use count is kept.)')) return;
+    $('save').disabled = true;
+    status('Saving…', true);
+    api('promo/add', { code: code, lux: lux, uses: uses, items: items, starts: starts, expires: expires, msg: $('msg').value.trim() || null })
+      .then(function (r) {
+        var was = editing;
+        codes = r.codes || codes;
+        resetForm();
+        render();
+        status((was ? "Saved " : "Created ") + code + (starts > Date.now() ? ". It starts working " + show(starts) + "." : ". It works now.")
+          + (expires ? " It expires " + show(expires) + "." : ""), true);
+      }, function (e) { status(e.message, false); })
+      .then(function () { $('save').disabled = false; });
+  });
+
+  var zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+  $('tz').textContent = 'Start and expiry times are in your time zone' + (zone ? ' (' + zone + ')' : '') + '.';
+
+  if (!session || !session.token) { gate('Sign in to Lumen’s chat first, then come back to this page.'); return; }
+  api('me').then(function (r) {
+    var u = r.user || {};
+    if (u.role !== 'owner' && u.role !== 'admin') {
+      gate('Only admins and the owner can manage promo codes. You’re signed in as ' + (u.username || 'someone else') + '.', 'Back to Lumen');
+      return;
+    }
+    $('who').textContent = 'Signed in as ' + u.username + (u.role === 'owner' ? ' (owner)' : ' (admin)') + '. Codes work the moment you save them.';
+    $('app').hidden = false;
+    return api('promo/list').then(function (l) {
+      buildItems(l.items || []);
+      codes = l.codes || [];
+      render();
+    });
+  }).catch(function (e) {
+    gate(/sign in|banned/i.test(e.message) ? e.message + ' Sign in again in Lumen’s chat, then come back.' : e.message, 'Open Lumen');
+  });
+})();
+</script>
+</body>
+</html>

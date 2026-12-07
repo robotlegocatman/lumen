@@ -9160,48 +9160,19 @@ if (!consoleBody) return;
                 if (lumen.can('manage_roles')) cmds.push('/role name rolename', '/mod name', '/unmod name');
                 if (lumen.can('manage_channels')) cmds.push('/slowmode 30s|5m|off (this channel)');
                 if (lumen.isMod()) cmds.push('/modlist');
-                if ((lumen.user() || {}).role === 'owner') cmds.push('/code add NAME 500 [uses=50] [items=tag_og,acc_crown] [for=7d]', '/code remove NAME', '/code list');
+                if (['owner', 'admin'].includes((lumen.user() || {}).role)) cmds.push('/code (opens the promo codes page)');
                 if (lumen.can('view_mod_log')) cmds.push('/modlog');
                 chatSystemNote(cmds.length
                     ? 'Commands: ' + cmds.join(' · ') + '. Hover a message for its tools.' + (lumen.isMod() ? ' ⚙ Server (top right) has channels, roles and members.' : '')
                     : 'Hover over one of your messages to delete it. /clear empties your screen.');
                 return true;
             }
-            // Promo codes (owner only): they work the moment they're added, no deploy.
+            // Promo codes live on their own page now (owner and admins): /LumenProxy/codes/.
             if (c === 'code') {
-                if ((lumen.user() || {}).role !== 'owner') { chatSystemNote('Only the owner can manage promo codes.', true); return true; }
-                const sub = (who || '').toLowerCase();
-                const usage = 'Use: /code add NAME 500 [uses=50] [items=tag_og,acc_crown] [for=7d] · /code remove NAME · /code list';
-                if (sub === 'list') {
-                    const r = await lumen.call('promo/list');
-                    if (r.error) { chatSystemNote(r.error.message, true); return true; }
-                    chatSystemNote(r.data.codes.map(p => p.code + ': +' + p.lux + ' Lux' + (p.items.length ? ' + ' + p.items.join(', ') : '')
-                        + ' · used ' + p.uses + (p.max_uses ? '/' + p.max_uses : '') + (p.expires ? ' · until ' + new Date(p.expires).toLocaleString() : '')
-                        + (p.expires && p.expires < Date.now() || p.max_uses && p.uses >= p.max_uses ? ' (finished)' : '')).join('\n') || 'No promo codes yet.');
-                    return true;
-                }
-                if (sub === 'remove' || sub === 'delete') {
-                    if (!rest[0]) { chatSystemNote(usage, true); return true; }
-                    const r = await lumen.call('promo/remove', { method: 'POST', body: { code: rest[0] } });
-                    chatSystemNote(r.error ? r.error.message : r.data.message, !!r.error);
-                    return true;
-                }
-                if (sub !== 'add' || !rest[0]) { chatSystemNote(usage, true); return true; }
-                const body = { code: rest[0], lux: 0 };
-                for (const part of rest.slice(1)) {
-                    const [k, v = ''] = part.split('=');
-                    const key = k.toLowerCase();
-                    if (/^\d+$/.test(part)) body.lux = Number(part);
-                    else if (key === 'uses') body.uses = Number(v);
-                    else if (key === 'items' || key === 'item') body.items = v.split(',').map(x => x.trim()).filter(Boolean);
-                    else if (key === 'for') {
-                        const m = /^(\d+)(m|h|d|w)$/i.exec(v);
-                        if (!m) { chatSystemNote('How long? Example: for=30m, for=12h, for=7d, for=2w', true); return true; }
-                        body.expires = Date.now() + Number(m[1]) * { m: 60e3, h: 3600e3, d: 86400e3, w: 604800e3 }[m[2].toLowerCase()];
-                    } else { chatSystemNote('I don’t understand "' + part + '". ' + usage, true); return true; }
-                }
-                const r = await lumen.call('promo/add', { method: 'POST', body });
-                chatSystemNote(r.error ? r.error.message : r.data.message, !!r.error);
+                if (!['owner', 'admin'].includes((lumen.user() || {}).role)) { chatSystemNote('Only admins and the owner can manage promo codes.', true); return true; }
+                const page = location.origin + '/LumenProxy/codes/';
+                const opened = window.open(page, '_blank');
+                chatSystemNote(opened ? 'Opened the promo codes page in a new tab.' : 'Promo codes are managed at ' + page);
                 return true;
             }
             const need = { timeout: 'timeout_members', untimeout: 'timeout_members', ban: 'ban_members', banpurge: 'ban_members', unban: 'ban_members',
