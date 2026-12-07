@@ -4200,6 +4200,11 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <span class="nav-label">Shop</span>
             </button>
 
+            <button type="button" class="lh-nav-item" id="lhNavProfile" data-view="profile" title="Profile">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+                <span class="nav-label">Profile</span>
+            </button>
+
             <button type="button" class="lh-nav-item" id="lhNavVm" data-view="vm" title="Media">
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4l3 5M14 4l3 5"/></svg>
                 <span class="nav-label">Media</span>
@@ -4360,6 +4365,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     <!-- LUX COSMETICS SHOP VIEW -->
     <div class="view" id="view-shop">
         <div class="shop-shell">
+            <button type="button" class="shop-exit-btn" id="shopExitBtn" title="Leave the shop">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                Exit Shop
+            </button>
             <div class="shop-header">
                 <div class="christmas-banner" style="margin-bottom:12px;">❄️ Festive Winter Holiday Shop ⛄</div><div class="shop-title-group">
                     <h1>Lux Cosmetics Shop</h1>
@@ -4372,7 +4381,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             </div>
 
             <div class="shop-preview-bar">
-                <div class="shop-preview-user" style="cursor:pointer;" title="Click to upload custom PFP" onclick="document.getElementById('customPfpInput').click()">
+                <div class="shop-preview-user" style="cursor:pointer;" title="Edit your profile picture, banner and bio">
                     <div class="lumen-pfp-wrap" id="shopPreviewPfpWrap">
                         <span class="lumen-pfp-acc" id="shopPreviewAcc"></span>
                         <div class="chat-avatar" id="shopPreviewAvatar" style="background-size:cover;background-position:center;">L</div>
@@ -4383,7 +4392,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                             <span class="chat-username" id="shopPreviewName">LumenUser</span>
                             <span id="shopPreviewTag"></span>
                         </div>
-                        <div style="font-size:0.78rem;color:#a1a1aa;margin-top:2px;" id="shopPreviewMeta">Live profile cosmetic preview</div>
+                        <div style="font-size:0.78rem;color:#a1a1aa;margin-top:2px;" id="shopPreviewMeta">Live preview · click to edit your profile</div>
                     </div>
                 </div>
                 <button type="button" class="btn btn-secondary" id="shopUnequipAllBtn" style="height:34px;font-size:0.8rem;">Reset Equipped</button>
@@ -4411,6 +4420,62 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <button type="button" class="btn btn-primary" id="shopRedeemBtn" style="height:38px;padding:0 16px;">Redeem</button>
                 </div>
                 <div id="shopCodeStatus" style="width:100%;font-size:0.8rem;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROFILE VIEW: your picture, banner and bio (saved to your chat account) -->
+    <div class="view" id="view-profile">
+        <div class="profile-shell">
+            <div class="profile-head">
+                <div>
+                    <h1>Your Profile</h1>
+                    <p>This is what people see when they click your name in chat.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="profileShopBtn">Cosmetics in the Shop →</button>
+            </div>
+            <div class="profile-signin" id="profileSignIn" hidden>
+                <p>Sign in to Lumen Chat to set up your profile.</p>
+                <button type="button" class="btn btn-primary" id="profileSignInBtn">Go to Chat</button>
+            </div>
+            <div class="profile-layout" id="profileLayout" hidden>
+                <div class="profile-editor">
+                    <section class="profile-section">
+                        <h2>Profile picture</h2>
+                        <p class="profile-hint">PNG, JPEG, GIF or WebP. It's cropped to a square; GIFs stay animated (1 MB at most).</p>
+                        <div class="profile-row">
+                            <button type="button" class="btn btn-primary" id="profileAvatarBtn">Change picture</button>
+                            <button type="button" class="btn btn-secondary" id="profileAvatarClearBtn">Remove</button>
+                            <input type="file" id="profileAvatarInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+                        </div>
+                    </section>
+                    <section class="profile-section">
+                        <h2>Banner</h2>
+                        <p class="profile-hint">A picture across the top of your profile (cropped to 3:1; GIFs up to 3 MB), or just a color.</p>
+                        <div class="profile-row">
+                            <button type="button" class="btn btn-primary" id="profileBannerBtn">Change banner</button>
+                            <button type="button" class="btn btn-secondary" id="profileBannerClearBtn">Remove picture</button>
+                            <input type="file" id="profileBannerInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+                        </div>
+                        <div class="profile-row">
+                            <label class="profile-color"><input type="color" id="profileBannerColor" value="#5865f2"> Banner color</label>
+                            <button type="button" class="btn btn-ghost" id="profileBannerColorReset">Default</button>
+                        </div>
+                    </section>
+                    <section class="profile-section">
+                        <h2>About me</h2>
+                        <textarea id="profileBio" rows="4" placeholder="Say something about yourself"></textarea>
+                        <div class="profile-row profile-save-row">
+                            <span class="profile-count" id="profileBioCount">0 / 190</span>
+                            <span class="profile-status" id="profileStatus"></span>
+                            <button type="button" class="btn btn-primary" id="profileSaveBtn">Save</button>
+                        </div>
+                    </section>
+                </div>
+                <div class="profile-preview">
+                    <div class="profile-preview-label">Preview</div>
+                    <div id="profilePreview"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -4444,7 +4509,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                             <span class="lux-pill" id="chatLuxBalance">✦ 100 Lux</span>
-                            <button type="button" class="btn btn-ghost" id="chatOpenShopBtn" style="height:28px;padding:0 10px;font-size:0.75rem;">Shop →</button>
+                            <span style="display:flex;gap:4px;"><button type="button" class="btn btn-ghost" id="chatOpenProfileBtn" style="height:28px;padding:0 10px;font-size:0.75rem;">Profile</button><button type="button" class="btn btn-ghost" id="chatOpenShopBtn" style="height:28px;padding:0 10px;font-size:0.75rem;">Shop →</button></span>
                         </div>
                         <button type="button" class="lux-daily-btn" id="chatDailyBtn" style="width:100%;">Claim Daily +100 Lux</button>
                     </div>
@@ -6887,7 +6952,9 @@ if (!consoleBody) return;
         }
 
         /* ========== 6. NAVIGATION, SHORTCUTS & VIEW SWITCHING ========== */
+        let lumenCurrentView = 'home', lumenPreviousView = 'home';
         function setView(name) {
+            if (name !== lumenCurrentView) { lumenPreviousView = lumenCurrentView; lumenCurrentView = name; }
             if (browserFrame.classList.contains('open')) closeBrowser();
             document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
             document.querySelectorAll('.lh-nav-item[data-view]').forEach(btn => {
@@ -6910,6 +6977,7 @@ if (!consoleBody) return;
             if (name === 'shop') {
                 if (typeof renderLuxShop === 'function') renderLuxShop();
             }
+            if (name === 'profile' && typeof renderProfilePage === 'function') renderProfilePage();
             if (name === 'chat') {
                 if (typeof renderLuxShop === 'function') renderLuxShop();
                 initSupabaseChat();
@@ -8052,7 +8120,7 @@ if (!consoleBody) return;
                 const r = await uploadChatAvatar(file);
                 if (r.error) alert(r.error.message);
             });
-            const prevWrap = document.getElementById('shopPreviewPfpWrap');
+            const prevWrap = null; // the picture controls are on the Profile page now
             if (prevWrap && !document.getElementById('shopRemovePfpBtn')) {
                 const rm = document.createElement('button');
                 rm.type = 'button'; rm.id = 'shopRemovePfpBtn'; rm.hidden = true;
@@ -8306,6 +8374,10 @@ if (!consoleBody) return;
                     if (r.data && session) { session.user.avatar = null; save(session); }
                     return r;
                 },
+                setBanner: blob => lumen.sendBytes('banner', blob),
+                clearBanner: () => api('banner/clear', { method: 'POST', body: {} }),
+                editProfile: body => api('profile/edit', { method: 'POST', body }),
+                profile: id => api('profile?id=' + encodeURIComponent(id)),
                 // A call: one WebSocket to the server, which passes connection messages between the people in it.
                 async openCall(partyId, state, onEvent) {
                     const r = await api('ticket', { method: 'POST', body: { call: partyId, muted: !!state.muted, camOn: !!state.camOn } });
@@ -8505,6 +8577,356 @@ if (!consoleBody) return;
                 if (!r.error) localStorage.removeItem('lumen_custom_pfp');
             } catch (e) {}
         }
+
+        // ---- Profiles: picture, banner and bio (router/src/chat.js: avatar, banner, profile/edit, profile?id=) ----
+        (function profileStyles() {
+            if (document.getElementById('profileStyles')) return;
+            const st = document.createElement('style');
+            st.id = 'profileStyles';
+            st.textContent = `
+                .shop-exit-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px;
+                    border-radius: 999px; border: 1px solid rgba(255,255,255,0.16); background: rgba(18,19,26,0.85); color: #e4e4e7;
+                    font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; margin-bottom: -8px; }
+                .shop-exit-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+                .profile-shell { width: 100%; height: 100%; overflow-y: auto; padding: 28px 28px 56px 96px; display: flex; flex-direction: column; gap: 22px; }
+                body.sidebar-collapsed .profile-shell { padding-left: 28px; }
+                .profile-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px;
+                    border-radius: 20px; background: rgba(18,19,26,0.85); border: 1px solid rgba(255,255,255,0.1); }
+                .profile-head h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 4px; }
+                .profile-head p { font-size: 0.86rem; color: #a1a1aa; }
+                .profile-signin { padding: 28px; border-radius: 20px; background: rgba(18,19,26,0.85); border: 1px solid rgba(255,255,255,0.1);
+                    display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: #d4d4d8; }
+                .profile-layout { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+                .profile-editor { flex: 1 1 380px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+                .profile-section { padding: 18px 20px; border-radius: 16px; background: rgba(18,19,26,0.85); border: 1px solid rgba(255,255,255,0.1);
+                    display: flex; flex-direction: column; gap: 10px; }
+                .profile-section h2 { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #d4d4d8; }
+                .profile-hint { font-size: 0.8rem; color: #a1a1aa; }
+                .profile-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+                .profile-row .btn { height: 34px; padding: 0 14px; font-size: 0.82rem; }
+                .profile-color { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: #e4e4e7; cursor: pointer; }
+                .profile-color input { width: 38px; height: 30px; padding: 0; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; background: none; cursor: pointer; }
+                #profileBio { width: 100%; resize: vertical; min-height: 90px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18);
+                    background: rgba(0,0,0,0.35); color: #fff; font: inherit; font-size: 0.9rem; line-height: 1.4; outline: none; }
+                #profileBio:focus { border-color: rgba(255,255,255,0.4); }
+                .profile-save-row { justify-content: flex-end; }
+                .profile-count { font-size: 0.75rem; color: #a1a1aa; margin-right: auto; }
+                .profile-count.over { color: #f87171; font-weight: 700; }
+                .profile-status { font-size: 0.8rem; color: #a1a1aa; }
+                .profile-status.ok { color: #4ade80; }
+                .profile-status.bad { color: #f87171; }
+                .profile-preview { flex: 0 1 340px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; }
+                .profile-preview-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #a1a1aa; }
+
+                .pf-card { width: 100%; max-width: 340px; border-radius: 14px; overflow: hidden; background: #111214; border: 1px solid rgba(255,255,255,0.1);
+                    box-shadow: 0 16px 40px rgba(0,0,0,0.45); color: #f2f3f5; }
+                .pf-banner { height: 120px; background-size: cover; background-position: center; }
+                .pf-top { position: relative; height: 52px; }
+                .pf-top .lumen-pfp-wrap { position: absolute; left: 16px; top: -46px; }
+                .pf-top .chat-avatar { width: 88px; height: 88px; font-size: 2rem; border: 6px solid #111214; background-color: #2b2d31;
+                    background-size: cover; background-position: center; }
+                .pf-top .lumen-pfp-acc { top: -12px; transform: translateX(-50%) scale(2.1); z-index: 1; }
+                .pf-body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+                .pf-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+                .pf-name { font-size: 1.25rem; font-weight: 800; }
+                .pf-box { padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px; }
+                .pf-box h3 { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #b5bac1; margin-bottom: 4px; }
+                .pf-bio { font-size: 0.88rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; color: #dbdee1; }
+                .pf-bio.empty { color: #80848e; font-style: italic; }
+                .pf-joined { font-size: 0.84rem; color: #dbdee1; }
+                .pf-edit-btn { height: 32px; font-size: 0.82rem; }
+                .pf-clickable { cursor: pointer; }
+                #chatFeed .chat-msg-author.pf-clickable:hover { text-decoration: underline; }
+                .pf-pop { position: fixed; z-index: 100000; width: 320px; max-width: calc(100vw - 16px); }
+                .pf-pop .pf-card { max-width: none; }
+                .pf-pop-loading { padding: 18px; border-radius: 14px; background: #111214; border: 1px solid rgba(255,255,255,0.1); color: #b5bac1; font-size: 0.85rem; }
+            `;
+            document.head.appendChild(st);
+        })();
+
+        const PROFILE_DEFAULT_COLOR = '#5865f2';
+        const profileCache = new Map(); // user id -> {at, profile}
+
+        function profileRoleBadge(p) {
+            if (!p.role || p.role === 'member') return '';
+            if (p.role === 'owner') return '<span class="lumen-nametag tag-role-owner">OWNER</span>';
+            return `<span class="lumen-nametag tag-role-custom" style="background:${escapeHtml(p.roleColor || '#71717a')}">${escapeHtml(String(p.roleName || p.role).toUpperCase())}</span>`;
+        }
+
+        // The cosmetics on a profile: catalog items by slot.
+        function profileCosmetics(p, own) {
+            if (own && typeof getEquippedCosmetics === 'function') return getEquippedCosmetics() || {};
+            const byId = id => (id && SHOP_CATALOG.find(i => i.id === id)) || null;
+            const c = p.cosmetics || {};
+            return { accessory: byId(c.accessory), effect: byId(c.effect), tag: byId(c.tag), color: byId(c.color), font: byId(c.font) };
+        }
+
+        // A profile card, like the one you get when you click someone in Discord.
+        function buildProfileCard(p, opts = {}) {
+            const eq = profileCosmetics(p, opts.own);
+            const card = document.createElement('div');
+            card.className = 'pf-card';
+
+            const banner = document.createElement('div');
+            banner.className = 'pf-banner';
+            const bannerUrl = chatFileUrl(p.banner);
+            banner.style.backgroundColor = p.bannerColor || PROFILE_DEFAULT_COLOR;
+            if (bannerUrl) banner.style.backgroundImage = 'url("' + bannerUrl + '")';
+
+            const top = document.createElement('div');
+            top.className = 'pf-top';
+            const wrap = document.createElement('div');
+            wrap.className = 'lumen-pfp-wrap';
+            if (eq.accessory) {
+                const acc = document.createElement('span');
+                acc.className = 'lumen-pfp-acc';
+                acc.innerHTML = eq.accessory.svg || '';
+                wrap.appendChild(acc);
+            }
+            const av = document.createElement('div');
+            av.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
+            applyChatAvatar(av, p.avatar, p.username);
+            wrap.appendChild(av);
+            top.appendChild(wrap);
+
+            const body = document.createElement('div');
+            body.className = 'pf-body';
+            const nameRow = document.createElement('div');
+            nameRow.className = 'pf-name-row';
+            const nameClass = 'pf-name' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
+            const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
+            nameRow.innerHTML = `<span class="${nameClass}">${escapeHtml(p.username || 'Member')}</span>${profileRoleBadge(p)}${tagHtml}`;
+
+            const box = document.createElement('div');
+            box.className = 'pf-box';
+            const bio = (p.bio || '').trim();
+            const joined = p.joined ? new Date(p.joined).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+            box.innerHTML = `<div><h3>About me</h3><div class="pf-bio${bio ? '' : ' empty'}">${bio ? escapeHtml(bio) : (opts.own ? 'You haven’t written a bio yet.' : 'No bio yet.')}</div></div>`
+                + (joined ? `<div><h3>Member since</h3><div class="pf-joined">${escapeHtml(joined)}</div></div>` : '');
+            body.append(nameRow, box);
+            if (opts.editButton) {
+                const edit = document.createElement('button');
+                edit.type = 'button';
+                edit.className = 'btn btn-secondary pf-edit-btn';
+                edit.textContent = 'Edit profile';
+                edit.addEventListener('click', () => { closeProfileCard(); setView('profile'); });
+                body.appendChild(edit);
+            }
+            card.append(banner, top, body);
+            return card;
+        }
+
+        async function loadProfile(userId, fresh) {
+            const hit = profileCache.get(userId);
+            if (!fresh && hit && Date.now() - hit.at < 30000) return hit.profile;
+            const r = await getSupabase().lumen.profile(userId);
+            if (r.error) throw new Error(r.error.message);
+            const p = r.data && r.data.profile;
+            if (p) profileCache.set(userId, { at: Date.now(), profile: p });
+            return p;
+        }
+
+        // ---- The card you get by clicking a picture or name in chat ----
+        let profilePop = null;
+        function closeProfileCard() {
+            if (profilePop) { profilePop.remove(); profilePop = null; }
+        }
+        function placeProfileCard(anchor) {
+            if (!profilePop) return;
+            const a = anchor.getBoundingClientRect();
+            const w = profilePop.offsetWidth, h = profilePop.offsetHeight;
+            let left = a.right + 10, top = a.top - 8;
+            if (left + w > window.innerWidth - 8) left = Math.max(8, a.left - w - 10);
+            if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+            profilePop.style.left = left + 'px';
+            profilePop.style.top = top + 'px';
+        }
+        async function openProfileCard(userId, anchor) {
+            closeProfileCard();
+            const pop = document.createElement('div');
+            pop.className = 'pf-pop';
+            pop.innerHTML = '<div class="pf-pop-loading">Loading profile…</div>';
+            pop.addEventListener('click', e => e.stopPropagation());
+            document.body.appendChild(pop);
+            profilePop = pop;
+            placeProfileCard(anchor);
+            let p;
+            try { p = await loadProfile(userId); } catch (e) { if (profilePop === pop) pop.firstChild.textContent = e.message || 'Couldn’t load that profile.'; return; }
+            if (profilePop !== pop) return;
+            if (!p) { pop.firstChild.textContent = 'This account no longer exists.'; return; }
+            const me = getSupabase().lumen.user();
+            const own = !!me && me.id === p.id;
+            pop.innerHTML = '';
+            pop.appendChild(buildProfileCard(p, { own, editButton: own }));
+            placeProfileCard(anchor);
+        }
+        document.addEventListener('click', () => closeProfileCard());
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeProfileCard(); });
+        window.addEventListener('resize', () => closeProfileCard());
+        document.getElementById('chatFeed')?.addEventListener('scroll', () => closeProfileCard(), { passive: true });
+
+        // ---- The Profile page ----
+        let profileMine = null; // your saved profile from the server
+        const profileEl = id => document.getElementById(id);
+
+        function profileDraft() {
+            const me = getSupabase().lumen.user() || {};
+            const color = profileEl('profileBannerColor').dataset.unset === '1' ? null : profileEl('profileBannerColor').value;
+            return { ...(profileMine || {}), id: me.id, username: me.username, role: me.role, roleName: profileMine && profileMine.roleName,
+                roleColor: profileMine && profileMine.roleColor, avatar: me.avatar || null,
+                bio: profileEl('profileBio').value, bannerColor: color };
+        }
+        function updateProfilePreview() {
+            const box = profileEl('profilePreview');
+            if (!box || !profileMine) return;
+            const bio = profileEl('profileBio');
+            const used = [...bio.value.trim()].length;
+            profileEl('profileBioCount').textContent = used + ' / 190';
+            profileEl('profileBioCount').classList.toggle('over', used > 190);
+            profileEl('profileSaveBtn').disabled = used > 190;
+            box.innerHTML = '';
+            box.appendChild(buildProfileCard(profileDraft(), { own: true }));
+            profileEl('profileAvatarClearBtn').disabled = !(getSupabase().lumen.user() || {}).avatar;
+            profileEl('profileBannerClearBtn').disabled = !profileMine.banner;
+        }
+        function profileStatus(text, kind) {
+            const el = profileEl('profileStatus');
+            if (!el) return;
+            el.textContent = text || '';
+            el.className = 'profile-status' + (kind ? ' ' + kind : '');
+        }
+        function profileDirty() {
+            if (!profileMine) return false;
+            const d = profileDraft();
+            return (d.bio || '').trim() !== (profileMine.bio || '') || (d.bannerColor || null) !== (profileMine.bannerColor || null);
+        }
+        function setProfileColorInput(color) {
+            const input = profileEl('profileBannerColor');
+            input.value = color || PROFILE_DEFAULT_COLOR;
+            input.dataset.unset = color ? '0' : '1';
+        }
+
+        async function renderProfilePage() {
+            const lumen = getSupabase().lumen;
+            const signedIn = lumen.signedIn();
+            profileEl('profileSignIn').hidden = signedIn;
+            profileEl('profileLayout').hidden = !signedIn;
+            if (!signedIn) return;
+            const me = lumen.user();
+            if (!profileMine || profileMine.id !== me.id) {
+                profileMine = { id: me.id, username: me.username, role: me.role, bio: '', bannerColor: null, banner: null };
+                profileEl('profileBio').value = '';
+                setProfileColorInput(null);
+            }
+            updateProfilePreview();
+            try {
+                const p = await loadProfile(me.id, true);
+                if (!p) return;
+                const keepEdits = profileDirty();
+                profileMine = p;
+                if (!keepEdits) { profileEl('profileBio').value = p.bio || ''; setProfileColorInput(p.bannerColor); }
+                updateProfilePreview();
+            } catch (e) { profileStatus(e.message, 'bad'); }
+        }
+
+        // Crops a banner to 3:1 (at most 1500x500) before it's saved; GIFs stay as they are (animated).
+        async function uploadBannerPicture(file) {
+            let blob = file;
+            if (file.type !== 'image/gif') {
+                try {
+                    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+                    const iw = img.naturalWidth, ih = img.naturalHeight;
+                    let sw = iw, sh = Math.round(iw / 3);
+                    if (sh > ih) { sh = ih; sw = Math.round(ih * 3); }
+                    const outW = Math.min(1500, sw), outH = Math.round(outW / 3);
+                    const c = document.createElement('canvas');
+                    c.width = outW; c.height = outH;
+                    c.getContext('2d').drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, 0, 0, outW, outH);
+                    URL.revokeObjectURL(img.src);
+                    blob = await new Promise(res => c.toBlob(b => res(b), 'image/webp', 0.88));
+                    if (!blob || blob.type !== 'image/webp') blob = await new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.9));
+                } catch (e) { return { error: { message: 'That picture couldn’t be opened.' } }; }
+            }
+            if (blob.size > 3 * 1024 * 1024) return { error: { message: 'That GIF is too big for a banner (3 MB at most).' } };
+            return getSupabase().lumen.setBanner(blob);
+        }
+
+        (function wireProfilePage() {
+            if (!profileEl('view-profile')) return;
+            const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
+            const changed = () => { profileStatus(profileDirty() ? 'Unsaved changes' : ''); updateProfilePreview(); };
+            profileEl('profileShopBtn').addEventListener('click', () => setView('shop'));
+            profileEl('profileSignInBtn').addEventListener('click', () => setView('chat'));
+            profileEl('profileBio').addEventListener('input', changed);
+            profileEl('profileBannerColor').addEventListener('input', () => { profileEl('profileBannerColor').dataset.unset = '0'; changed(); });
+            profileEl('profileBannerColorReset').addEventListener('click', () => { setProfileColorInput(null); changed(); });
+
+            profileEl('profileAvatarBtn').addEventListener('click', () => profileEl('profileAvatarInput').click());
+            profileEl('profileAvatarInput').addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (!file) return;
+                const btn = profileEl('profileAvatarBtn');
+                busy(btn, true, 'Uploading…');
+                const r = await uploadChatAvatar(file);
+                busy(btn, false, 'Change picture');
+                profileStatus(r.error ? r.error.message : 'Profile picture saved.', r.error ? 'bad' : 'ok');
+                profileCache.delete((getSupabase().lumen.user() || {}).id);
+                updateProfilePreview();
+            });
+            profileEl('profileAvatarClearBtn').addEventListener('click', async () => {
+                const r = await getSupabase().lumen.clearAvatar();
+                profileStatus(r.error ? r.error.message : 'Profile picture removed.', r.error ? 'bad' : 'ok');
+                refreshMyChatAvatars();
+                if (typeof renderLuxShop === 'function') renderLuxShop();
+                if (typeof updateChatUserUI === 'function') updateChatUserUI();
+                profileCache.delete((getSupabase().lumen.user() || {}).id);
+                updateProfilePreview();
+            });
+
+            profileEl('profileBannerBtn').addEventListener('click', () => profileEl('profileBannerInput').click());
+            profileEl('profileBannerInput').addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (!file) return;
+                const btn = profileEl('profileBannerBtn');
+                busy(btn, true, 'Uploading…');
+                const r = await uploadBannerPicture(file);
+                busy(btn, false, 'Change banner');
+                if (r.error) return profileStatus(r.error.message, 'bad');
+                profileMine.banner = r.data.banner;
+                profileCache.delete(profileMine.id);
+                profileStatus('Banner saved.', 'ok');
+                updateProfilePreview();
+            });
+            profileEl('profileBannerClearBtn').addEventListener('click', async () => {
+                const r = await getSupabase().lumen.clearBanner();
+                if (r.error) return profileStatus(r.error.message, 'bad');
+                profileMine.banner = null;
+                profileCache.delete(profileMine.id);
+                profileStatus('Banner picture removed.', 'ok');
+                updateProfilePreview();
+            });
+
+            profileEl('profileSaveBtn').addEventListener('click', async () => {
+                const btn = profileEl('profileSaveBtn');
+                const d = profileDraft();
+                busy(btn, true, 'Saving…');
+                const r = await getSupabase().lumen.editProfile({ bio: d.bio, bannerColor: d.bannerColor });
+                busy(btn, false, 'Save');
+                if (r.error) return profileStatus(r.error.message, 'bad');
+                profileMine.bio = r.data.bio;
+                profileMine.bannerColor = r.data.bannerColor;
+                profileEl('profileBio').value = r.data.bio;
+                profileCache.delete(profileMine.id);
+                profileStatus('Saved.', 'ok');
+                updateProfilePreview();
+            });
+
+            profileEl('shopExitBtn')?.addEventListener('click', () => setView(lumenPreviousView && lumenPreviousView !== 'shop' ? lumenPreviousView : 'home'));
+            profileEl('chatOpenProfileBtn')?.addEventListener('click', () => setView('profile'));
+            document.querySelector('.shop-preview-user')?.addEventListener('click', () => setView('profile'));
+        })();
 
         let sbClient = null;
 
@@ -9684,6 +10106,13 @@ if (!consoleBody) return;
             const roleHtml = chatRoleBadge(row.role);
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
             meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span>${ts}</span>`;
+            if (row.user_id) {
+                const openCard = (ev) => { ev.stopPropagation(); openProfileCard(row.user_id, ev.currentTarget); };
+                avWrap.classList.add('pf-clickable'); avWrap.title = 'View profile';
+                avWrap.addEventListener('click', openCard);
+                const nameEl = meta.querySelector('.chat-msg-author');
+                if (nameEl) { nameEl.classList.add('pf-clickable'); nameEl.addEventListener('click', openCard); }
+            }
 
             body.appendChild(meta);
 
