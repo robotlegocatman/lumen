@@ -8179,7 +8179,9 @@ if (!consoleBody) return;
          * server at /~chat/ (the router Worker's LumenChat Durable Object, robotlegocatman/singlefile router/src/chat.js).
          * This client answers the same calls the chat code below makes (sb.auth.*, sb.from(...), sb.channel(...)),
          * so the screens didn't change. Video parties aren't on the new server yet, so their buttons are hidden. */
-        const LUMEN_CHAT_BASE = (/(^|\.)(poop\.skin|moderncentral\.net)$/i.test(location.hostname)
+        // Mirrors (mirror/deno in the singlefile repo) pass everything through to trymy.poop.skin, chat included.
+        const LUMEN_ON_MIRROR = /\.deno\.(net|dev)$/i.test(location.hostname);
+        const LUMEN_CHAT_BASE = (LUMEN_ON_MIRROR || /(^|\.)(poop\.skin|moderncentral\.net)$/i.test(location.hostname)
             && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
             ? location.origin + '/~chat/'
             : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';

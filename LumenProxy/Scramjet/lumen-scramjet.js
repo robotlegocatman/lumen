@@ -23,6 +23,14 @@
   var WISP_SERVERS = [
     'wss://wisp.moderncentral.net/wisp/'
   ];
+  // The same server through the site itself (the router's /a/~w/ relay): first on a mirror, where the direct
+  // address may be blocked, and as a backup on our own domains.
+  (function () {
+    var h = location.hostname;
+    var relay = location.origin.replace(/^http/, 'ws') + '/a/~w/';
+    if (/\.deno\.(net|dev)$/i.test(h)) WISP_SERVERS.unshift(relay);
+    else if (/(^|\.)(poop\.skin|moderncentral\.net)$/i.test(h)) WISP_SERVERS.push(relay);
+  })();
   var WISP_OVERRIDE_KEY = 'lumen_sj_wisp'; // optional: set to a wss://.../ URL to force a server
 
   var controller = null;
