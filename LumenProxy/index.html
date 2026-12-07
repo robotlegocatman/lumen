@@ -4396,6 +4396,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <button type="button" class="shop-cat-btn" data-shop-cat="effect">PFP Effects</button>
                 <button type="button" class="shop-cat-btn" data-shop-cat="tag">Name Tags</button>
                 <button type="button" class="shop-cat-btn" data-shop-cat="color">Username Colors</button>
+                <button type="button" class="shop-cat-btn" data-shop-cat="font">Name Fonts</button>
             </div>
 
             <div class="shop-grid" id="shopGrid"></div>
@@ -4540,11 +4541,16 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     </div>
 
                     <div class="chat-feed" id="chatFeed"></div>
+                    <div class="chat-attach-tray" id="chatAttachTray" hidden></div>
                     <form class="chat-composer-bar" id="chatComposerForm" action="javascript:void(0)">
                         <button type="button" class="chat-party-btn" id="chatStartPartyBtn" title="Start a FaceTime Party in this channel">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
                             <span>Party</span>
                         </button>
+                        <button type="button" class="chat-attach-btn" id="chatAttachBtn" title="Attach pictures, GIFs or videos (up to 25 MB)" aria-label="Attach files">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        </button>
+                        <input type="file" id="chatAttachInput" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime" multiple hidden>
                         <input type="text" id="chatMessageInput" placeholder="Message #general..." autocomplete="off" maxlength="1000">
                         <button type="submit" class="btn btn-primary" id="chatSendBtn" style="border-radius:999px;padding:0 20px;">Send</button>
                     </form>
@@ -7807,7 +7813,18 @@ if (!consoleBody) return;
             { id: 'col_violet', category: 'color', name: 'Nebula Violet', desc: 'Cosmic purple username text', price: 110, cssClass: 'uname-violet', swatch: '#c084fc' },
             { id: 'col_emerald', category: 'color', name: 'Matrix Emerald', desc: 'Vibrant neon-green username text', price: 100, cssClass: 'uname-emerald', swatch: '#4ade80' },
             { id: 'col_rose', category: 'color', name: 'Crimson Rose', desc: 'Luminous pink-red username text', price: 110, cssClass: 'uname-rose', swatch: '#fb7185' },
-            { id: 'col_gradient', category: 'color', name: 'Prism Gradient', desc: 'Animated tri-color starlight gradient', price: 250, cssClass: 'uname-gradient', swatch: 'linear-gradient(90deg,#38bdf8,#c084fc,#f472b6)' }
+            { id: 'col_gradient', category: 'color', name: 'Prism Gradient', desc: 'Animated tri-color starlight gradient', price: 250, cssClass: 'uname-gradient', swatch: 'linear-gradient(90deg,#38bdf8,#c084fc,#f472b6)' },
+            // Name fonts (Google Fonts, loaded with the chat styles). Prices must match CATALOG in router/src/chat.js.
+            { id: 'font_slab', category: 'font', name: 'Slab', desc: 'Bold, sturdy slab-serif name', price: 80, cssClass: 'uname-font-slab' },
+            { id: 'font_mono', category: 'font', name: 'Terminal', desc: 'Hacker-style monospace name', price: 80, cssClass: 'uname-font-mono' },
+            { id: 'font_comic', category: 'font', name: 'Comic', desc: 'Loud comic-book lettering', price: 100, cssClass: 'uname-font-comic' },
+            { id: 'font_modern', category: 'font', name: 'Modern', desc: 'Sleek rounded geometric name', price: 100, cssClass: 'uname-font-modern' },
+            { id: 'font_retro', category: 'font', name: 'Retro', desc: 'Groovy 70s diner lettering', price: 110, cssClass: 'uname-font-retro' },
+            { id: 'font_pixel', category: 'font', name: 'Pixel', desc: 'Chunky 8-bit pixel name', price: 120, cssClass: 'uname-font-pixel' },
+            { id: 'font_script', category: 'font', name: 'Script', desc: 'Smooth handwritten script', price: 130, cssClass: 'uname-font-script' },
+            { id: 'font_bubble', category: 'font', name: 'Bubble', desc: 'Puffy, bouncy bubble letters', price: 140, cssClass: 'uname-font-bubble' },
+            { id: 'font_spooky', category: 'font', name: 'Spooky', desc: 'Dripping horror-movie title', price: 150, cssClass: 'uname-font-spooky' },
+            { id: 'font_arcade', category: 'font', name: 'Arcade', desc: 'Classic arcade high-score text', price: 160, cssClass: 'uname-font-arcade' }
         ];
 
         /* Lux lives on Lumen's chat server (/~chat/wallet, shop/*), tied to your chat account, so nobody can edit
@@ -7819,14 +7836,14 @@ if (!consoleBody) return;
             const w = luxServerWallet;
             if (!w) {
                 return { lux: 0, lastDailyClaim: Date.now(), owned: [], redeemed: [], guest: true,
-                    equipped: { accessory: null, effect: null, tag: null, color: null } };
+                    equipped: { accessory: null, effect: null, tag: null, color: null, font: null } };
             }
             return {
                 lux: w.lux,
                 lastDailyClaim: w.lastDailyClaim,
                 owned: w.owned.slice(),
                 redeemed: w.redeemed.slice(),
-                equipped: Object.assign({ accessory: null, effect: null, tag: null, color: null }, w.equipped)
+                equipped: Object.assign({ accessory: null, effect: null, tag: null, color: null, font: null }, w.equipped)
             };
         }
 
@@ -7845,6 +7862,7 @@ if (!consoleBody) return;
             const sb = getSupabase();
             if (!sb.lumen.signedIn()) { luxServerWallet = null; renderLuxShop(); return; }
             await luxCall('wallet');
+            if (typeof moveOldLocalPfp === 'function') moveOldLocalPfp();
         }
 
         function luxNeedsSignIn() {
@@ -7860,7 +7878,8 @@ if (!consoleBody) return;
                 accessory: SHOP_CATALOG.find(i => i.id === st.equipped.accessory) || null,
                 effect: SHOP_CATALOG.find(i => i.id === st.equipped.effect) || null,
                 tag: SHOP_CATALOG.find(i => i.id === st.equipped.tag) || null,
-                color: SHOP_CATALOG.find(i => i.id === st.equipped.color) || null
+                color: SHOP_CATALOG.find(i => i.id === st.equipped.color) || null,
+                font: SHOP_CATALOG.find(i => i.id === st.equipped.font) || null
             };
         }
 
@@ -7905,16 +7924,10 @@ if (!consoleBody) return;
             const prevTag = document.getElementById('shopPreviewTag');
 
             if (prevAv) {
-                const customPfp = localStorage.getItem('lumen_custom_pfp');
-            if (customPfp) {
-                prevAv.style.backgroundImage = `url("${customPfp}")`;
-                prevAv.style.color = 'transparent';
-                prevAv.textContent = '';
-            } else {
-                prevAv.style.backgroundImage = '';
-                prevAv.style.color = '';
-                prevAv.textContent = dispName.slice(0, 1).toUpperCase();
-            }
+                // Your profile picture lives on the chat server now (so everyone sees it).
+                applyChatAvatar(prevAv, myChatAvatarKey(), dispName);
+                const rm = document.getElementById('shopRemovePfpBtn');
+                if (rm) rm.hidden = !myChatAvatarKey();
                 prevAv.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
             }
             if (prevAcc) {
@@ -7922,7 +7935,7 @@ if (!consoleBody) return;
             }
             if (prevName) {
                 prevName.textContent = dispName;
-                prevName.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '');
+                prevName.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             }
             if (prevTag) {
                 prevTag.innerHTML = eq.tag
@@ -7943,7 +7956,8 @@ if (!consoleBody) return;
                 accessory: 'PFP Accessory',
                 effect: 'PFP Effect',
                 tag: 'Name Tag',
-                color: 'Username Color'
+                color: 'Username Color',
+                font: 'Name Font'
             };
 
             grid.innerHTML = '';
@@ -7960,6 +7974,8 @@ if (!consoleBody) return;
                     visualHtml = `<span class="lumen-nametag ${item.cssClass}" style="font-size:0.82rem;padding:4px 12px;">${item.label}</span>`;
                 } else if (item.category === 'color') {
                     visualHtml = `<span class="${item.cssClass}" style="font-size:1.05rem;">@LumenUser</span>`;
+                } else if (item.category === 'font') {
+                    visualHtml = `<span class="${item.cssClass}" style="font-size:1.2rem;color:#f4f4f5;">LumenUser</span>`;
                 }
 
                 const card = document.createElement('div');
@@ -8024,20 +8040,34 @@ if (!consoleBody) return;
         });
 
         
+        // Profile pictures are saved to your chat account (router/src/chat.js POST /~chat/avatar), so they follow
+        // you and show next to your messages for everyone. Pictures are shrunk to 256x256 first; GIFs stay animated.
         const customPfpInput = document.getElementById('customPfpInput');
         if (customPfpInput) {
-            customPfpInput.addEventListener('change', (e) => {
+            customPfpInput.addEventListener('change', async (e) => {
                 const file = e.target.files && e.target.files[0];
+                e.target.value = '';
                 if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                    const dataUrl = reader.result;
-                    try { localStorage.setItem('lumen_custom_pfp', dataUrl); } catch (err) {}
+                if (luxNeedsSignIn()) return;
+                const r = await uploadChatAvatar(file);
+                if (r.error) alert(r.error.message);
+            });
+            const prevWrap = document.getElementById('shopPreviewPfpWrap');
+            if (prevWrap && !document.getElementById('shopRemovePfpBtn')) {
+                const rm = document.createElement('button');
+                rm.type = 'button'; rm.id = 'shopRemovePfpBtn'; rm.hidden = true;
+                rm.className = 'btn btn-ghost'; rm.textContent = 'Remove picture';
+                rm.style.cssText = 'height:26px;padding:0 10px;font-size:0.72rem;margin-top:6px;';
+                rm.addEventListener('click', async (ev) => {
+                    ev.stopPropagation();
+                    const r = await getSupabase().lumen.clearAvatar();
+                    if (r.error) alert(r.error.message);
+                    refreshMyChatAvatars();
                     renderLuxShop();
                     if (typeof updateChatUserUI === 'function') updateChatUserUI();
-                };
-                reader.readAsDataURL(file);
-            });
+                });
+                prevWrap.parentElement.appendChild(rm);
+            }
         }
 
         const shopDailyBtn = document.getElementById('shopDailyBtn');
@@ -8168,7 +8198,7 @@ if (!consoleBody) return;
                             return r.error ? { data: null, error: r.error } : { data: r.data.messages, error: null };
                         }
                         if (q.op === 'insert') {
-                            const r = await api('messages', { method: 'POST', body: { channel: q.row.channel, content: q.row.content, type: q.row.type || 'text' } });
+                            const r = await api('messages', { method: 'POST', body: { channel: q.row.channel, content: q.row.content, type: q.row.type || 'text', attachments: q.row.attachments } });
                             return r.error ? { data: null, error: r.error } : { data: r.data.message, error: null };
                         }
                     }
@@ -8250,7 +8280,55 @@ if (!consoleBody) return;
                 can: perm => !!session && (session.user.role === 'owner' || (session.user.perms || []).includes(perm)),
                 // Any staff permission (bypassing slowmode alone doesn't count).
                 isMod: () => !!session && (session.user.role === 'owner' || (session.user.perms || []).some(p => p !== 'bypass_slowmode')),
-                async refreshMe() { if (session) { const r = await api('me'); if (r.data && r.data.user) { session.user = r.data.user; save(session); } } }
+                async refreshMe() { if (session) { const r = await api('me'); if (r.data && r.data.user) { session.user = r.data.user; save(session); } } },
+                // Stored files (attachments, profile pictures) by key.
+                fileUrl: key => key ? LUMEN_CHAT_BASE + 'file/' + String(key).split('/').map(encodeURIComponent).join('/') : null,
+                // Sends raw bytes (a file or picture) to the server.
+                async sendBytes(path, blob) {
+                    const headers = { 'content-type': blob.type || 'application/octet-stream' };
+                    if (session && session.token) headers.authorization = 'Bearer ' + session.token;
+                    let res, data = null;
+                    try { res = await fetch(LUMEN_CHAT_BASE + path, { method: 'POST', headers, body: blob }); } catch (e) { return { error: err() }; }
+                    try { data = await res.json(); } catch (e) {}
+                    if (!res.ok) return { error: err((data && data.error) || (res.status === 413 ? 'That file is too big.' : null)) };
+                    return { data };
+                },
+                upload(file, channel) {
+                    return lumen.sendBytes('upload?channel=' + encodeURIComponent(channel) + '&name=' + encodeURIComponent(file.name || 'file'), file);
+                },
+                async setAvatar(blob) {
+                    const r = await lumen.sendBytes('avatar', blob);
+                    if (r.data && session) { session.user.avatar = r.data.avatar; save(session); }
+                    return r;
+                },
+                async clearAvatar() {
+                    const r = await api('avatar/clear', { method: 'POST', body: {} });
+                    if (r.data && session) { session.user.avatar = null; save(session); }
+                    return r;
+                },
+                // A call: one WebSocket to the server, which passes connection messages between the people in it.
+                async openCall(partyId, state, onEvent) {
+                    const r = await api('ticket', { method: 'POST', body: { call: partyId, muted: !!state.muted, camOn: !!state.camOn } });
+                    if (r.error) return { error: r.error };
+                    const sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'ws?ticket=' + encodeURIComponent(r.data.ticket));
+                    const queue = [];
+                    let pinger = null, done = false;
+                    sock.onopen = () => {
+                        queue.splice(0).forEach(m => sock.send(m));
+                        pinger = setInterval(() => { try { sock.send('ping'); } catch (e) {} }, 25000);
+                    };
+                    sock.onmessage = (e) => {
+                        if (e.data === 'pong') return;
+                        let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+                        if (m.event === 'CALL_END' || m.event === 'CALL_REPLACED') done = true;
+                        try { onEvent(m); } catch (x) {}
+                    };
+                    sock.onclose = () => { clearInterval(pinger); if (!done) { done = true; try { onEvent({ event: 'CALL_DROPPED' }); } catch (x) {} } };
+                    return {
+                        send(obj) { const t = JSON.stringify(obj); if (sock.readyState === 1) sock.send(t); else if (sock.readyState === 0) queue.push(t); },
+                        close() { done = true; clearInterval(pinger); try { if (sock.readyState === 1) sock.send(JSON.stringify({ type: 'leave' })); sock.close(); } catch (e) {} }
+                    };
+                }
             };
 
             return { auth, from, channel, lumen, removeChannel(ch) { if (ch && ch._close) ch._close(); return Promise.resolve('ok'); } };
@@ -8260,7 +8338,57 @@ if (!consoleBody) return;
         (function chatExtraStyles() {
             const st = document.createElement('style');
             st.textContent = `
-                #chatStartPartyBtn, .friend-dm-item .friend-mini-btn.accept { display: none !important; }
+                /* Messages like Discord: everyone on the left, picture beside, name on top, message and files below, no bubble. */
+                #chatFeed { gap: 0; padding: 10px 0 16px; }
+                #chatFeed .chat-msg, #chatFeed .chat-msg.own { max-width: none; width: 100%; align-self: stretch; flex-direction: row;
+                    gap: 14px; padding: 4px 20px 3px 16px; margin-top: 14px; box-sizing: border-box; }
+                #chatFeed .chat-msg:hover { background: rgba(255,255,255,0.035); }
+                #chatFeed .chat-msg > .lumen-pfp-wrap { flex: 0 0 40px; width: 40px; margin-top: 2px; }
+                #chatFeed .chat-msg-avatar { width: 40px; height: 40px; font-size: 1rem; background-size: cover; background-position: center; }
+                #chatFeed .chat-msg-body, #chatFeed .chat-msg.own .chat-msg-body { align-items: stretch; flex: 1; gap: 2px; min-width: 0; }
+                #chatFeed .chat-msg-meta { gap: 6px; font-size: 0.72rem; line-height: 1.35; }
+                #chatFeed .chat-msg-author { font-size: 0.97rem; font-weight: 700; }
+                #chatFeed .chat-msg-bubble, #chatFeed .chat-msg.own .chat-msg-bubble { padding: 0; border: 0; border-radius: 0; background: none;
+                    color: #dbdee1; font-size: 0.94rem; line-height: 1.42; }
+                #chatFeed .chat-msg.grouped { margin-top: 0; padding-top: 1px; }
+                #chatFeed .chat-msg.grouped > .lumen-pfp-wrap { visibility: hidden; height: 1px; }
+                #chatFeed .chat-msg.grouped .chat-msg-meta { display: none; }
+                #chatFeed .chat-msg .chat-msg-side-time { position: absolute; left: 16px; width: 40px; top: 6px; text-align: center;
+                    font-size: 0.62rem; color: var(--muted); display: none; }
+                #chatFeed .chat-msg.grouped:hover .chat-msg-side-time { display: block; }
+                #chatFeed .chat-party-card { max-width: 420px; }
+                #chatFeed > .ai-bubble.sys { margin: 10px 20px 0; }
+                .chat-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+                .chat-attachments img, .chat-attachments video { display: block; max-width: min(420px, 100%); max-height: 320px; border-radius: 8px;
+                    background: rgba(255,255,255,0.04); }
+                .chat-attachments a { display: block; line-height: 0; }
+                .chat-attach-btn { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+                    background: rgba(255,255,255,0.06); color: #e4e4e7; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+                .chat-attach-btn:hover { background: rgba(255,255,255,0.12); }
+                .chat-attach-btn[hidden] { display: none; }
+                .chat-attach-tray { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px 0; border-top: 1px solid var(--border); background: var(--rail-bg); }
+                .chat-attach-tray[hidden] { display: none; }
+                .chat-attach-item { position: relative; width: 96px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.06);
+                    border: 1px solid var(--border); font-size: 0.66rem; color: #d4d4d8; }
+                .chat-attach-item img, .chat-attach-item video { width: 96px; height: 72px; object-fit: cover; display: block; }
+                .chat-attach-item span { display: block; padding: 3px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .chat-attach-item button { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; border: 0;
+                    background: rgba(0,0,0,0.7); color: #fff; cursor: pointer; font: 700 0.75rem/20px inherit; padding: 0; }
+                .chat-attach-note { width: 100%; font-size: 0.75rem; color: var(--muted); }
+                .chat-attach-note.error { color: #f87171; }
+                .chat-feed.drop-target { outline: 2px dashed rgba(96,165,250,0.7); outline-offset: -8px; }
+                .party-tile-avatar.has-pic { background-size: cover; background-position: center; color: transparent; }
+                /* Name fonts */
+                .uname-font-slab { font-family: 'Zilla Slab', Georgia, serif !important; font-weight: 700 !important; }
+                .uname-font-mono { font-family: 'Space Mono', ui-monospace, monospace !important; font-weight: 700 !important; }
+                .uname-font-comic { font-family: 'Bangers', Impact, sans-serif !important; font-weight: 400 !important; letter-spacing: 0.06em; }
+                .uname-font-modern { font-family: 'MuseoModerno', sans-serif !important; font-weight: 700 !important; }
+                .uname-font-retro { font-family: 'Chicle', cursive !important; font-weight: 400 !important; letter-spacing: 0.03em; font-size: 1.08em; }
+                .uname-font-pixel { font-family: 'Pixelify Sans', monospace !important; font-weight: 700 !important; }
+                .uname-font-script { font-family: 'Pacifico', cursive !important; font-weight: 400 !important; }
+                .uname-font-bubble { font-family: 'Cherry Bomb One', cursive !important; font-weight: 400 !important; }
+                .uname-font-spooky { font-family: 'Creepster', cursive !important; font-weight: 400 !important; letter-spacing: 0.05em; font-size: 1.08em; }
+                .uname-font-arcade { font-family: 'Press Start 2P', monospace !important; font-weight: 400 !important; font-size: 0.7em; line-height: 1.6; }
                 .lumen-nametag.tag-role-owner { background: linear-gradient(120deg, #f59e0b, #facc15); color: #1c1402; }
                 .lumen-nametag.tag-role-mod { background: #16a34a; color: #f0fdf4; }
                 .lumen-nametag.tag-role-custom { color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,0.35); }
@@ -8307,7 +8435,76 @@ if (!consoleBody) return;
                     border: 1px solid rgba(255,255,255,0.14); background: rgba(20,20,24,0.92); color: #e4e4e7; }
             `;
             document.head.appendChild(st);
+            const fonts = document.createElement('link');
+            fonts.rel = 'stylesheet';
+            fonts.href = 'https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@700&family=Space+Mono:wght@700&family=Bangers&family=MuseoModerno:wght@700&family=Chicle&family=Pixelify+Sans:wght@700&family=Pacifico&family=Cherry+Bomb+One&family=Creepster&family=Press+Start+2P&display=swap';
+            document.head.appendChild(fonts);
         })();
+
+        // Profile pictures: the picture if there is one, otherwise the first letter.
+        // These run while the page is still starting (the shop draws early), so they read the saved sign-in directly.
+        function myChatAvatarKey() {
+            try { const s = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); return (s && s.user && s.user.avatar) || null; } catch (e) { return null; }
+        }
+        function chatFileUrl(key) {
+            if (!key) return null;
+            let base;
+            try { base = LUMEN_CHAT_BASE; } catch (e) { return null; }
+            return base + 'file/' + String(key).split('/').map(encodeURIComponent).join('/');
+        }
+        function applyChatAvatar(el, key, name) {
+            if (!el) return;
+            const url = chatFileUrl(key);
+            el.style.backgroundImage = url ? 'url("' + url + '")' : '';
+            el.style.backgroundSize = url ? 'cover' : '';
+            el.style.backgroundPosition = url ? 'center' : '';
+            el.style.color = url ? 'transparent' : '';
+            el.textContent = url ? '' : String(name || '?').slice(0, 1).toUpperCase();
+        }
+        // Shrinks a picture to 256x256 (cropped to a square) before it's saved; GIFs stay as they are (animated).
+        async function uploadChatAvatar(file) {
+            const lumen = getSupabase().lumen;
+            let blob = file;
+            if (file.type !== 'image/gif') {
+                try {
+                    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+                    const side = Math.min(img.naturalWidth, img.naturalHeight);
+                    const c = document.createElement('canvas');
+                    c.width = c.height = 256;
+                    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+                    URL.revokeObjectURL(img.src);
+                    blob = await new Promise(res => c.toBlob(b => res(b), 'image/webp', 0.88));
+                    if (!blob || blob.type !== 'image/webp') blob = await new Promise(res => c.toBlob(b => res(b), 'image/png'));
+                } catch (e) { return { error: { message: 'That picture couldn’t be opened.' } }; }
+            }
+            if (blob.size > 1024 * 1024) return { error: { message: 'That GIF is too big for a profile picture (1 MB at most).' } };
+            const r = await lumen.setAvatar(blob);
+            if (!r.error) {
+                refreshMyChatAvatars();
+                if (typeof renderLuxShop === 'function') renderLuxShop();
+                if (typeof updateChatUserUI === 'function') updateChatUserUI();
+            }
+            return r;
+        }
+        // Your messages already on screen get the new picture too.
+        function refreshMyChatAvatars() {
+            const u = getSupabase().lumen.user();
+            if (!u) return;
+            document.querySelectorAll('#chatFeed .chat-msg').forEach(m => {
+                if (m.dataset.userId === u.id) applyChatAvatar(m.querySelector('.chat-msg-avatar'), u.avatar, u.username);
+            });
+        }
+        // A picture picked before pictures were saved on the server: move it to your account once.
+        async function moveOldLocalPfp() {
+            const old = localStorage.getItem('lumen_custom_pfp');
+            const lumen = getSupabase().lumen;
+            if (!old || !lumen.signedIn() || myChatAvatarKey()) return;
+            try {
+                const blob = await (await fetch(old)).blob();
+                const r = await uploadChatAvatar(new File([blob], 'pfp', { type: blob.type || 'image/png' }));
+                if (!r.error) localStorage.removeItem('lumen_custom_pfp');
+            } catch (e) {}
+        }
 
         let sbClient = null;
 
@@ -8437,7 +8634,7 @@ if (!consoleBody) return;
             };
             if (canDelete) btn('Delete', async () => {
                 const r = await getSupabase().lumen.call('delete-message', { method: 'POST', body: { id: row.id } });
-                if (r.error) chatSystemNote(r.error.message, true); else wrap.remove();
+                if (r.error) chatSystemNote(r.error.message, true); else chatRemoveMessage(wrap);
             }, true);
             if (canTimeout) {
                 const sel = document.createElement('select');
@@ -8522,7 +8719,7 @@ if (!consoleBody) return;
                 b.className = 'chat-channel-btn' + (c.id === currentChatRoom ? ' active' : '');
                 b.dataset.channel = c.id;
                 b.title = c.topic || '';
-                const notes = (c.slowmode ? '🐢' : '') + (c.canPost ? '' : '🔒') + (c.viewRank > 0 ? '👁' : '');
+                const notes = (c.slowmode ? '🐢' : '') + (c.canPost ? '' : '🔒') + (c.viewRank > 0 ? '👁' : '') + (c.attachments === false ? '🚫📎' : '');
                 b.innerHTML = '# ' + escapeHtml(c.name) + (notes ? `<span class="ch-note">${notes}</span>` : '');
                 list.appendChild(b);
             });
@@ -8533,6 +8730,8 @@ if (!consoleBody) return;
             const send = document.getElementById('chatSendBtn');
             inp.disabled = !canPost;
             if (send) send.disabled = !canPost;
+            const party = document.getElementById('chatStartPartyBtn');
+            if (party) party.disabled = !canPost;
             if (!canPost && why) inp.placeholder = why;
         }
 
@@ -8544,6 +8743,7 @@ if (!consoleBody) return;
             document.getElementById('chatChannelSub').textContent = (c.topic || 'Live community chat') + slow;
             document.getElementById('chatMessageInput').placeholder = 'Message #' + c.name + '...';
             setChatComposer(c.canPost, 'Only some roles can post in #' + c.name);
+            setChatAttach(c.attachments !== false && c.canPost);
         }
 
         async function openChatChannel(id) {
@@ -8556,6 +8756,7 @@ if (!consoleBody) return;
                 document.getElementById('chatChannelSub').textContent = 'Live community chat';
                 document.getElementById('chatMessageInput').placeholder = 'Message #' + id + '...';
                 setChatComposer(true);
+                setChatAttach(true);
             }
             window.dispatchEvent(new Event('lumen-channel-open'));
             if (sbUser) {
@@ -8671,18 +8872,19 @@ if (!consoleBody) return;
         }
 
         function srvChannels(body) {
-            body.append(srvEl('p', { className: 'srv-note', textContent: 'Slowmode is how long each person waits between messages. You (the owner) and roles with “Ignore slowmode” skip it. “Can see” and “Can post” pick the lowest role allowed; every role above it is allowed too.' }));
+            body.append(srvEl('p', { className: 'srv-note', textContent: '“Files” lets people send pictures, GIFs and videos there. Slowmode is how long each person waits between messages. You (the owner) and roles with “Ignore slowmode” skip it. “Can see” and “Can post” pick the lowest role allowed; every role above it is allowed too.' }));
             const list = chatServer.channels;
             list.forEach((c, i) => {
                 const name = srvEl('input', { type: 'text', value: c.name, maxLength: 32 });
                 const topic = srvEl('input', { type: 'text', value: c.topic, maxLength: 120, placeholder: 'Topic' });
                 const slow = srvSlowSelect(c.slowmode), view = srvRoleSelect(c.viewRole), post = srvRoleSelect(c.postRole);
+                const files = srvEl('input', { type: 'checkbox', checked: c.attachments !== false });
                 body.append(srvEl('div', { className: 'srv-row' }, [
-                    labeled('Name', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post),
+                    labeled('Name', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post), labeled('Files', files),
                     srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↑', title: 'Move up', disabled: i === 0, on: { click: () => srvDo('admin/channels', { action: 'move', id: c.id, dir: 'up' }) } }),
                     srvEl('button', { type: 'button', className: 'srv-btn', textContent: '↓', title: 'Move down', disabled: i === list.length - 1, on: { click: () => srvDo('admin/channels', { action: 'move', id: c.id, dir: 'down' }) } }),
                     srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Save', on: { click: () => srvDo('admin/channels', {
-                        action: 'update', id: c.id, name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value }) } }),
+                        action: 'update', id: c.id, name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value, attachments: files.checked }) } }),
                     srvEl('button', { type: 'button', className: 'srv-btn danger', textContent: 'Delete', on: { click: () => {
                         if (confirm('Delete #' + c.name + ' and all of its messages? This can’t be undone.')) srvDo('admin/channels', { action: 'delete', id: c.id });
                     } } })
@@ -8691,10 +8893,11 @@ if (!consoleBody) return;
             const name = srvEl('input', { type: 'text', placeholder: 'new-channel', maxLength: 32 });
             const topic = srvEl('input', { type: 'text', placeholder: 'Topic (optional)', maxLength: 120 });
             const slow = srvSlowSelect(0), view = srvRoleSelect('member'), post = srvRoleSelect('member');
+            const files = srvEl('input', { type: 'checkbox', checked: true });
             body.append(srvEl('div', { className: 'srv-row', style: 'border-style:dashed' }, [
-                labeled('New channel', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post),
+                labeled('New channel', name), labeled('Topic', topic, true), labeled('Slowmode', slow), labeled('Can see', view), labeled('Can post', post), labeled('Files', files),
                 srvEl('button', { type: 'button', className: 'srv-btn primary', textContent: 'Create', on: { click: () => srvDo('admin/channels', {
-                    action: 'create', name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value }) } })
+                    action: 'create', name: name.value, topic: topic.value, slowmode: Number(slow.value), viewRole: view.value, postRole: post.value, attachments: files.checked }) } })
             ]));
         }
 
@@ -8911,10 +9114,10 @@ if (!consoleBody) return;
 
             if (sbUser) {
                 const name = getDisplayName(sbUser, sbProfile);
-                avatarEl.textContent = name.slice(0, 1).toUpperCase();
                 avatarEl.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
+                applyChatAvatar(avatarEl, myChatAvatarKey(), name);
                 nameEl.textContent = name;
-                nameEl.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '');
+                nameEl.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
                 statusEl.textContent = 'Online';
                 statusEl.classList.remove('offline');
                 statusEl.style.color = 'var(--success)';
@@ -8922,10 +9125,10 @@ if (!consoleBody) return;
                 chatAuthWrap.hidden = true;
                 chatRoomWrap.hidden = false;
             } else {
-                avatarEl.textContent = '?';
+                applyChatAvatar(avatarEl, null, '?');
                 avatarEl.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
                 nameEl.textContent = 'Guest';
-                nameEl.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '');
+                nameEl.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
                 statusEl.textContent = 'Not signed in';
                 statusEl.classList.add('offline');
                 statusEl.style.color = 'var(--muted)';
@@ -9034,8 +9237,12 @@ if (!consoleBody) return;
         let partyRealtimeSub = null;
         let partyParticipantsMap = {};
 
+        /* Calls ("FaceTime Parties") run person to person with WebRTC. Lumen's chat server only passes the connection
+         * messages along (lumen.openCall, router/src/chat.js "Calls"). STUN finds each side's public address; with no
+         * relay (TURN) server, two people behind very strict networks may not be able to connect. */
         const RTC_CONFIG = {
             iceServers: [
+                { urls: 'stun:stun.cloudflare.com:3478' },
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' }
             ]
@@ -9075,7 +9282,7 @@ if (!consoleBody) return;
             });
         }
 
-        function upsertPartyTile(userId, username, stream, isLocal, muted, camOn) {
+        function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatarKey) {
             let tile = partyGrid.querySelector(`[data-peer-id="${userId}"]`);
             if (!tile) {
                 tile = document.createElement('div');
@@ -9105,7 +9312,9 @@ if (!consoleBody) return;
             }
 
             const avatarEl = tile.querySelector('.party-tile-avatar');
-            avatarEl.textContent = String(username || 'U').slice(0, 1).toUpperCase();
+            if (avatarKey !== undefined) tile.dataset.avatar = avatarKey || '';
+            applyChatAvatar(avatarEl, tile.dataset.avatar || null, username || 'U');
+            avatarEl.classList.toggle('has-pic', !!tile.dataset.avatar);
 
             tile.classList.toggle('cam-off', camOn === false);
 
@@ -9124,16 +9333,20 @@ if (!consoleBody) return;
             partyCountLabel.textContent = count === 1 ? '1 in call' : `${count} in call`;
         }
 
-        async function sendPartySignal(toUser, signalType, payload) {
-            const sb = getSupabase();
-            if (!sb || !sbUser || !activePartyId) return;
-            await sb.from('party_signals').insert({
-                party_id: activePartyId,
-                from_user: sbUser.id,
-                to_user: toUser,
-                signal_type: signalType,
-                payload
-            });
+        // partyRealtimeSub is the open call (lumen.openCall); signals go to one person through it.
+        function sendPartySignal(toUser, kind, payload) {
+            if (partyRealtimeSub) partyRealtimeSub.send({ type: 'signal', to: toUser, data: { kind, payload } });
+        }
+
+        function sendPartyState() {
+            if (partyRealtimeSub) partyRealtimeSub.send({ type: 'state', muted: partyMuted, camOn: partyCamOn });
+        }
+
+        function dropPeer(userId) {
+            if (partyPeers[userId]) {
+                try { partyPeers[userId].close(); } catch (e) {}
+                delete partyPeers[userId];
+            }
         }
 
         function createPeerConnection(remoteUserId, remoteUsername, shouldCreateOffer) {
@@ -9142,6 +9355,7 @@ if (!consoleBody) return;
             }
 
             const pc = new RTCPeerConnection(RTC_CONFIG);
+            pc._pendingIce = [];
             partyPeers[remoteUserId] = pc;
 
             if (localPartyStream) {
@@ -9159,34 +9373,60 @@ if (!consoleBody) return;
             pc.ontrack = (e) => {
                 const remoteStream = e.streams && e.streams[0];
                 const meta = partyParticipantsMap[remoteUserId] || {};
-                upsertPartyTile(
-                    remoteUserId,
-                    meta.username || remoteUsername || 'Member',
-                    remoteStream,
-                    false,
-                    !!meta.muted,
-                    meta.cam_on !== false
-                );
+                upsertPartyTile(remoteUserId, meta.name || remoteUsername || 'Member', remoteStream, false, !!meta.muted, meta.camOn !== false, meta.avatar);
+            };
+
+            // Adding a camera mid-call needs a fresh offer; only the side that makes offers does it.
+            pc.onnegotiationneeded = async () => {
+                if (!pc._initiator || !pc._ready) return;
+                try {
+                    await pc.setLocalDescription(await pc.createOffer());
+                    sendPartySignal(remoteUserId, 'offer', pc.localDescription);
+                } catch (err) { log('Offer error: ' + err.message, 'warn'); }
             };
 
             pc.onconnectionstatechange = () => {
-                if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
-                    if (partyPeers[remoteUserId]) {
-                        partyPeers[remoteUserId].close();
-                        delete partyPeers[remoteUserId];
-                    }
-                    removePartyTile(remoteUserId);
+                if (pc.connectionState === 'failed') {
+                    const meta = partyParticipantsMap[remoteUserId] || {};
+                    chatSystemNote('Couldn’t connect to ' + (meta.name || 'someone') + ' in the call (a strict network can block calls).', true);
+                }
+                if (['failed', 'closed'].includes(pc.connectionState) && partyPeers[remoteUserId] === pc) {
+                    dropPeer(remoteUserId);
                 }
             };
 
+            pc._initiator = shouldCreateOffer;
             if (shouldCreateOffer) {
                 pc.createOffer()
                     .then(offer => pc.setLocalDescription(offer))
-                    .then(() => sendPartySignal(remoteUserId, 'offer', pc.localDescription))
+                    .then(() => { pc._ready = true; sendPartySignal(remoteUserId, 'offer', pc.localDescription); })
                     .catch(err => log('Offer error: ' + err.message, 'warn'));
-            }
+            } else pc._ready = true;
 
             return pc;
+        }
+
+        async function handlePartySignal(fromId, data) {
+            if (!data || !activePartyId) return;
+            const meta = partyParticipantsMap[fromId] || {};
+            const pc = createPeerConnection(fromId, meta.name || 'Member', false);
+            try {
+                if (data.kind === 'offer') {
+                    await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
+                    for (const c of pc._pendingIce.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+                    await pc.setLocalDescription(await pc.createAnswer());
+                    sendPartySignal(fromId, 'answer', pc.localDescription);
+                } else if (data.kind === 'answer') {
+                    await pc.setRemoteDescription(new RTCSessionDescription(data.payload));
+                    for (const c of pc._pendingIce.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+                } else if (data.kind === 'ice' && data.payload) {
+                    const cand = new RTCIceCandidate(data.payload);
+                    if (pc.remoteDescription) await pc.addIceCandidate(cand);
+                    else pc._pendingIce.push(cand);
+                }
+            } catch (err) {
+                log('Signal handling note: ' + err.message, 'warn');
+            }
         }
 
         async function acquireLocalMedia() {
@@ -9211,6 +9451,43 @@ if (!consoleBody) return;
             return localPartyStream;
         }
 
+        function onPartyEvent(partyId, ev) {
+            if (activePartyId !== partyId) return;
+            const me = sbUser && sbUser.id;
+            const meet = p => {
+                partyParticipantsMap[p.user] = p;
+                upsertPartyTile(p.user, p.name, null, false, p.muted, p.camOn, p.avatar);
+                // The person with the smaller id makes the offer, so both sides don't at once.
+                if (!partyPeers[p.user]) createPeerConnection(p.user, p.name, me < p.user);
+            };
+            if (ev.event === 'CALL_STATE') {
+                activePartyHostId = ev.host || activePartyHostId;
+                (ev.participants || []).forEach(meet);
+            } else if (ev.event === 'CALL_JOIN' && ev.participant) {
+                dropPeer(ev.participant.user); // rejoined: start over with them
+                meet(ev.participant);
+            } else if (ev.event === 'CALL_UPDATE' && ev.participant) {
+                const p = ev.participant;
+                partyParticipantsMap[p.user] = p;
+                upsertPartyTile(p.user, p.name, null, false, p.muted, p.camOn, p.avatar);
+            } else if (ev.event === 'CALL_LEAVE') {
+                delete partyParticipantsMap[ev.user];
+                dropPeer(ev.user);
+                removePartyTile(ev.user);
+            } else if (ev.event === 'SIGNAL') {
+                handlePartySignal(ev.from, ev.data);
+            } else if (ev.event === 'CALL_END') {
+                markPartyCardEnded(partyId);
+                leavePartyCall();
+            } else if (ev.event === 'CALL_REPLACED') {
+                chatSystemNote('You joined this call somewhere else, so it closed here.');
+                leavePartyCall();
+            } else if (ev.event === 'CALL_DROPPED') {
+                chatSystemNote('The call disconnected. Click Join Call to get back in.', true);
+                leavePartyCall();
+            }
+        }
+
         async function joinPartyCall(partyId, hostLabel, hostUserId) {
             const sb = getSupabase();
             if (!sb || !sbUser) return;
@@ -9219,145 +9496,39 @@ if (!consoleBody) return;
                 await leavePartyCall();
             }
 
-            // Resolve host user ID if not passed directly
-            let resolvedHostId = hostUserId || null;
-            if (!resolvedHostId) {
-                const { data: partyMsg } = await sb
-                    .from('chat_messages')
-                    .select('user_id, type')
-                    .eq('party_id', partyId)
-                    .maybeSingle();
-                if (partyMsg && partyMsg.type === 'party_ended') {
-                    markPartyCardEnded(partyId);
-                    return;
-                }
-                if (partyMsg) resolvedHostId = partyMsg.user_id;
-            }
-
             activePartyId = partyId;
-            activePartyHostId = resolvedHostId;
+            activePartyHostId = hostUserId || null;
             partyParticipantsMap = {};
             partyGrid.innerHTML = '';
             partyStageLabel.textContent = hostLabel || 'Party Call';
             partyStage.hidden = false;
 
             await acquireLocalMedia();
+            if (activePartyId !== partyId) return;
             updatePartyControlsUI();
 
             const myName = getDisplayName(sbUser, sbProfile);
-            upsertPartyTile(sbUser.id, myName, localPartyStream, true, partyMuted, partyCamOn);
+            upsertPartyTile(sbUser.id, myName, localPartyStream, true, partyMuted, partyCamOn, myChatAvatarKey());
 
-            await sb.from('party_participants').upsert({
-                party_id: partyId,
-                user_id: sbUser.id,
-                username: myName,
-                muted: partyMuted,
-                cam_on: partyCamOn
-            }, { onConflict: 'party_id,user_id' });
-
-            // Fetch existing participants in this party
-            const { data: existingPeers } = await sb
-                .from('party_participants')
-                .select('user_id, username, muted, cam_on')
-                .eq('party_id', partyId);
-
-            if (existingPeers) {
-                existingPeers.forEach(p => {
-                    partyParticipantsMap[p.user_id] = p;
-                    if (p.user_id !== sbUser.id) {
-                        upsertPartyTile(p.user_id, p.username, null, false, p.muted, p.cam_on);
-                        // Deterministic initiator avoids glare
-                        const isInitiator = sbUser.id < p.user_id;
-                        createPeerConnection(p.user_id, p.username, isInitiator);
-                    }
-                });
+            const callHandle = await sb.lumen.openCall(partyId, { muted: partyMuted, camOn: partyCamOn }, ev => onPartyEvent(partyId, ev));
+            if (activePartyId !== partyId) { if (callHandle.close) callHandle.close(); return; }
+            if (callHandle.error) {
+                if (/ended/i.test(callHandle.error.message)) markPartyCardEnded(partyId);
+                chatSystemNote(callHandle.error.message, true);
+                await leavePartyCall();
+                return;
             }
-
-            // Subscribe to participant changes & WebRTC signals for this party
-            partyRealtimeSub = sb
-                .channel('party-live-' + partyId)
-                .on(
-                    'postgres_changes',
-                    {
-                        event: '*',
-                        schema: 'public',
-                        table: 'party_participants',
-                        filter: 'party_id=eq.' + partyId
-                    },
-                    (payload) => {
-                        if (payload.eventType === 'DELETE' && payload.old) {
-                            const leftId = payload.old.user_id;
-                            if (activePartyHostId && leftId === activePartyHostId && leftId !== sbUser.id) {
-                                markPartyCardEnded(partyId);
-                                leavePartyCall();
-                                return;
-                            }
-                            delete partyParticipantsMap[leftId];
-                            if (partyPeers[leftId]) {
-                                partyPeers[leftId].close();
-                                delete partyPeers[leftId];
-                            }
-                            removePartyTile(leftId);
-                            return;
-                        }
-                        const p = payload.new;
-                        if (!p) return;
-                        partyParticipantsMap[p.user_id] = p;
-                        if (p.user_id === sbUser.id) return;
-
-                        upsertPartyTile(p.user_id, p.username, null, false, p.muted, p.cam_on);
-                        if (!partyPeers[p.user_id]) {
-                            const isInitiator = sbUser.id < p.user_id;
-                            createPeerConnection(p.user_id, p.username, isInitiator);
-                        }
-                    }
-                )
-                .on(
-                    'postgres_changes',
-                    {
-                        event: 'INSERT',
-                        schema: 'public',
-                        table: 'party_signals',
-                        filter: 'to_user=eq.' + sbUser.id
-                    },
-                    async (payload) => {
-                        const sig = payload.new;
-                        if (!sig || sig.party_id !== activePartyId) return;
-                        const fromId = sig.from_user;
-                        const meta = partyParticipantsMap[fromId] || {};
-                        const pc = createPeerConnection(fromId, meta.username || 'Member', false);
-
-                        try {
-                            if (sig.signal_type === 'offer') {
-                                await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
-                                const answer = await pc.createAnswer();
-                                await pc.setLocalDescription(answer);
-                                await sendPartySignal(fromId, 'answer', pc.localDescription);
-                            } else if (sig.signal_type === 'answer') {
-                                await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
-                            } else if (sig.signal_type === 'ice' && sig.payload) {
-                                await pc.addIceCandidate(new RTCIceCandidate(sig.payload));
-                            }
-                        } catch (err) {
-                            log('Signal handling note: ' + err.message, 'warn');
-                        }
-                    }
-                )
-                .subscribe();
+            partyRealtimeSub = callHandle;
         }
 
         async function leavePartyCall() {
-            const sb = getSupabase();
             const closingPartyId = activePartyId;
-            const closingHostId = activePartyHostId;
-            const isHostLeaving = Boolean(sbUser && closingHostId && sbUser.id === closingHostId);
+            const isHostLeaving = Boolean(sbUser && activePartyHostId && sbUser.id === activePartyHostId);
 
             activePartyId = null;
             activePartyHostId = null;
 
-            Object.values(partyPeers).forEach(pc => {
-                try { pc.close(); } catch (e) {}
-            });
+            Object.keys(partyPeers).forEach(dropPeer);
             partyPeers = {};
             partyParticipantsMap = {};
 
@@ -9366,54 +9537,27 @@ if (!consoleBody) return;
                 localPartyStream = null;
             }
 
-            if (partyRealtimeSub && sb) {
-                sb.removeChannel(partyRealtimeSub);
+            // Leaving tells the server; when the person who started the call leaves, it ends for everyone.
+            if (partyRealtimeSub) {
+                partyRealtimeSub.close();
                 partyRealtimeSub = null;
             }
-
-            if (sb && sbUser && closingPartyId) {
-                await sb
-                    .from('party_participants')
-                    .delete()
-                    .eq('party_id', closingPartyId)
-                    .eq('user_id', sbUser.id);
-
-                if (isHostLeaving) {
-                    markPartyCardEnded(closingPartyId);
-                    await sb
-                        .from('chat_messages')
-                        .update({ type: 'party_ended' })
-                        .eq('party_id', closingPartyId)
-                        .eq('user_id', sbUser.id);
-                    await sb
-                        .from('party_participants')
-                        .delete()
-                        .eq('party_id', closingPartyId);
-                }
-            }
+            if (isHostLeaving && closingPartyId) markPartyCardEnded(closingPartyId);
 
             partyGrid.innerHTML = '';
             partyStage.hidden = true;
             updateAllPartyJoinButtons();
         }
 
-        partyMuteBtn.addEventListener('click', async () => {
+        partyMuteBtn.addEventListener('click', () => {
             partyMuted = !partyMuted;
             if (localPartyStream) {
                 localPartyStream.getAudioTracks().forEach(t => { t.enabled = !partyMuted; });
             }
             updatePartyControlsUI();
-            if (sbUser) {
-                const myName = getDisplayName(sbUser, sbProfile);
-                upsertPartyTile(sbUser.id, myName, localPartyStream, true, partyMuted, partyCamOn);
-                const sb = getSupabase();
-                if (sb && activePartyId) {
-                    await sb
-                        .from('party_participants')
-                        .update({ muted: partyMuted })
-                        .eq('party_id', activePartyId)
-                        .eq('user_id', sbUser.id);
-                }
+            if (sbUser && activePartyId) {
+                upsertPartyTile(sbUser.id, getDisplayName(sbUser, sbProfile), localPartyStream, true, partyMuted, partyCamOn);
+                sendPartyState();
             }
         });
 
@@ -9437,17 +9581,9 @@ if (!consoleBody) return;
                 }
             }
             updatePartyControlsUI();
-            if (sbUser) {
-                const myName = getDisplayName(sbUser, sbProfile);
-                upsertPartyTile(sbUser.id, myName, localPartyStream, true, partyMuted, partyCamOn);
-                const sb = getSupabase();
-                if (sb && activePartyId) {
-                    await sb
-                        .from('party_participants')
-                        .update({ cam_on: partyCamOn })
-                        .eq('party_id', activePartyId)
-                        .eq('user_id', sbUser.id);
-                }
+            if (sbUser && activePartyId) {
+                upsertPartyTile(sbUser.id, getDisplayName(sbUser, sbProfile), localPartyStream, true, partyMuted, partyCamOn);
+                sendPartyState();
             }
         });
 
@@ -9456,28 +9592,19 @@ if (!consoleBody) return;
             if (activePartyId) leavePartyCall();
         });
 
+        // Start a call in this channel or DM: the server posts a call card everyone there can join.
         document.getElementById('chatStartPartyBtn').addEventListener('click', async () => {
             const sb = getSupabase();
             if (!sb || !sbUser) return;
-
-            const partyId = 'party_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
             const uname = getDisplayName(sbUser, sbProfile);
 
             const { data, error } = await sb
                 .from('chat_messages')
-                .insert({
-                    channel: currentChatRoom,
-                    user_id: sbUser.id,
-                    username: uname,
-                    content: `${uname} started a FaceTime Party`,
-                    type: 'party',
-                    party_id: partyId
-                })
-                .select('id, channel, user_id, username, content, type, party_id, created_at')
+                .insert({ channel: currentChatRoom, user_id: sbUser.id, username: uname, content: '', type: 'party' })
                 .single();
 
             if (error) {
-                log('Party start error: ' + error.message, 'error');
+                chatSystemNote('Couldn’t start a call: ' + error.message, true);
                 return;
             }
 
@@ -9487,7 +9614,7 @@ if (!consoleBody) return;
                 renderSingleMessage(data);
             }
 
-            await joinPartyCall(partyId, `${uname}'s Party`, sbUser.id);
+            await joinPartyCall(data.party_id, `${uname}'s Party`, sbUser.id);
         });
 
         document.getElementById('chatSignOutBtn').addEventListener('click', async () => {
@@ -9524,6 +9651,9 @@ if (!consoleBody) return;
             const wrap = document.createElement('div');
             wrap.className = 'chat-msg' + (isOwn ? ' own' : '');
             if (row.id) wrap.dataset.msgId = String(row.id);
+            wrap.dataset.userId = row.user_id || '';
+            wrap.dataset.at = String(row.created_at ? Date.parse(row.created_at) : Date.now());
+            wrap.dataset.kind = row.type || 'text';
 
             // The cosmetics the sender had on when they sent it (from the server), so everyone sees them.
             const byId = id => (id && SHOP_CATALOG.find(i => i.id === id)) || null;
@@ -9531,6 +9661,7 @@ if (!consoleBody) return;
             const eq = row.cosmetics
                 ? { accessory: byId(rc.accessory), effect: byId(rc.effect), tag: byId(rc.tag), color: byId(rc.color) }
                 : ((isOwn && typeof getEquippedCosmetics === 'function') ? getEquippedCosmetics() : {});
+            if (row.cosmetics) eq.font = byId(rc.font);
             const avWrap = document.createElement('div');
             avWrap.className = 'lumen-pfp-wrap sm';
             if (eq.accessory) {
@@ -9541,7 +9672,7 @@ if (!consoleBody) return;
             }
             const av = document.createElement('div');
             av.className = 'chat-msg-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
-            av.textContent = String(author).slice(0, 1).toUpperCase();
+            applyChatAvatar(av, row.avatar, author);
             avWrap.appendChild(av);
 
             const body = document.createElement('div');
@@ -9549,7 +9680,7 @@ if (!consoleBody) return;
 
             const meta = document.createElement('div');
             meta.className = 'chat-msg-meta';
-            const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '');
+            const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             const roleHtml = chatRoleBadge(row.role);
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
             meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span>${ts}</span>`;
@@ -9583,19 +9714,70 @@ if (!consoleBody) return;
                 }
                 body.appendChild(card);
             } else {
-                const bubble = document.createElement('div');
-                bubble.className = 'chat-msg-bubble';
-                bubble.textContent = bodyText;
-                body.appendChild(bubble);
+                if (bodyText) {
+                    const bubble = document.createElement('div');
+                    bubble.className = 'chat-msg-bubble';
+                    bubble.textContent = bodyText;
+                    body.appendChild(bubble);
+                }
+                const files = Array.isArray(row.attachments) ? row.attachments : [];
+                if (files.length) body.appendChild(renderChatAttachments(files));
             }
 
+            const side = document.createElement('span');
+            side.className = 'chat-msg-side-time';
+            side.textContent = ts;
+            wrap.appendChild(side);
             wrap.appendChild(avWrap);
             wrap.appendChild(body);
             addMessageTools(wrap, row);
 
+            const stick = chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 300;
             chatFeed.appendChild(wrap);
-            chatFeed.scrollTop = chatFeed.scrollHeight;
+            chatRegroup(wrap);
+            if (stick || isOwn) chatFeed.scrollTop = chatFeed.scrollHeight;
             return wrap;
+        }
+
+        // Pictures and GIFs show inline (click for full size); videos get a player.
+        function renderChatAttachments(files) {
+            const box = document.createElement('div');
+            box.className = 'chat-attachments';
+            const lumen = getSupabase().lumen;
+            files.forEach(f => {
+                const url = lumen.fileUrl(f.key);
+                const keepDown = () => { if (chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 500) chatFeed.scrollTop = chatFeed.scrollHeight; };
+                if (/^video\//.test(f.type)) {
+                    const v = document.createElement('video');
+                    v.src = url; v.controls = true; v.preload = 'metadata'; v.playsInline = true;
+                    v.addEventListener('loadedmetadata', keepDown);
+                    box.appendChild(v);
+                } else {
+                    const a = document.createElement('a');
+                    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+                    const img = document.createElement('img');
+                    img.src = url; img.loading = 'lazy'; img.alt = f.name || 'picture';
+                    img.addEventListener('load', keepDown);
+                    a.appendChild(img);
+                    box.appendChild(a);
+                }
+            });
+            return box;
+        }
+
+        // Messages from the same person within 7 minutes stack under one name, like Discord.
+        function chatRegroup(el) {
+            if (!el || !el.classList || !el.classList.contains('chat-msg')) return;
+            const prev = el.previousElementSibling;
+            const same = prev && prev.classList.contains('chat-msg') && prev.dataset.userId && prev.dataset.userId === el.dataset.userId
+                && prev.dataset.kind === 'text' && el.dataset.kind === 'text' && (Number(el.dataset.at) - Number(prev.dataset.at)) < 7 * 60e3;
+            el.classList.toggle('grouped', !!same);
+        }
+        function chatRemoveMessage(el) {
+            if (!el) return;
+            const next = el.nextElementSibling;
+            el.remove();
+            chatRegroup(next);
         }
 
         async function loadChatMessages() {
@@ -9683,7 +9865,7 @@ if (!consoleBody) return;
                         // A message deleted by its author or a moderator disappears for everyone.
                         const id = payload.old && payload.old.id;
                         const el = id && chatFeed.querySelector(`[data-msg-id="${id}"]`);
-                        if (el) el.remove();
+                        if (el) chatRemoveMessage(el);
                     }
                 )
                 .subscribe();
@@ -9694,7 +9876,7 @@ if (!consoleBody) return;
             const sb = getSupabase();
             const inp = document.getElementById('chatMessageInput');
             const text = inp.value.trim();
-            if (!text) return;
+            if (!text && !chatPendingFiles.length) return;
             inp.value = '';
 
             if (text.toLowerCase() === '/clear') {
@@ -9706,6 +9888,8 @@ if (!consoleBody) return;
             if (!sb || !sbUser) return;
             if (text.startsWith('/') && await runChatCommand(text)) return;
             const uname = getDisplayName(sbUser, sbProfile);
+            const keys = await uploadChatPendingFiles();
+            if (keys === null) { inp.value = text; return; }
 
             const { data, error } = await sb
                 .from('chat_messages')
@@ -9714,7 +9898,8 @@ if (!consoleBody) return;
                     user_id: sbUser.id,
                     username: uname,
                     content: text,
-                    type: 'text'
+                    type: 'text',
+                    attachments: keys
                 })
                 .select('id, channel, user_id, username, content, type, party_id, created_at')
                 .single();
@@ -9735,6 +9920,96 @@ if (!consoleBody) return;
                 if (sysEmpty) sysEmpty.remove();
                 renderSingleMessage(data);
             }
+        });
+
+        // ---- Attachments: pick, paste or drop up to 4 pictures, GIFs or videos (25 MB each), then send. ----
+        const CHAT_MAX_FILE = 25 * 1024 * 1024;
+        const CHAT_FILE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
+        let chatPendingFiles = [];
+        let chatAttachAllowed = true;
+        const chatAttachTray = document.getElementById('chatAttachTray');
+        const chatAttachInput = document.getElementById('chatAttachInput');
+
+        function setChatAttach(allowed) {
+            chatAttachAllowed = !!allowed;
+            document.getElementById('chatAttachBtn').hidden = !chatAttachAllowed;
+            if (!chatAttachAllowed && chatPendingFiles.length) { chatPendingFiles = []; renderChatAttachTray(); }
+        }
+
+        function addChatFiles(list) {
+            if (!chatAttachAllowed) { chatSystemNote('Files aren’t allowed in this channel.', true); return; }
+            let note = '';
+            for (const f of list) {
+                if (chatPendingFiles.length >= 4) { note = 'At most 4 files per message.'; break; }
+                if (!CHAT_FILE_TYPES.includes(f.type)) { note = f.name + ': only pictures, GIFs and videos (PNG, JPEG, GIF, WebP, MP4, WebM, MOV).'; continue; }
+                if (f.size > CHAT_MAX_FILE) { note = f.name + ' is over 25 MB.'; continue; }
+                chatPendingFiles.push({ file: f, url: URL.createObjectURL(f) });
+            }
+            renderChatAttachTray(note, true);
+            document.getElementById('chatMessageInput').focus();
+        }
+
+        function renderChatAttachTray(note, isError) {
+            chatAttachTray.innerHTML = '';
+            chatPendingFiles.forEach((p, i) => {
+                const item = document.createElement('div');
+                item.className = 'chat-attach-item';
+                const media = document.createElement(p.file.type.startsWith('video/') ? 'video' : 'img');
+                media.src = p.url;
+                if (media.tagName === 'VIDEO') media.muted = true;
+                const name = document.createElement('span');
+                name.textContent = p.file.name + ' · ' + (p.file.size / 1048576).toFixed(1) + ' MB';
+                const x = document.createElement('button');
+                x.type = 'button'; x.textContent = '×'; x.title = 'Remove';
+                x.addEventListener('click', () => { URL.revokeObjectURL(p.url); chatPendingFiles.splice(i, 1); renderChatAttachTray(); });
+                item.append(media, name, x);
+                chatAttachTray.appendChild(item);
+            });
+            if (note) {
+                const n = document.createElement('div');
+                n.className = 'chat-attach-note' + (isError ? ' error' : '');
+                n.textContent = note;
+                chatAttachTray.appendChild(n);
+            }
+            chatAttachTray.hidden = !chatPendingFiles.length && !note;
+        }
+
+        // Uploads the waiting files. Returns their keys, or null if one failed (the files stay so you can retry).
+        async function uploadChatPendingFiles() {
+            if (!chatPendingFiles.length) return [];
+            const lumen = getSupabase().lumen;
+            const send = document.getElementById('chatSendBtn');
+            send.disabled = true;
+            const keys = [];
+            try {
+                for (let i = 0; i < chatPendingFiles.length; i++) {
+                    renderChatAttachTray('Uploading ' + (i + 1) + ' of ' + chatPendingFiles.length + '…');
+                    const r = await lumen.upload(chatPendingFiles[i].file, currentChatRoom);
+                    if (r.error) { renderChatAttachTray(r.error.message, true); return null; }
+                    keys.push(r.data.file.key);
+                }
+            } finally { send.disabled = document.getElementById('chatMessageInput').disabled; }
+            chatPendingFiles.forEach(p => URL.revokeObjectURL(p.url));
+            chatPendingFiles = [];
+            renderChatAttachTray();
+            return keys;
+        }
+
+        document.getElementById('chatAttachBtn').addEventListener('click', () => chatAttachInput.click());
+        chatAttachInput.addEventListener('change', () => { addChatFiles([...chatAttachInput.files]); chatAttachInput.value = ''; });
+        document.getElementById('chatMessageInput').addEventListener('paste', (e) => {
+            const files = [...((e.clipboardData && e.clipboardData.files) || [])];
+            if (files.length) { e.preventDefault(); addChatFiles(files); }
+        });
+        chatFeed.addEventListener('dragover', (e) => {
+            if (!chatAttachAllowed || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+            e.preventDefault(); chatFeed.classList.add('drop-target');
+        });
+        chatFeed.addEventListener('dragleave', () => chatFeed.classList.remove('drop-target'));
+        chatFeed.addEventListener('drop', (e) => {
+            chatFeed.classList.remove('drop-target');
+            if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+            e.preventDefault(); addChatFiles([...e.dataTransfer.files]);
         });
 
         document.getElementById('chatChannelList').addEventListener('click', (e) => {
@@ -10048,6 +10323,7 @@ function renderFriendsUI() {
                         document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
                         document.getElementById('chatMessageInput').placeholder = 'Message @' + fr.username + '...';
                         setChatComposer(true);
+                        setChatAttach(true);
                         renderFriendsUI();
                         await loadChatMessages();
                         subscribeToChatRoom();
