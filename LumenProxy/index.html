@@ -16,17 +16,26 @@
         var host = location.hostname.toLowerCase(), dev = /^(localhost|127\.0\.0\.1)$/.test(host);
         var site = SITES.filter(function (d) { return host === d || host.slice(-d.length - 1) === '.' + d; })[0];
         if ((!site && !dev) || /^(ah|chowclicker)\.moderncentral\.net$/.test(host)) return;
-        var BASE = dev ? 'http://localhost:8799/~sync/' : location.origin + '/~sync/';
-        var OTHERS = dev ? [] : SITES.filter(function (d) { return d !== site; }).map(function (d) { return 'https://sync.' + d + '/~sync/'; });
+        // Testing on this computer: localhost and 127.0.0.1 act as two domains, each with the router on port 8799.
+        var BASE = dev ? 'http://' + host + ':8799/~sync/' : location.origin + '/~sync/';
+        var OTHERS = dev ? ['http://' + (host === 'localhost' ? '127.0.0.1' : 'localhost') + ':8799/~sync/']
+            : SITES.filter(function (d) { return d !== site; }).map(function (d) { return 'https://sync.' + d + '/~sync/'; });
         var SYNCED = /^(lumen_|staticProxy_)[\w.\-]{1,80}$/, MAX = 1024 * 1024, META = 'lsync_meta', CHECK_MS = 3600 * 1000;
         var ls;
         try { ls = window.localStorage; if (!ls || !window.fetch) return; } catch (e) { return; }
         var proto = Storage.prototype, getItem = proto.getItem, setItem = proto.setItem, removeItem = proto.removeItem, keyAt = proto.key;
-        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0 };
+        var meta = { profile: null, created: 0, vers: {}, dirty: {}, checked: 0, hopped: 0 };
         try {
             var m = JSON.parse(getItem.call(ls, META) || 'null');
             if (m && typeof m === 'object') for (var f in meta) if (m[f] != null) meta[f] = m[f];
         } catch (e) {}
+        // Back from the trip round our domains: their tickets are after # (then taken out of the address).
+        var HOP = null, hm = /^#lsync=([\w,-]*)$/.exec(location.hash);
+        if (hm) {
+            HOP = hm[1].split(',').filter(function (t) { return /^[\w-]{20,64}$/.test(t); });
+            meta.hopped = meta.checked = Date.now();
+            try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+        }
         var ready = false, early = {}, timer = 0, inflight = null;
 
         function save() { try { setItem.call(ls, META, JSON.stringify(meta)); } catch (e) {} }
@@ -115,21 +124,42 @@
             });
         }
 
-        // Join this domain's copy to the oldest copy any of our other domains has for this browser (the first domain
-        // used). Each answers through its own cookie, sent as a third-party cookie; browsers that block those get
-        // no answers, and then links still share within this domain.
+        // Join this domain's copy up with the copies our other domains have for this browser (the server folds them
+        // into the oldest). Each domain answers through its own cookie, sent as a third-party cookie. Where the browser
+        // blocks those (school Chromebooks, Incognito, Safari: a test cookie never comes back), visit the other domains
+        // once instead, a quick trip of redirects that comes back here with their tickets after # (HOP).
+        function link(tickets) {
+            return push(true).then(function () { return post(BASE, 'link', { tickets: tickets }); }).then(function (l) { return !!(l && l.merged); });
+        }
         function joinUp() {
+            if (HOP) return HOP.length ? link(HOP) : Promise.resolve(false);
             if (!OTHERS.length || Date.now() - meta.checked < CHECK_MS) return Promise.resolve(false);
             meta.checked = Date.now();
             save();
-            return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })).then(function (list) {
-                var best = null;
-                list.forEach(function (t) {
-                    if (t && t.ticket && t.profile && (!best || t.created < best.created || (t.created === best.created && t.profile < best.profile))) best = t;
+            var ask = function () { return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })); };
+            var useful = function (list) { return list.filter(function (t) { return t && t.ticket && t.profile !== meta.profile; }).map(function (t) { return t.ticket; }); };
+            var works = function (list) { return list.some(function (t) { return t && (t.seen || t.ticket); }); };
+            return ask().then(function (one) {
+                if (useful(one).length) return link(useful(one));
+                if (works(one)) return false; // third-party cookies work, and no other domain has a different copy
+                return ask().then(function (two) {
+                    if (useful(two).length) return link(useful(two));
+                    if (works(two)) return false;
+                    // Third-party cookies are blocked. Once per domain, go round the domains that just answered.
+                    var stops = OTHERS.filter(function (b, i) { return one[i] || two[i]; }).map(function (b) { return new URL(b).origin; });
+                    if (!stops.length || meta.hopped || window.top !== window || location.pathname !== '/LumenProxy/') return false;
+                    try {
+                        if (Date.now() - (+sessionStorage.getItem('lsync_hop') || 0) < 60000) return false;
+                        sessionStorage.setItem('lsync_hop', String(Date.now()));
+                    } catch (e) { return false; }
+                    meta.hopped = Date.now();
+                    save();
+                    return push(true).then(function () {
+                        location.replace(stops[0] + '/~sync/hop?r=' + encodeURIComponent(location.origin + location.pathname + location.search)
+                            + '&n=' + encodeURIComponent(stops.slice(1).join(',')));
+                        return new Promise(function () {}); // leaving for the trip
+                    });
                 });
-                if (!best || best.profile === meta.profile) return false;
-                if (meta.profile && (meta.created < best.created || (meta.created === best.created && meta.profile < best.profile))) return false; // this domain's copy is home
-                return push(true).then(function () { return post(BASE, 'link', { ticket: best.ticket }); }).then(function (l) { return !!(l && l.profile); });
             });
         }
 
@@ -4713,6 +4743,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <span class="chat-topbar-sub" id="chatChannelSub">Live community chat</span>
                     </div>
                     <div style="display:flex;gap:6px;">
+                        <a class="btn btn-ghost" id="chatCodesLink" href="codes/" target="_blank" rel="noopener" title="Promo codes (admins and the owner)" style="height:34px;padding:0 12px;font-size:0.8rem;display:inline-flex;align-items:center;text-decoration:none;" hidden>🎟 Codes</a>
                         <button type="button" class="btn btn-ghost" id="chatServerBtn" style="height:34px;padding:0 12px;font-size:0.8rem;" hidden>⚙ Server</button>
                         <button type="button" class="btn btn-ghost" id="chatRefreshBtn" style="height:34px;padding:0 12px;font-size:0.8rem;">Refresh</button>
                     </div>
@@ -9669,6 +9700,8 @@ if (!consoleBody) return;
         async function loadChatServer() {
             const lumen = getSupabase().lumen;
             const btn = document.getElementById('chatServerBtn');
+            const codesLink = document.getElementById('chatCodesLink');
+            if (codesLink) codesLink.hidden = !lumen.signedIn() || !['owner', 'admin'].includes((lumen.user() || {}).role);
             if (!lumen.signedIn()) { chatServer = null; if (btn) btn.hidden = true; return false; }
             if (chatServerLoading) return chatServerLoading;
             chatServerLoading = (async () => {
@@ -9676,6 +9709,7 @@ if (!consoleBody) return;
                 if (r.error || !r.data) return false;
                 chatServer = r.data;
                 if (btn) btn.hidden = !lumen.isMod();
+                if (codesLink) codesLink.hidden = !['owner', 'admin'].includes((lumen.user() || {}).role);
                 let moved = false;
                 const cur = chatServer.channels.find(c => c.id === currentChatRoom);
                 if (!cur && !currentChatRoom.startsWith('dm_') && chatServer.channels.length) {
