@@ -8653,7 +8653,7 @@ if (!consoleBody) return;
                 rank: () => (session && session.user && session.user.rank) || 0,
                 can: perm => !!session && (session.user.role === 'owner' || (session.user.perms || []).includes(perm)),
                 // Any staff permission (bypassing slowmode alone doesn't count).
-                isMod: () => !!session && (session.user.role === 'owner' || (session.user.perms || []).some(p => p !== 'bypass_slowmode')),
+                isMod: () => !!session && (session.user.role === 'owner' || (session.user.perms || []).some(p => p !== 'bypass_slowmode' && p !== 'mention_everyone')),
                 async refreshMe() { if (session) { const r = await api('me'); if (r.data && r.data.user) { session.user = r.data.user; save(session); } } },
                 // Stored files (attachments, profile pictures) by key.
                 fileUrl: key => key ? LUMEN_CHAT_BASE + 'file/' + String(key).split('/').map(encodeURIComponent).join('/') : null,
@@ -9360,7 +9360,28 @@ if (!consoleBody) return;
             st.id = 'msgToolStyles';
             st.textContent = `
                 #chatFeed .chat-msg:hover, #chatFeed .chat-msg.editing { background: rgba(255,255,255,0.03); }
-                #chatFeed .chat-msg.mentions-me { background: rgba(250,204,21,0.07); box-shadow: inset 2px 0 0 #facc15; }
+                #chatFeed .chat-msg.mentions-me { background: rgba(250,204,21,0.10); box-shadow: inset 3px 0 0 #facc15; }
+                #chatFeed .chat-msg.mentions-me:hover { background: rgba(250,204,21,0.15); }
+                #chatFeed .chat-mention { padding: 0 3px; border-radius: 4px; background: rgba(88,101,242,0.28); color: #c9cdfb;
+                    font-weight: 600; cursor: pointer; }
+                #chatFeed .chat-mention:hover { background: rgba(88,101,242,0.5); color: #fff; }
+                #chatFeed .chat-mention.me, #chatFeed .chat-mention.all { background: rgba(250,204,21,0.24); color: #fde68a; }
+                #chatFeed .chat-mention.all { cursor: default; }
+                #chatFeed .chat-day-divider { display: flex; align-items: center; gap: 10px; margin: 18px 20px 2px; color: var(--muted);
+                    font-size: 0.72rem; font-weight: 600; }
+                #chatFeed .chat-day-divider::before, #chatFeed .chat-day-divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1); }
+                #chatFeed .chat-msg-ts { color: var(--muted); }
+                .chat-mention-picker { margin: 0 16px 6px; padding: 6px; border-radius: 10px; background: #2b2d31;
+                    border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 8px 24px rgba(0,0,0,0.45); display: flex; flex-direction: column;
+                    gap: 2px; max-height: 260px; overflow-y: auto; }
+                .chat-mention-picker-title { padding: 2px 8px 4px; color: var(--muted); font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+                    letter-spacing: 0.04em; }
+                .chat-mention-opt { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 6px; background: none;
+                    color: #dbdee1; font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+                .chat-mention-opt.active, .chat-mention-opt:hover { background: rgba(255,255,255,0.08); }
+                .chat-mention-av { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background-color: rgba(255,255,255,0.12);
+                    display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700; color: #fff; }
+                .chat-mention-opt small { margin-left: auto; color: var(--muted); font-size: 0.72rem; }
                 #chatFeed .chat-msg.replying { background: rgba(88,101,242,0.12); box-shadow: inset 2px 0 0 #5865f2; }
                 #chatFeed .chat-msg.flash { animation: chatMsgFlash 1.6s ease-out; }
                 @keyframes chatMsgFlash { 0%, 30% { background: rgba(250,204,21,0.22); } 100% { background: transparent; } }
@@ -10075,7 +10096,8 @@ if (!consoleBody) return;
 
         function permLabel(p) {
             return { manage_channels: 'Manage channels & slowmode', manage_roles: 'Manage roles', manage_messages: 'Delete messages',
-                timeout_members: 'Time people out', ban_members: 'Ban people', bypass_slowmode: 'Ignore slowmode', view_mod_log: 'See mod log' }[p] || p;
+                timeout_members: 'Time people out', ban_members: 'Ban people', bypass_slowmode: 'Ignore slowmode', view_mod_log: 'See mod log',
+                mention_everyone: 'Mention @everyone' }[p] || p;
         }
 
         function chatRoleBadgeEl(roleId) {
@@ -10781,19 +10803,98 @@ if (!consoleBody) return;
             }[m]));
         }
 
+        // ---- Dates like Discord: "Today at 3:04 PM", "Yesterday at 9:12 AM", "12/05/2026 3:04 PM" on each message,
+        // and a line with the day ("Today", "Yesterday", "December 5, 2026") where a new day starts. ----
+        const chatDayKey = ms => { const d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+        const chatClock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        function chatDayName(ms) {
+            const now = new Date();
+            if (chatDayKey(ms) === chatDayKey(now)) return 'Today';
+            if (chatDayKey(ms) === chatDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday';
+            return null;
+        }
+        function chatStamp(ms) {
+            const day = chatDayName(ms);
+            return day ? day + ' at ' + chatClock(ms)
+                : new Date(ms).toLocaleDateString([], { month: '2-digit', day: '2-digit', year: 'numeric' }) + ' ' + chatClock(ms);
+        }
+        const chatFullStamp = ms => new Date(ms).toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const chatDividerText = ms => chatDayName(ms) || new Date(ms).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
+        function chatLastMessage() {
+            let el = chatFeed.lastElementChild;
+            while (el && !el.classList.contains('chat-msg')) el = el.previousElementSibling;
+            return el;
+        }
+        // Just before a message goes at the end of the feed: a line with the day if it's the first of its day.
+        function chatDayBreak(wrap) {
+            const at = Number(wrap.dataset.at);
+            const prev = chatLastMessage();
+            if (prev && chatDayKey(Number(prev.dataset.at)) === chatDayKey(at)) return;
+            const line = document.createElement('div');
+            line.className = 'chat-day-divider';
+            line.setAttribute('role', 'separator');
+            line.dataset.at = String(at);
+            const label = document.createElement('span');
+            label.textContent = chatDividerText(at);
+            line.appendChild(label);
+            chatFeed.appendChild(line);
+        }
+        // "Today" turns into "Yesterday" at midnight on pages left open.
+        let chatStampDay = chatDayKey(Date.now());
+        setInterval(() => {
+            const k = chatDayKey(Date.now());
+            if (k === chatStampDay) return;
+            chatStampDay = k;
+            chatFeed.querySelectorAll('.chat-msg-ts').forEach(s => { s.textContent = chatStamp(Number(s.dataset.at)); });
+            chatFeed.querySelectorAll('.chat-day-divider').forEach(d => { d.firstChild.textContent = chatDividerText(Number(d.dataset.at)); });
+        }, 60e3);
+
+        // ---- Mentions: @name (the server says which names are real accounts) and @everyone (only for roles allowed to).
+        // A message that mentions you, or @everyone, is highlighted yellow on your screen. ----
+        function chatMentionsUser(row, id) {
+            return !!row.everyone || (Array.isArray(row.mentions) && row.mentions.some(m => m && m.id === id));
+        }
+        function chatFillText(el, text, row) {
+            const byName = new Map((Array.isArray(row.mentions) ? row.mentions : []).map(m => [String(m.username).toLowerCase(), m]));
+            if (!byName.size && !row.everyone) { el.textContent = text; return; }
+            const re = /(^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{2,24})/g;
+            let last = 0, m;
+            while ((m = re.exec(text))) {
+                let name = m[2], who = null;
+                const all = name.toLowerCase() === 'everyone' && row.everyone;
+                if (!all) {
+                    who = byName.get(name.toLowerCase());
+                    if (!who) { const t = name.replace(/\.+$/, ''); who = byName.get(t.toLowerCase()); if (who) name = t; }
+                    if (!who) continue;
+                }
+                const start = m.index + m[1].length;
+                el.append(text.slice(last, start));
+                const pill = document.createElement('span');
+                pill.className = 'chat-mention' + (all ? ' all' : '') + (who && sbUser && who.id === sbUser.id ? ' me' : '');
+                pill.textContent = '@' + (all ? 'everyone' : who.username);
+                if (who) {
+                    pill.title = 'View profile';
+                    pill.addEventListener('click', ev => { ev.stopPropagation(); openProfileCard(who.id, pill); });
+                }
+                el.append(pill);
+                last = start + 1 + name.length;
+                re.lastIndex = last;
+            }
+            el.append(text.slice(last));
+        }
+
         function renderSingleMessage(row, opts = {}) {
             const author = row.username || 'Member';
             const bodyText = row.content || '';
             const isOwn = sbUser && row.user_id === sbUser.id;
-            const ts = row.created_at
-                ? new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                : '';
+            const atMs = row.created_at ? Date.parse(row.created_at) : Date.now();
+            const ts = chatClock(atMs);
 
             const wrap = document.createElement('div');
             wrap.className = 'chat-msg' + (isOwn ? ' own' : '');
             if (row.id) wrap.dataset.msgId = String(row.id);
             wrap.dataset.userId = row.user_id || '';
-            wrap.dataset.at = String(row.created_at ? Date.parse(row.created_at) : Date.now());
+            wrap.dataset.at = String(atMs);
             wrap.dataset.kind = row.type || 'text';
             wrap._row = row;
             if (row.reply) {
@@ -10801,6 +10902,7 @@ if (!consoleBody) return;
                 wrap.classList.add('has-reply');
                 if (!isOwn && sbUser && row.reply.user_id === sbUser.id) wrap.classList.add('mentions-me');
             }
+            if (!isOwn && sbUser && chatMentionsUser(row, sbUser.id)) wrap.classList.add('mentions-me');
 
             // The cosmetics the sender had on when they sent it (from the server), so everyone sees them.
             const byId = id => (id && SHOP_CATALOG.find(i => i.id === id)) || null;
@@ -10830,7 +10932,7 @@ if (!consoleBody) return;
             const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             const roleHtml = chatRoleBadge(row.role);
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
-            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span>${ts}</span>`;
+            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span class="chat-msg-ts" data-at="${atMs}" title="${escapeHtml(chatFullStamp(atMs))}">${escapeHtml(chatStamp(atMs))}</span>`;
             if (row.user_id) {
                 const openCard = (ev) => { ev.stopPropagation(); openProfileCard(row.user_id, ev.currentTarget); };
                 avWrap.classList.add('pf-clickable'); avWrap.title = 'View profile';
@@ -10872,7 +10974,7 @@ if (!consoleBody) return;
                 if (bodyText) {
                     const bubble = document.createElement('div');
                     bubble.className = 'chat-msg-bubble';
-                    bubble.textContent = bodyText;
+                    chatFillText(bubble, bodyText, row);
                     if (row.edited_at) {
                         const ed = document.createElement('span');
                         ed.className = 'chat-msg-edited';
@@ -10890,6 +10992,7 @@ if (!consoleBody) return;
             const side = document.createElement('span');
             side.className = 'chat-msg-side-time';
             side.textContent = ts;
+            side.title = chatFullStamp(atMs);
             wrap.appendChild(side);
             wrap.appendChild(avWrap);
             wrap.appendChild(body);
@@ -10902,6 +11005,7 @@ if (!consoleBody) return;
                 return wrap;
             }
             const stick = chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 300;
+            chatDayBreak(wrap);
             chatFeed.appendChild(wrap);
             chatRegroup(wrap);
             if (stick || isOwn) chatFeed.scrollTop = chatFeed.scrollHeight;
@@ -10944,8 +11048,11 @@ if (!consoleBody) return;
         }
         function chatRemoveMessage(el) {
             if (!el) return;
-            const next = el.nextElementSibling;
+            const prev = el.previousElementSibling, next = el.nextElementSibling;
             el.remove();
+            // The day's line goes too when its last message does.
+            if (prev && prev.classList.contains('chat-day-divider')
+                && !(next && next.classList.contains('chat-msg') && chatDayKey(Number(next.dataset.at)) === chatDayKey(Number(prev.dataset.at)))) prev.remove();
             chatRegroup(next);
         }
 
@@ -11100,6 +11207,104 @@ if (!consoleBody) return;
                 renderSingleMessage(data);
             }
         });
+
+        // ---- Typing @ shows a list of people whose names start with what follows (and @everyone for roles allowed to),
+        // above the message box. Arrow keys move, Enter or Tab picks, Esc closes. ----
+        (function chatMentionPicker() {
+            const input = document.getElementById('chatMessageInput');
+            const form = document.getElementById('chatComposerForm');
+            const box = document.createElement('div');
+            box.className = 'chat-mention-picker';
+            box.hidden = true;
+            box.setAttribute('role', 'listbox');
+            form.parentNode.insertBefore(box, form);
+            let items = [], active = 0, token = null, timer = null, seq = 0;
+            function close() { box.hidden = true; items = []; token = null; seq++; }
+            // The @word the caret is in, if any.
+            function current() {
+                const pos = input.selectionStart == null ? input.value.length : input.selectionStart;
+                const m = /(^|[^a-zA-Z0-9._-])@([a-zA-Z0-9._-]{0,24})$/.exec(input.value.slice(0, pos));
+                return m ? { start: pos - m[2].length - 1, end: pos, q: m[2] } : null;
+            }
+            function draw() {
+                box.innerHTML = '';
+                const title = document.createElement('div');
+                title.className = 'chat-mention-picker-title';
+                title.textContent = 'Members';
+                box.appendChild(title);
+                items.forEach((it, i) => {
+                    const opt = document.createElement('button');
+                    opt.type = 'button';
+                    opt.className = 'chat-mention-opt' + (i === active ? ' active' : '');
+                    opt.setAttribute('role', 'option');
+                    const av = document.createElement('span');
+                    av.className = 'chat-mention-av';
+                    if (it.everyone) av.textContent = '@'; else applyChatAvatar(av, it.avatar, it.username);
+                    const nm = document.createElement('span');
+                    nm.textContent = it.everyone ? '@everyone' : it.username;
+                    opt.append(av, nm);
+                    if (it.everyone) {
+                        const s = document.createElement('small');
+                        s.textContent = 'Highlights it for everyone here';
+                        opt.appendChild(s);
+                    }
+                    opt.addEventListener('mousedown', e => { e.preventDefault(); pick(i); });
+                    box.appendChild(opt);
+                });
+                box.hidden = !items.length;
+                const on = box.querySelector('.chat-mention-opt.active');
+                if (on) on.scrollIntoView({ block: 'nearest' });
+            }
+            function pick(i) {
+                const it = items[i];
+                if (!it || !token) return;
+                const name = it.everyone ? 'everyone' : it.username;
+                const v = input.value;
+                input.value = v.slice(0, token.start) + '@' + name + ' ' + v.slice(token.end);
+                const caret = token.start + name.length + 2;
+                close();
+                input.focus();
+                input.setSelectionRange(caret, caret);
+            }
+            async function update() {
+                const t = current();
+                if (!t || !sbUser) return close();
+                const my = ++seq;
+                const lumen = getSupabase().lumen;
+                const q = t.q.toLowerCase();
+                const r = await lumen.call('users?q=' + encodeURIComponent(q));
+                if (my !== seq) return;
+                const list = [];
+                if (lumen.can('mention_everyone') && 'everyone'.startsWith(q)) list.push({ everyone: true });
+                ((r.data && r.data.users) || []).forEach(u => list.push(u));
+                token = current();
+                if (!token) return close();
+                items = list.slice(0, 8);
+                active = 0;
+                draw();
+            }
+            input.addEventListener('input', () => {
+                clearTimeout(timer);
+                if (!current()) return close();
+                timer = setTimeout(update, 120);
+            });
+            // Capture, so these keys go to the list before the message box's own keys (Enter sends, Up edits).
+            input.addEventListener('keydown', e => {
+                if (box.hidden || !items.length) return;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    active = (active + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+                    draw();
+                } else if (e.key === 'Enter' || e.key === 'Tab') {
+                    pick(active);
+                } else if (e.key === 'Escape') {
+                    close();
+                } else return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }, true);
+            input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 150));
+            form.addEventListener('submit', close);
+        })();
 
         // ---- Attachments: pick, paste or drop up to 4 pictures, GIFs or videos (25 MB each), then send. ----
         const CHAT_MAX_FILE = 25 * 1024 * 1024;
