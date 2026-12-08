@@ -8,7 +8,10 @@
 <link rel="icon" href="data:,">
 <!-- Request counts against Cloudflare's free daily limit, for the owner and the Admin role. The numbers come from
      the chat server (GET /~chat/insights; router/src/insights.js in robotlegocatman/singlefile), which reads
-     Cloudflare's analytics with the CF_ANALYTICS_TOKEN secret and keeps each answer for a minute. -->
+     Cloudflare's analytics with the CF_ANALYTICS_TOKEN secret and keeps each answer for a minute.
+     Below them, visitors from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js), which needs the
+     GA_PROPERTY_ID and GA_SERVICE_KEY secrets; until they're added that part shows the setup steps. -->
+
 <style>
   :root {
     --bg: #050507; --surface: #0e0e12; --surface-2: #15151b; --line: rgba(255, 255, 255, .09); --line-2: rgba(255, 255, 255, .18);
@@ -53,6 +56,7 @@
   .meter.critical { background: rgba(220, 60, 61, .2); } .meter.critical > i { background: var(--critical); }
   .state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .state svg { flex: none; }
+  .tiles { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 20px; align-items: end; }
   .workers { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
   .workers b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -105,6 +109,8 @@
     body { padding: 28px 14px 60px; }
     .today { grid-template-columns: 1fr 1fr; }
     .today > :first-child { grid-column: 1 / -1; }
+    .tiles { grid-template-columns: 1fr 1fr 1fr; }
+    .tiles > :first-child { grid-column: 1 / -1; }
     .two { grid-template-columns: 1fr; }
     .hero { font-size: 44px; }
   }
@@ -192,6 +198,73 @@
       </section>
     </div>
   </div>
+
+  <!-- Visitors, from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js) -->
+  <div id="ga" hidden>
+    <div style="display:flex;flex-direction:column;gap:20px">
+      <section class="card gate" id="gaSetup" hidden>
+        <h2>Google Analytics: let the server read your visitor numbers</h2>
+        <ol>
+          <li>Open <b>console.cloud.google.com</b>, signed in with the Google account that owns your Analytics, and create a project (any name; no billing needed).</li>
+          <li>In that project, open <b>APIs &amp; Services → Library</b>, find <b>Google Analytics Data API</b> and click <b>Enable</b>.</li>
+          <li>Open <b>IAM &amp; Admin → Service Accounts → Create service account</b>. Any name; skip the optional steps. Copy its email (it ends in <code>.iam.gserviceaccount.com</code>).</li>
+          <li>Open that service account → <b>Keys → Add key → Create new key → JSON</b>. A .json file downloads. Keep it private.</li>
+          <li>In Google Analytics, open <b>Admin → Property access management → + → Add users</b>, paste the service account’s email, choose <b>Viewer</b>, and add it.</li>
+          <li>Still in Admin, open <b>Property details</b> and copy the <b>Property ID</b> (a number, not the G-… ID).</li>
+          <li>In Cloudflare, open <b>Workers &amp; Pages → fancy-unit-4afd → Settings → Variables and Secrets</b> and add two secrets: <code>GA_PROPERTY_ID</code> (the number) and <code>GA_SERVICE_KEY</code> (open the .json file and paste all of it). <b>Deploy</b>.</li>
+          <li>Come back and reload this page.</li>
+        </ol>
+        <p class="note" id="gaMissing"></p>
+      </section>
+      <section class="card" id="gaError" hidden>
+        <h2>Visitors <small>Google Analytics</small></h2>
+        <p class="error" id="gaErrorText"></p>
+      </section>
+
+      <div id="gaApp" hidden style="display:flex;flex-direction:column;gap:20px">
+        <section class="card" aria-labelledby="gaTitle">
+          <h2 id="gaTitle">Visitors <small id="gaUpdated">Google Analytics</small></h2>
+          <div class="tiles">
+            <div>
+              <div class="hero-label">Right now</div>
+              <div class="hero" id="gaNow">–</div>
+              <div class="hero-of">users in the last 30 minutes</div>
+            </div>
+            <div><div class="tile-label">Users today</div><div class="tile-value" id="gaToday">–</div><div class="tile-sub" id="gaTodaySub"></div></div>
+            <div><div class="tile-label">Users, last 7 days</div><div class="tile-value" id="gaWeek">–</div><div class="tile-sub" id="gaWeekSub"></div></div>
+            <div><div class="tile-label">Users, last 28 days</div><div class="tile-value" id="gaMonth">–</div><div class="tile-sub" id="gaMonthSub"></div></div>
+          </div>
+          <div>
+            <div class="tile-label" style="margin-bottom:8px">Users each minute, last 30 minutes</div>
+            <div id="gaMinutes"></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="gaDaysTitle">
+          <h2 id="gaDaysTitle">Last 14 days <small id="gaDaysSub">users per day</small></h2>
+          <div id="gaDaysChart"></div>
+          <details><summary>Numbers as a table</summary><table id="gaDaysTable"></table></details>
+        </section>
+
+        <div class="two">
+          <section class="card" aria-labelledby="gaHostsTitle">
+            <h2 id="gaHostsTitle">By domain <small>users, last 7 days</small></h2>
+            <div class="bars" id="gaHosts"></div>
+          </section>
+          <section class="card" aria-labelledby="gaCountriesTitle">
+            <h2 id="gaCountriesTitle">By country <small>users, last 7 days</small></h2>
+            <div class="bars" id="gaCountries"></div>
+          </section>
+        </div>
+
+        <section class="card" aria-labelledby="gaDevicesTitle">
+          <h2 id="gaDevicesTitle">By device <small>users, last 7 days</small></h2>
+          <div class="bars" id="gaDevices"></div>
+          <p class="note">Visitors whose school or browser blocks Google’s tag aren’t counted, so these are lower than the real numbers.</p>
+        </section>
+      </div>
+    </div>
+  </div>
 </main>
 <div id="tip" role="tooltip" hidden></div>
 <script>
@@ -259,6 +332,7 @@
     box.textContent = '';
     var top = Math.max.apply(null, points.map(function (p) { return p.v; }).concat(opts.limit || 0, 1));
     var max = niceMax(top);
+    if (max % 2) max *= 2; // keep the middle gridline on a whole number (a top of 5 would put it at 2.5)
     var chart = el('div', 'chart'), y = el('div', 'y'), plot = el('div', 'plot'), cols = el('div', 'cols');
     [0, .5, 1].forEach(function (f) {
       var s = el('span', null, compact(Math.round(max * f))); s.style.bottom = (f * 100) + '%'; y.appendChild(s);
@@ -274,7 +348,7 @@
       bar.style.height = (p.v / max * 100) + '%';
       c.appendChild(bar);
       if (i === peak && p.v) { var lab = el('span', 'peak', compact(p.v)); lab.style.bottom = (p.v / max * 100) + '%'; c.appendChild(lab); }
-      hover(c, fmt(p.v) + ' requests', p.long);
+      hover(c, fmt(p.v) + ' ' + (opts.unit || 'requests'), p.long);
       cols.appendChild(c);
     });
     plot.appendChild(cols);
@@ -292,16 +366,16 @@
     rows.forEach(function (r) { var row = el('tr'); r.forEach(function (c) { row.appendChild(el('td', null, c)); }); t.appendChild(row); });
   }
 
-  function bars(box, list, mono) {
+  function bars(box, list, mono, unit, empty) {
     box.textContent = '';
-    if (!list.length) { box.appendChild(el('p', 'empty', 'Nothing yet today.')); return; }
+    if (!list.length) { box.appendChild(el('p', 'empty', empty || 'Nothing yet today.')); return; }
     var max = list[0].requests || 1, total = list.reduce(function (n, x) { return n + x.requests; }, 0);
     list.forEach(function (x) {
       var b = el('div', 'bar');
       b.appendChild(el('span', 'name' + (mono ? ' mono' : ''), x.name));
       b.appendChild(el('span', 'val', fmt(x.requests)));
       var t = el('div', 'track'), f = el('i'); f.style.width = (x.requests / max * 100) + '%'; t.appendChild(f); b.appendChild(t);
-      hover(b, fmt(x.requests) + ' requests', x.name + ' · ' + Math.round(x.requests / total * 100) + '% of these');
+      hover(b, fmt(x.requests) + ' ' + (unit || 'requests'), x.name + ' · ' + Math.round(x.requests / total * 100) + '% of these');
       box.appendChild(b);
     });
   }
@@ -370,8 +444,54 @@
     bars($('paths'), d.paths, true);
   }
 
+  // Visitors from Google Analytics. Days are in the Analytics property's time zone.
+  function renderGa(g) {
+    $('gaUpdated').textContent = 'Google Analytics · updated ' + new Date(g.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('gaNow').textContent = fmt(g.now);
+    [['gaToday', g.today], ['gaWeek', g.week], ['gaMonth', g.month]].forEach(function (p) {
+      $(p[0]).textContent = fmt(p[1].users);
+      $(p[0] + 'Sub').textContent = fmt(p[1].views) + ' views · ' + fmt(p[1].newUsers) + ' new';
+    });
+    var mp = g.minutes.map(function (m) {
+      var label = m.minutesAgo === 0 ? 'This minute' : m.minutesAgo === 1 ? '1 minute ago' : m.minutesAgo + ' minutes ago';
+      return { v: m.users, short: m.minutesAgo === 0 ? 'now' : '−' + m.minutesAgo + 'm', long: label };
+    });
+    columns($('gaMinutes'), mp, { unit: 'users', tick: function (i, n) { return (n - 1 - i) % 10 === 0; } });
+
+    var dp = g.days.map(function (x) {
+      var t = new Date(x.date + 'T00:00:00Z');
+      return { v: x.users, views: x.views, short: t.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+        long: t.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' · ' + fmt(x.views) + ' views' };
+    });
+    $('gaDaysSub').textContent = 'users per day (' + g.timeZone + ' time)';
+    columns($('gaDaysChart'), dp, { unit: 'users', tick: function (i, n) { return (n - 1 - i) % 3 === 0; } });
+    table($('gaDaysTable'), ['Day', 'Users', 'Views'], dp.map(function (p) { return [p.long.split(' · ')[0], fmt(p.v), fmt(p.views)]; }));
+
+    var asBars = function (list, rename) { return list.map(function (x) { return { name: rename ? rename(x.name) : x.name, requests: x.users }; }); };
+    var none = 'Nothing in the last 7 days.';
+    bars($('gaHosts'), asBars(g.hosts), true, 'users', none);
+    bars($('gaCountries'), asBars(g.countries), false, 'users', none);
+    bars($('gaDevices'), asBars(g.devices, function (n) { return n.charAt(0).toUpperCase() + n.slice(1); }), false, 'users', none);
+  }
+
+  function loadGa() {
+    return api('insights/ga').then(function (g) {
+      $('ga').hidden = false;
+      $('gaSetup').hidden = !g.setup;
+      $('gaMissing').textContent = g.setup && g.missing && g.missing.length ? 'Still missing: ' + g.missing.join(' and ') + '.' : '';
+      $('gaError').hidden = !g.error;
+      $('gaErrorText').textContent = g.error || '';
+      $('gaApp').hidden = !!(g.setup || g.error);
+      if (!g.setup && !g.error) renderGa(g);
+    }).catch(function (e) {
+      $('ga').hidden = false; $('gaSetup').hidden = true; $('gaApp').hidden = true;
+      $('gaError').hidden = false; $('gaErrorText').textContent = e.message;
+    });
+  }
+
   function load() {
     $('refresh').disabled = true;
+    loadGa();
     return api('insights').then(function (d) {
       if (d.setup) { $('app').hidden = true; $('setup').hidden = false; return; }
       if (d.error) throw new Error(d.error);
