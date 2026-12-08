@@ -15,7 +15,9 @@
         var SITES = ['poop.skin', 'moderncentral.net', 'unitreview.website', 'spellingdrills.site', 'notecardhub.space', 'graphingnotes.online'];
         var host = location.hostname.toLowerCase(), dev = /^(localhost|127\.0\.0\.1)$/.test(host);
         var site = SITES.filter(function (d) { return host === d || host.slice(-d.length - 1) === '.' + d; })[0];
-        if ((!site && !dev) || /^(ah|chowclicker)\.moderncentral\.net$/.test(host)) return;
+        // A CloudFront link (dxxxx.cloudfront.net, in front of our router) keeps its own copy and finds all six domains.
+        var cloudfront = /^[a-z0-9]+\.cloudfront\.net$/.test(host);
+        if ((!site && !dev && !cloudfront) || /^(ah|chowclicker)\.moderncentral\.net$/.test(host)) return;
         // Testing on this computer: localhost and 127.0.0.1 act as two domains, each with the router on port 8799.
         var BASE = dev ? 'http://' + host + ':8799/~sync/' : location.origin + '/~sync/';
         var OTHERS = dev ? ['http://' + (host === 'localhost' ? '127.0.0.1' : 'localhost') + ':8799/~sync/']
@@ -8425,8 +8427,9 @@ if (!consoleBody) return;
          * server at /~chat/ (the router Worker's LumenChat Durable Object, robotlegocatman/singlefile router/src/chat.js).
          * This client answers the same calls the chat code below makes (sb.auth.*, sb.from(...), sb.channel(...)),
          * so the screens didn't change. Video parties aren't on the new server yet, so their buttons are hidden. */
-        // Mirrors (mirror/ in the singlefile repo, on Hugging Face Spaces) pass everything through to trymy.poop.skin, chat included.
-        const LUMEN_ON_MIRROR = /\.(hf\.space|deno\.(net|dev))$/i.test(location.hostname);
+        // Mirrors (mirror/ in the singlefile repo, on Hugging Face Spaces) and CloudFront links pass everything through to
+        // our router, chat included.
+        const LUMEN_ON_MIRROR = /\.(hf\.space|deno\.(net|dev)|cloudfront\.net)$/i.test(location.hostname);
         const LUMEN_CHAT_BASE = (LUMEN_ON_MIRROR || /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online)$/i.test(location.hostname)
             && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
             ? location.origin + '/~chat/'

@@ -29,7 +29,7 @@
     var h = location.hostname;
     var relay = location.origin.replace(/^http/, 'ws') + '/a/~w/';
     if (/\.(hf\.space|deno\.(net|dev))$/i.test(h)) WISP_SERVERS.unshift(relay);
-    else if (/(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online)$/i.test(h)) WISP_SERVERS.push(relay);
+    else if (/(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|cloudfront\.net)$/i.test(h)) WISP_SERVERS.push(relay);
   })();
   var WISP_OVERRIDE_KEY = 'lumen_sj_wisp'; // optional: set to a wss://.../ URL to force a server
 

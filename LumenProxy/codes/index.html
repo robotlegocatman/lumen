@@ -144,7 +144,7 @@
   'use strict';
   // The chat server for this link (the same rule Lumen's chat uses).
   var host = location.hostname;
-  var CHAT = /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|hf\.space|deno\.(net|dev))$/i.test(host)
+  var CHAT = /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|hf\.space|deno\.(net|dev)|cloudfront\.net)$/i.test(host)
       && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(host)
     ? location.origin + '/~chat/'
     : /^(localhost|127\.0\.0\.1)$/.test(host) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';
