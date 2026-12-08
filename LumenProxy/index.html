@@ -7475,9 +7475,47 @@ if (!consoleBody) return;
             const grid = document.getElementById('gamesGrid');
             if (gnLoaded && gnZones.length) return renderGnGames(document.getElementById('gamesSearch').value);
             grid.innerHTML = '<p style="color:#9a9aa6">Loading library…</p>';
+            // GN-Math edits zones.json by hand and sometimes breaks it (on 2026-12-07 an entry lost its "},", and
+            // iPhone Safari showed "The string did not match the expected pattern"). So: parse it; if that fails,
+            // repair the usual slips; if that fails too, use the last list that worked in this browser.
+            // The saved copy's key doesn't start with lumen_, so settings sync leaves it alone.
+            const GN_SAVED = 'gnmath_zones_last_good';
+            const parseList = (text) => {
+                try { const l = JSON.parse(text); if (Array.isArray(l)) return l; } catch (e) {}
+                // Each game is "  {" ... "  }," at two spaces. A game line that follows one that never closed gets
+                // its "}," back; commas left before a closing bracket are dropped.
+                const lines = text.replace(/\r/g, '').split('\n');
+                for (let i = 1; i < lines.length; i++) {
+                    if (lines[i] !== '  {') continue;
+                    let j = i - 1;
+                    while (j > 0 && !lines[j].trim()) j--;
+                    if (lines[j] !== '  },' && lines[j] !== '[' && /,\s*$/.test(lines[j])) lines[j] = lines[j].replace(/,\s*$/, '') + '\n  },';
+                }
+                try { const l = JSON.parse(lines.join('\n').replace(/,(\s*[\]}])/g, '$1')); if (Array.isArray(l)) return l; } catch (e) {}
+                return null;
+            };
+            const readList = async (res, how) => {
+                if (!res.ok) throw new Error(how + ': HTTP ' + res.status);
+                const text = await res.text();
+                const list = parseList(text);
+                if (list) return list;
+                throw new Error(how + ': not a game list (' + text.length + ' characters)');
+            };
             try {
-                const res = await gnFetch(GN_ZONES_URL);
-                gnZones = await res.json();
+                try {
+                    gnZones = await readList(await gnFetch(GN_ZONES_URL), gnWisp() ? 'Wisp' : 'GitHub');
+                } catch (first) {
+                    log('Games: ' + first.message + '; trying GitHub directly', 'warn');
+                    try { gnZones = await readList(await fetch(GN_ZONES_URL, { cache: 'no-store' }), 'GitHub'); }
+                    catch (second) {
+                        let saved = null;
+                        try { saved = JSON.parse(localStorage.getItem(GN_SAVED) || 'null'); } catch (e) {}
+                        if (!Array.isArray(saved) || !saved.length) throw new Error(first.message + ' / ' + second.message);
+                        log('Games: ' + second.message + '; showing the last list that loaded', 'warn');
+                        gnZones = saved;
+                    }
+                }
+                try { localStorage.setItem(GN_SAVED, JSON.stringify(gnZones)); } catch (e) { /* full: skip */ }
                 gnLoaded = true;
                 renderGnGames(document.getElementById('gamesSearch').value);
             } catch (err) {
