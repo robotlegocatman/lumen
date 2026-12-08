@@ -11982,12 +11982,13 @@ body.sidebar-collapsed #globalRail.lh-rail {
     opacity: 1 !important;
 }
 
-/* Icons on a circular arc (radius 110px, -75° to +75°), so it reads as a round curve, not an oval */
+/* Icons on a circular arc (radius 122px, -76° to +76°, nine icons 40px apart), so it reads as a round
+   curve, not an oval. A new rail icon needs its own spot below, or it lands on Home. */
 #globalRail .lh-rail-items {
     position: relative !important;
     display: block !important;
-    width: 116px !important;
-    height: 249px !important;
+    width: 131px !important;
+    height: 274px !important;
     margin: 0 0 0 14px !important;
     align-self: flex-start !important;
 }
@@ -12015,14 +12016,15 @@ body.sidebar-collapsed #globalRail .sidebar-toggle-btn { left: 150px !important;
     opacity: 1 !important;
     pointer-events: auto !important;
 }
-#globalRail .lh-rail-items .lh-nav-item:nth-child(1) { left: 0 !important;      top: 0 !important; }      /* Home */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(2) { left: 36.8px !important; top: 17.8px !important; } /* Search */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(3) { left: 64.7px !important; top: 47.7px !important; } /* Games */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(4) { left: 79.6px !important; top: 85.8px !important; } /* AI */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(5) { left: 79.6px !important; top: 126.7px !important; }/* Chat */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(6) { left: 64.7px !important; top: 164.8px !important; }/* Shop */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(7) { left: 36.8px !important; top: 194.7px !important; }/* Media */
-#globalRail .lh-rail-items .lh-nav-item:nth-child(8) { left: 0 !important;      top: 212.5px !important; }/* Settings */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(1) { left: 0 !important;      top: 0 !important; }       /* Home */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(2) { left: 36.9px !important; top: 16.1px !important; }  /* Search */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(3) { left: 66.6px !important; top: 43.3px !important; }  /* Games */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(4) { left: 85.8px !important; top: 78.7px !important; }  /* AI */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(5) { left: 92.5px !important; top: 118.4px !important; } /* Chat */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(6) { left: 85.8px !important; top: 158.1px !important; } /* Shop */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(7) { left: 66.6px !important; top: 193.5px !important; } /* Profile */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(8) { left: 36.9px !important; top: 220.7px !important; } /* Media */
+#globalRail .lh-rail-items .lh-nav-item:nth-child(9) { left: 0 !important;      top: 236.8px !important; } /* Settings */
 
 /* Plain bright icons; the open app gets a soft circle instead of a wide labelled pill */
 #globalRail .lh-nav-item { color: rgba(255, 255, 255, 0.72) !important; border-radius: 50% !important; }
