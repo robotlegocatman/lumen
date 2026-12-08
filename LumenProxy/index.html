@@ -222,6 +222,16 @@
         window.applyLumenCloak();
     })();
     </script>
+    <!-- Google Analytics (GA4 property G-71XLQTDSN9, loaded through the Google tag GTM-M26MGB5X): one property for every
+         domain Lumen is on; reports can be split by Hostname. Only this top page has it, not the proxied sites (they
+         run in frames from other pages). It comes after the sync script, which has by then taken its #lsync= tickets
+         out of the address. Page titles are whatever the tab shows (the tab cloak's title when one is on). -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-M26MGB5X"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
     <meta name="description" content="Lumen Proxy" />
     <meta name="theme-color" content="#05050a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
