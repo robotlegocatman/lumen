@@ -127,10 +127,10 @@
   <section class="card gate" id="setup" hidden>
     <h2>One step left: let the server read Cloudflare’s numbers</h2>
     <ol>
-      <li>In Cloudflare, open <b>My Profile → API Tokens → Create Token → Create Custom Token</b>.</li>
-      <li>Give it two permissions, both <b>Read</b>: <b>Account → Account Analytics</b> and <b>Zone → Analytics</b> (all zones). Nothing else.</li>
-      <li>Create it and copy the token.</li>
-      <li>In the <code>router</code> folder, run <code>npx cf secret put CF_ANALYTICS_TOKEN</code> and paste the token when it asks.</li>
+      <li>In Cloudflare, open <b>My Profile → API Tokens → Create Token</b>, then <b>Custom token → Get started</b>.</li>
+      <li>Add two permissions, both <b>Read</b>: <b>Account · Account Analytics</b> and <b>Zone · Analytics</b>. Nothing else.</li>
+      <li>Under <b>Zone Resources</b> pick <b>All zones from an account</b> and your account. Continue, create it, and copy the token.</li>
+      <li>Open <b>Workers &amp; Pages → fancy-unit-4afd → Settings → Variables and Secrets → Add</b>. Type <b>Secret</b>, name <code>CF_ANALYTICS_TOKEN</code>, paste the token, and <b>Deploy</b>.</li>
       <li>Come back and reload this page.</li>
     </ol>
   </section>
