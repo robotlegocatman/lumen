@@ -213,7 +213,10 @@
     if (readyPromise) return readyPromise;
     readyPromise = (async function () {
       if (!('serviceWorker' in navigator)) {
-        throw new Error('This browser has service workers turned off. In Safari, Private Browsing and Lockdown Mode block them.');
+        if (!global.isSecureContext) {
+          throw new Error('This page was opened with http://, where browsers turn service workers off. Open the https:// address instead.');
+        }
+        throw new Error('This browser has service workers turned off. A school or work device can block them; in Safari, Private Browsing and Lockdown Mode do too.');
       }
       if (!global.$scramjet) await loadScript(new URL('scramjet.js', SJ_DIR).href);
       if (!global.$scramjetController || !global.$scramjetController.Controller) {
