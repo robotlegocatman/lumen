@@ -661,6 +661,21 @@
             text-shadow: 0 0 28px rgba(255, 255, 255, 0.25);
         }
 
+        /* "Users online: n" under the logo (filled in by the "USERS ONLINE" script) */
+        .lh-online-pill {
+            margin-top: 16px;
+            padding: 5px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            color: rgba(255, 255, 255, 0.85);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .lh-online-pill[hidden] { display: none; }
+
         .lh-logo-bar {
             width: 110px;
             height: 4px;
@@ -4440,6 +4455,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     </svg>
                 </h1>
                 <div class="lh-logo-bar"></div>
+                <div class="lh-online-pill" id="lumenOnlinePill" hidden>Users online: <span id="lumenOnlineCount">0</span></div>
             </div>
             <form class="lh-search" id="searchForm" action="javascript:void(0)">
                 <svg class="lh-search-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -8416,6 +8432,41 @@ if (!consoleBody) return;
             ? location.origin + '/~chat/'
             : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';
         const LUMEN_CHAT_SESSION = 'lumen_chat_session';
+
+        /* ========== USERS ONLINE ========== */
+        /* The pill under the logo. This page keeps one socket open to the chat server's /~chat/online, which sends the
+         * number of browsers with Lumen open, on connecting and whenever it changes. The browser's random id (not
+         * synced between domains) makes several tabs count once. The pill stays hidden until a number arrives. */
+        (function lumenOnline() {
+            const pill = document.getElementById('lumenOnlinePill');
+            const count = document.getElementById('lumenOnlineCount');
+            if (!pill || !count || !window.WebSocket) return;
+            let id = '';
+            try {
+                id = localStorage.getItem('lumenOnlineId') || '';
+                if (!/^[\w-]{8,64}$/.test(id)) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('lumenOnlineId', id); }
+            } catch (e) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); }
+            let wait = 5000, pinger = 0;
+            function connect() {
+                let sock;
+                try { sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'online?id=' + encodeURIComponent(id)); } catch (e) { return; }
+                sock.onopen = () => { wait = 5000; pinger = setInterval(() => { try { sock.send('ping'); } catch (e) {} }, 30000); };
+                sock.onmessage = e => {
+                    let m;
+                    try { m = JSON.parse(e.data); } catch (err) { return; }
+                    if (!m || typeof m.online !== 'number') return;
+                    count.textContent = Math.max(1, m.online).toLocaleString();
+                    pill.hidden = false;
+                };
+                sock.onclose = () => {
+                    clearInterval(pinger);
+                    pill.hidden = true;
+                    setTimeout(connect, wait);
+                    wait = Math.min(wait * 2, 120000);
+                };
+            }
+            connect();
+        })();
 
         function createLumenChatClient() {
             let session = null;
