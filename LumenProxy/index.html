@@ -8229,6 +8229,16 @@ if (!consoleBody) return;
 
         let currentShopCategory = 'all';
 
+        // The name the shop shows on its previews: yours when signed in (read from the saved sign-in while the page
+        // is still starting), "LumenUser" for guests.
+        function shopName() {
+            if (typeof sbUser !== 'undefined' && sbUser && typeof getDisplayName === 'function') {
+                return getDisplayName(sbUser, typeof sbProfile !== 'undefined' ? sbProfile : null);
+            }
+            try { const s = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); if (s && s.user && s.user.username) return s.user.username; } catch (e) { }
+            return 'LumenUser';
+        }
+
         function renderLuxShop() {
             const st = loadLuxState();
             const eq = getEquippedCosmetics();
@@ -8248,9 +8258,8 @@ if (!consoleBody) return;
             });
 
             // Update Live Preview
-            const dispName = (typeof sbUser !== 'undefined' && sbUser && typeof getDisplayName === 'function')
-                ? getDisplayName(sbUser, typeof sbProfile !== 'undefined' ? sbProfile : null)
-                : 'LumenUser';
+            const dispName = shopName();
+            const safeName = dispName.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
             const prevAv = document.getElementById('shopPreviewAvatar');
             const prevAcc = document.getElementById('shopPreviewAcc');
             const prevName = document.getElementById('shopPreviewName');
@@ -8306,9 +8315,9 @@ if (!consoleBody) return;
                 } else if (item.category === 'tag') {
                     visualHtml = `<span class="lumen-nametag ${item.cssClass}" style="font-size:0.82rem;padding:4px 12px;">${item.label}</span>`;
                 } else if (item.category === 'color') {
-                    visualHtml = `<span class="${item.cssClass}" style="font-size:1.05rem;">@LumenUser</span>`;
+                    visualHtml = `<span class="${item.cssClass}" style="font-size:1.05rem;">@${safeName}</span>`;
                 } else if (item.category === 'font') {
-                    visualHtml = `<span class="${item.cssClass}" style="font-size:1.2rem;color:#f4f4f5;">LumenUser</span>`;
+                    visualHtml = `<span class="${item.cssClass}" style="font-size:1.2rem;color:#f4f4f5;">${safeName}</span>`;
                 }
 
                 const card = document.createElement('div');
@@ -8334,6 +8343,9 @@ if (!consoleBody) return;
                     </div>
                     ${btnHtml}
                 `;
+                // Accessories and effects are shown on your own picture (or your first letter).
+                const itemAv = card.querySelector('.shop-item-visual .chat-avatar');
+                if (itemAv) applyChatAvatar(itemAv, myChatAvatarKey(), dispName);
 
                 const actionBtn = card.querySelector('button');
                 if (actionBtn && (!item.unbuyable || owned)) {
