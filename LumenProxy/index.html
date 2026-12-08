@@ -4743,6 +4743,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     </div>
                     <div style="display:flex;gap:6px;">
                         <a class="btn btn-ghost" id="chatCodesLink" href="codes/" target="_blank" rel="noopener" title="Promo codes (admins and the owner)" style="height:34px;padding:0 12px;font-size:0.8rem;display:inline-flex;align-items:center;text-decoration:none;" hidden>🎟 Codes</a>
+                        <a class="btn btn-ghost" id="chatInsightsLink" href="insights/" target="_blank" rel="noopener" title="Request counts against the daily limit (admins and the owner)" style="height:34px;padding:0 12px;font-size:0.8rem;display:inline-flex;align-items:center;text-decoration:none;" hidden>📊 Insights</a>
                         <button type="button" class="btn btn-ghost" id="chatServerBtn" style="height:34px;padding:0 12px;font-size:0.8rem;" hidden>⚙ Server</button>
                         <button type="button" class="btn btn-ghost" id="chatRefreshBtn" style="height:34px;padding:0 12px;font-size:0.8rem;">Refresh</button>
                     </div>
@@ -9738,7 +9739,10 @@ if (!consoleBody) return;
             const lumen = getSupabase().lumen;
             const btn = document.getElementById('chatServerBtn');
             const codesLink = document.getElementById('chatCodesLink');
-            if (codesLink) codesLink.hidden = !lumen.signedIn() || !['owner', 'admin'].includes((lumen.user() || {}).role);
+            const staff = lumen.signedIn() && ['owner', 'admin'].includes((lumen.user() || {}).role);
+            if (codesLink) codesLink.hidden = !staff;
+            const insightsLink = document.getElementById('chatInsightsLink');
+            if (insightsLink) insightsLink.hidden = !staff;
             if (!lumen.signedIn()) { chatServer = null; if (btn) btn.hidden = true; return false; }
             if (chatServerLoading) return chatServerLoading;
             chatServerLoading = (async () => {
