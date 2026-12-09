@@ -8365,7 +8365,9 @@ if (!consoleBody) return;
          * so the screens didn't change. Video parties aren't on the new server yet, so their buttons are hidden. */
         // Mirrors (mirror/ in the singlefile repo, on Hugging Face Spaces) and CloudFront links pass everything through to
         // our router, chat included.
-        const LUMEN_ON_MIRROR = /\.(hf\.space|deno\.(net|dev)|cloudfront\.net)$/i.test(location.hostname);
+        // Also someone else's domain pointed at our router (the router marks those pages with <meta name="lumen-host">).
+        const LUMEN_ON_MIRROR = /\.(hf\.space|deno\.(net|dev)|cloudfront\.net)$/i.test(location.hostname)
+            || !!document.querySelector('meta[name="lumen-host"][content="byod"]');
         const LUMEN_CHAT_BASE = (LUMEN_ON_MIRROR || /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online)$/i.test(location.hostname)
             && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
             ? location.origin + '/~chat/'
