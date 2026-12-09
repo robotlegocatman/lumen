@@ -4781,30 +4781,8 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 </div>
 
                 <!-- Sign In / Create Account Gate -->
-                <div class="chat-auth-wrap" id="chatAuthWrap">
-                    <div class="chat-auth-card">
-                        <div class="modal-header" style="margin-bottom:14px;">
-                            <h2 id="chatAuthHeading">Sign in to Chat</h2>
-                        </div>
-                        <div class="chat-auth-tabs">
-                            <button type="button" class="chat-auth-tab active" id="authTabLogin">Sign In</button>
-                            <button type="button" class="chat-auth-tab" id="authTabSignup">Create Account</button>
-                        </div>
-
-                        <form id="chatAuthForm" action="javascript:void(0)">
-                            <div class="form-group">
-                                <label for="authUsername">Username</label>
-                                <input type="text" id="authUsername" placeholder="Enter your username" autocomplete="username" spellcheck="false" required minlength="2">
-                            </div>
-                            <div class="form-group">
-                                <label for="authPassword">Password</label>
-                                <input type="password" id="authPassword" placeholder="••••••••" autocomplete="current-password" required minlength="6">
-                            </div>
-                            <button type="submit" class="btn btn-primary" id="chatAuthSubmitBtn" style="width:100%;margin-top:4px;">Sign In</button>
-                            <div class="status-msg" id="chatAuthStatus"></div>
-                        </form>
-                    </div>
-                </div>
+                <!-- Signed out: the same sign-in card as the window "Hello, sign in." opens (section 11b fills it in) -->
+                <div class="chat-auth-wrap" id="chatAuthWrap"></div>
 
                 <!-- Authenticated Chat Room -->
                 <div class="chat-room-wrap" id="chatRoomWrap" hidden>
@@ -8397,7 +8375,9 @@ if (!consoleBody) return;
                 e.target.value = '';
                 if (!file) return;
                 if (luxNeedsSignIn()) return;
-                const r = await uploadChatAvatar(file);
+                const pic = await cropPicture(file, 'avatar');
+                if (!pic) return;
+                const r = await uploadChatAvatar(pic);
                 if (r.error) alert(r.error.message);
             });
             const prevWrap = null; // the picture controls are on the Profile page now
@@ -8525,8 +8505,9 @@ if (!consoleBody) return;
                         sbUser = null; sbProfile = null;
                         try {
                             updateChatUserUI();
-                            chatAuthStatus.textContent = (data && data.error) || 'Please sign in again.';
-                            chatAuthStatus.className = 'status-msg error';
+                            const st = document.getElementById('chatAuthStatus');
+                            st.textContent = (data && data.error) || 'Please sign in again.';
+                            st.className = 'lsi-status error';
                         } catch (e) {}
                     }
                 }
@@ -8859,7 +8840,7 @@ if (!consoleBody) return;
         async function uploadChatAvatar(file) {
             const lumen = getSupabase().lumen;
             let blob = file;
-            if (file.type !== 'image/gif') {
+            if (file.type !== 'image/gif' && !file.lumenCropped) {
                 try {
                     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
                     const side = Math.min(img.naturalWidth, img.naturalHeight);
@@ -9154,7 +9135,7 @@ if (!consoleBody) return;
         // Crops a banner to 3:1 (at most 1500x500) before it's saved; GIFs stay as they are (animated).
         async function uploadBannerPicture(file) {
             let blob = file;
-            if (file.type !== 'image/gif') {
+            if (file.type !== 'image/gif' && !file.lumenCropped) {
                 try {
                     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
                     const iw = img.naturalWidth, ih = img.naturalHeight;
@@ -9188,9 +9169,11 @@ if (!consoleBody) return;
                 const file = e.target.files && e.target.files[0];
                 e.target.value = '';
                 if (!file) return;
+                const pic = await cropPicture(file, 'avatar');
+                if (!pic) return;
                 const btn = profileEl('profileAvatarBtn');
                 busy(btn, true, 'Uploading…');
-                const r = await uploadChatAvatar(file);
+                const r = await uploadChatAvatar(pic);
                 busy(btn, false, 'Change picture');
                 profileStatus(r.error ? r.error.message : 'Profile picture saved.', r.error ? 'bad' : 'ok');
                 profileCache.delete((getSupabase().lumen.user() || {}).id);
@@ -9211,9 +9194,11 @@ if (!consoleBody) return;
                 const file = e.target.files && e.target.files[0];
                 e.target.value = '';
                 if (!file) return;
+                const pic = await cropPicture(file, 'banner');
+                if (!pic) return;
                 const btn = profileEl('profileBannerBtn');
                 busy(btn, true, 'Uploading…');
-                const r = await uploadBannerPicture(file);
+                const r = await uploadBannerPicture(pic);
                 busy(btn, false, 'Change banner');
                 if (r.error) return profileStatus(r.error.message, 'bad');
                 profileMine.banner = r.data.banner;
@@ -9256,7 +9241,6 @@ if (!consoleBody) return;
 
         let sbChannelSub = null;
         let currentChatRoom = 'general';
-        let authMode = 'login'; // 'login' | 'signup'
 
         function getSupabase() {
             if (!sbClient) sbClient = createLumenChatClient();
@@ -10203,12 +10187,6 @@ if (!consoleBody) return;
         const chatAuthWrap = document.getElementById('chatAuthWrap');
         const chatRoomWrap = document.getElementById('chatRoomWrap');
         const chatFeed = document.getElementById('chatFeed');
-        const chatAuthStatus = document.getElementById('chatAuthStatus');
-        const authTabLogin = document.getElementById('authTabLogin');
-        const authTabSignup = document.getElementById('authTabSignup');
-        const chatAuthHeading = document.getElementById('chatAuthHeading');
-        const chatAuthSubmitBtn = document.getElementById('chatAuthSubmitBtn');
-
         function normalizeUsername(raw) {
             return (raw || '').trim().replace(/\s+/g, '_');
         }
@@ -10217,21 +10195,6 @@ if (!consoleBody) return;
             const slug = normalizeUsername(uname).toLowerCase().replace(/[^a-z0-9._-]/g, '_');
             return slug + '@users.lumen.app';
         }
-
-        function setAuthMode(mode) {
-            authMode = mode;
-            chatAuthStatus.textContent = '';
-            chatAuthStatus.className = 'status-msg';
-            authTabLogin.classList.toggle('active', mode === 'login');
-            authTabSignup.classList.toggle('active', mode === 'signup');
-            document.getElementById('authUsername').placeholder = mode === 'login' ? 'Enter your username' : 'Pick a unique username';
-            document.getElementById('authPassword').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-            chatAuthHeading.textContent = mode === 'login' ? 'Sign in to Chat' : 'Create your Account';
-            chatAuthSubmitBtn.textContent = mode === 'login' ? 'Sign In' : 'Create Account';
-        }
-
-        authTabLogin.addEventListener('click', () => setAuthMode('login'));
-        authTabSignup.addEventListener('click', () => setAuthMode('signup'));
 
         function getDisplayName(user, profile) {
             if (profile && profile.username) return profile.username;
@@ -10380,20 +10343,6 @@ if (!consoleBody) return;
                 subscribeToChatRoom();
             }
         }
-
-        document.getElementById('chatAuthForm').addEventListener('submit', async () => {
-            chatAuthSubmitBtn.disabled = true;
-            chatAuthStatus.textContent = authMode === 'login' ? 'Signing in...' : 'Creating account...';
-            chatAuthStatus.className = 'status-msg';
-            try {
-                await lumenAuthenticate(authMode, document.getElementById('authUsername').value, document.getElementById('authPassword').value);
-                chatAuthStatus.textContent = '';
-            } catch (err) {
-                chatAuthStatus.textContent = err.message;
-                chatAuthStatus.className = 'status-msg error';
-            }
-            chatAuthSubmitBtn.disabled = false;
-        });
 
         /* ========== LIVE PARTY / FACETIME WEBRTC + SUPABASE ========== */
         const partyStage = document.getElementById('partyStage');
@@ -11443,144 +11392,189 @@ if (!consoleBody) return;
 
 
 
-        /* ========== 11b. "HELLO" IN THE TOP RIGHT CORNER & THE SIGN-IN WINDOW ========== */
-        /* Signed out: "Hello, sign in." with a blank head-and-shoulders picture; "sign in" opens a sign-in window over
-         * everything (the same account as Chat). Signed in: "Hello, <username>." with your profile picture. Opening
-         * Lumen already signed in (from before, or brought over from another of our links by settings sync) first
-         * says "Automatically signed in." and then fades to the hello. Hidden while a site is open in the browser. */
+        /* ========== 11b. "HELLO" IN THE TOP RIGHT CORNER & THE SIGN-IN CARD ========== */
+        /* On the Home screen only. Signed out: "Hello, sign in." with a blank head-and-shoulders picture; clicking it
+         * opens the sign-in window over everything. Signed in: "Hello, <username>." with your profile picture;
+         * clicking it opens your Profile. Opening Lumen already signed in (from before, or brought over from another
+         * of our links by settings sync) first says "Automatically signed in." and then fades to the hello.
+         * The sign-in card (Sign in / Sign up) is the same in that window and in Chat when you're signed out. */
         (function lumenHello() {
             const BLANK_PFP = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#5f6368"/><circle cx="20" cy="15.5" r="7" fill="#e3e3e3"/><path d="M5.5 38c1.6-8.4 7.4-13 14.5-13s12.9 4.6 14.5 13z" fill="#e3e3e3"/></svg>';
             const style = document.createElement('style');
             style.textContent = `
-                #lumenHello { position: fixed; top: 14px; right: 16px; z-index: 8500; display: flex; align-items: center; gap: 10px;
+                #lumenHello { position: fixed; top: 14px; right: 16px; z-index: 8500; display: none; align-items: center; gap: 10px;
                     padding: 4px 4px 4px 14px; border-radius: 999px; background: rgba(14, 14, 18, 0.55); border: 1px solid rgba(255, 255, 255, 0.1);
                     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--text, #f5f6fa); font-size: 0.86rem; font-weight: 500;
-                    max-width: calc(100vw - 32px); }
-                body:has(.browser-frame.open) #lumenHello { display: none; }
-                /* Headers with controls on the right make room for it (--lumen-hello-space: from the window's right edge
-                   to just left of the badge, set below). */
-                .chat-topbar { padding-right: var(--lumen-hello-space, 20px) !important; }
-                .games-header { padding-right: calc(var(--lumen-hello-space, 24px) - 24px); }
+                    max-width: calc(100vw - 32px); cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+                body:has(#view-home.active):not(:has(.browser-frame.open)) #lumenHello { display: flex; }
+                #lumenHello:hover { background: rgba(32, 33, 40, 0.75); border-color: rgba(255, 255, 255, 0.2); }
+                #lumenHello:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
                 #lumenHello .lumen-hello-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.45s ease; }
                 #lumenHello .lumen-hello-text.fade { opacity: 0; }
-                #lumenHello a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-                #lumenHello a:hover { color: #aecbfa; }
+                #lumenHello a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; }
+                #lumenHello:hover a { color: #aecbfa; }
                 .lumen-hello-av { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: flex; align-items: center;
                     justify-content: center; background: #5f6368 center / cover no-repeat; color: #fff; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; }
                 .lumen-hello-av svg { width: 100%; height: 100%; display: block; }
+
                 #lumenSignIn { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px;
                     background: rgba(0, 0, 0, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: lsiIn 0.18s ease; }
                 #lumenSignIn[hidden] { display: none; }
                 @keyframes lsiIn { from { opacity: 0; } to { opacity: 1; } }
-                #lumenSignIn .lsi-card { position: relative; width: 400px; max-width: 100%; box-sizing: border-box; padding: 36px 32px 26px; border-radius: 24px;
+                .lsi-card { position: relative; width: 400px; max-width: 100%; box-sizing: border-box; padding: 36px 32px 26px; border-radius: 24px;
                     background: #1e1f23; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); color: #f1f3f4;
-                    display: flex; flex-direction: column; align-items: center; text-align: center; font-family: inherit; }
-                #lumenSignIn .lumen-hello-av { width: 56px; height: 56px; margin-bottom: 14px; }
-                #lumenSignIn h2 { margin: 0; font-size: 1.5rem; font-weight: 500; }
-                #lumenSignIn .lsi-sub { margin: 6px 0 22px; color: #bdc1c6; font-size: 0.95rem; }
-                #lumenSignIn input { width: 100%; box-sizing: border-box; height: 50px; margin-bottom: 12px; padding: 0 14px; border-radius: 10px; font: inherit;
+                    display: flex; flex-direction: column; align-items: center; text-align: center; font-family: inherit; margin: 0; }
+                .lsi-card .lumen-hello-av { width: 56px; height: 56px; margin-bottom: 14px; }
+                .lsi-card h2 { margin: 0; font-size: 1.5rem; font-weight: 500; color: #f1f3f4; }
+                .lsi-card .lsi-sub { margin: 6px 0 18px; color: #bdc1c6; font-size: 0.95rem; }
+                .lsi-card .lsi-tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px; border-bottom: 1px solid #3c4043; }
+                .lsi-card .lsi-tab { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 10px 0 9px;
+                    color: #bdc1c6; font-weight: 500; font-size: 0.92rem; }
+                .lsi-card .lsi-tab:hover { color: #f1f3f4; }
+                .lsi-card .lsi-tab.active { color: #8ab4f8; border-bottom-color: #8ab4f8; }
+                .lsi-card input { width: 100%; box-sizing: border-box; height: 50px; margin: 0 0 12px; padding: 0 14px; border-radius: 10px; font: inherit;
                     font-size: 1rem; color: #f1f3f4; background: #131417; border: 1px solid #5f6368; outline: none; }
-                #lumenSignIn input:focus { border-color: #8ab4f8; box-shadow: 0 0 0 1px #8ab4f8; }
-                #lumenSignIn .lsi-status { min-height: 1.3em; width: 100%; text-align: left; font-size: 0.85rem; color: #bdc1c6; }
-                #lumenSignIn .lsi-status.error { color: #f28b82; }
-                #lumenSignIn .lsi-actions { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
-                #lumenSignIn button { font: inherit; cursor: pointer; }
-                #lumenSignIn .lsi-switch { background: none; border: 0; color: #8ab4f8; font-weight: 500; font-size: 0.9rem; padding: 8px 4px; }
-                #lumenSignIn .lsi-go { height: 40px; padding: 0 24px; border-radius: 999px; border: 0; background: #8ab4f8; color: #062e6f; font-weight: 600; font-size: 0.92rem; }
-                #lumenSignIn .lsi-go:disabled { opacity: 0.6; cursor: default; }
-                #lumenSignIn .lsi-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none;
+                .lsi-card input:focus { border-color: #8ab4f8; box-shadow: 0 0 0 1px #8ab4f8; }
+                .lsi-card input[hidden] { display: none; }
+                .lsi-card .lsi-hint { width: 100%; margin: -4px 0 10px; text-align: left; font-size: 0.8rem; color: #9aa0a6; }
+                .lsi-card .lsi-hint[hidden] { display: none; }
+                .lsi-card .lsi-status { min-height: 1.3em; width: 100%; text-align: left; font-size: 0.85rem; color: #bdc1c6; }
+                .lsi-card .lsi-status.error { color: #f28b82; }
+                .lsi-card .lsi-actions { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+                .lsi-card button { font: inherit; cursor: pointer; }
+                .lsi-card .lsi-switch { background: none; border: 0; color: #8ab4f8; font-weight: 500; font-size: 0.9rem; padding: 8px 4px; }
+                .lsi-card .lsi-go { height: 40px; padding: 0 24px; border-radius: 999px; border: 0; background: #8ab4f8; color: #062e6f; font-weight: 600; font-size: 0.92rem; }
+                .lsi-card .lsi-go:disabled, .lsi-card .lsi-switch:disabled { opacity: 0.6; cursor: default; }
+                .lsi-card .lsi-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none;
                     color: #bdc1c6; font-size: 1.4rem; line-height: 1; }
-                #lumenSignIn .lsi-close:hover { background: rgba(255, 255, 255, 0.08); }
+                .lsi-card .lsi-close:hover { background: rgba(255, 255, 255, 0.08); }
             `;
             document.head.appendChild(style);
 
-            const badge = document.createElement('div');
-            badge.id = 'lumenHello';
-            badge.innerHTML = '<span class="lumen-hello-text"></span><span class="lumen-hello-av"></span>';
-            const text = badge.querySelector('.lumen-hello-text');
-            const av = badge.querySelector('.lumen-hello-av');
-            document.body.appendChild(badge);
-            if (window.ResizeObserver) new ResizeObserver(() => {
-                const w = badge.offsetWidth;
-                if (w) document.documentElement.style.setProperty('--lumen-hello-space', (w + 16 + 12) + 'px');
-            }).observe(badge);
+            // One sign-in card. withClose: the window's × button. statusId: an id for its message line.
+            // onDone runs after signing in or making an account.
+            function makeSignInCard({ withClose, statusId, onDone }) {
+                const form = document.createElement('form');
+                form.className = 'lsi-card';
+                form.noValidate = true;
+                form.innerHTML = `
+                    ${withClose ? '<button type="button" class="lsi-close" aria-label="Close">&times;</button>' : ''}
+                    <span class="lumen-hello-av">${BLANK_PFP}</span>
+                    <h2>Sign in</h2>
+                    <p class="lsi-sub">to continue to Lumen</p>
+                    <div class="lsi-tabs" role="tablist">
+                        <button type="button" class="lsi-tab active" role="tab" aria-selected="true" data-mode="login">Sign in</button>
+                        <button type="button" class="lsi-tab" role="tab" aria-selected="false" data-mode="signup">Sign up</button>
+                    </div>
+                    <input name="username" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24">
+                    <p class="lsi-hint" hidden>2–24 letters, numbers, _ - or . (this is the name everyone sees)</p>
+                    <input name="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+                    <input name="confirm" type="password" placeholder="Confirm password" aria-label="Confirm password" autocomplete="new-password" hidden>
+                    <div class="lsi-status" role="status" aria-live="polite"></div>
+                    <div class="lsi-actions">
+                        <button type="button" class="lsi-switch">Create account</button>
+                        <button type="submit" class="lsi-go">Sign in</button>
+                    </div>`;
+                const title = form.querySelector('h2');
+                const status = form.querySelector('.lsi-status');
+                const hint = form.querySelector('.lsi-hint');
+                const switchBtn = form.querySelector('.lsi-switch');
+                const goBtn = form.querySelector('.lsi-go');
+                const tabs = [...form.querySelectorAll('.lsi-tab')];
+                if (statusId) status.id = statusId;
+                let mode = 'login';
 
+                function setMode(m) {
+                    mode = m;
+                    const up = m === 'signup';
+                    title.textContent = up ? 'Create your account' : 'Sign in';
+                    tabs.forEach(t => { const on = t.dataset.mode === m; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on)); });
+                    form.confirm.hidden = !up;
+                    hint.hidden = !up;
+                    switchBtn.textContent = up ? 'Sign in instead' : 'Create account';
+                    goBtn.textContent = up ? 'Sign up' : 'Sign in';
+                    form.password.autocomplete = up ? 'new-password' : 'current-password';
+                    form.username.placeholder = up ? 'Pick a username' : 'Username';
+                    form.confirm.value = '';
+                    status.textContent = '';
+                    status.className = 'lsi-status';
+                }
+                tabs.forEach(t => t.addEventListener('click', () => { setMode(t.dataset.mode); form.username.focus(); }));
+                switchBtn.addEventListener('click', () => { setMode(mode === 'login' ? 'signup' : 'login'); form.username.focus(); });
+                form.addEventListener('submit', async e => {
+                    e.preventDefault();
+                    const fail = msg => { status.textContent = msg; status.className = 'lsi-status error'; };
+                    if (!form.username.value.trim() || !form.password.value) return fail('Enter your username and password.');
+                    if (mode === 'signup' && form.password.value.length < 6) return fail('Pick a password with at least 6 characters.');
+                    if (mode === 'signup' && form.password.value !== form.confirm.value) return fail('The two passwords don’t match.');
+                    goBtn.disabled = switchBtn.disabled = true;
+                    status.textContent = mode === 'login' ? 'Signing in…' : 'Creating your account…';
+                    status.className = 'lsi-status';
+                    try {
+                        await lumenAuthenticate(mode, form.username.value, form.password.value);
+                        form.password.value = form.confirm.value = '';
+                        status.textContent = '';
+                        if (onDone) onDone();
+                    } catch (err) {
+                        fail(err.message);
+                    }
+                    goBtn.disabled = switchBtn.disabled = false;
+                });
+                return {
+                    el: form,
+                    reset() { form.reset(); setMode('login'); },
+                    focus() { form.username.focus(); }
+                };
+            }
+
+            // The window (opened by the corner's "sign in").
             const dlg = document.createElement('div');
             dlg.id = 'lumenSignIn';
             dlg.hidden = true;
             dlg.setAttribute('role', 'dialog');
             dlg.setAttribute('aria-modal', 'true');
-            dlg.setAttribute('aria-labelledby', 'lsiTitle');
-            dlg.innerHTML = `
-                <form class="lsi-card" novalidate>
-                    <button type="button" class="lsi-close" aria-label="Close">&times;</button>
-                    <span class="lumen-hello-av">${BLANK_PFP}</span>
-                    <h2 id="lsiTitle">Sign in</h2>
-                    <p class="lsi-sub">to continue to Lumen</p>
-                    <input name="username" type="text" placeholder="Username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24">
-                    <input name="password" type="password" placeholder="Password" autocomplete="current-password">
-                    <div class="lsi-status" role="status" aria-live="polite"></div>
-                    <div class="lsi-actions">
-                        <button type="button" class="lsi-switch">Create account</button>
-                        <button type="submit" class="lsi-go">Sign in</button>
-                    </div>
-                </form>`;
+            dlg.setAttribute('aria-label', 'Sign in to Lumen');
+            const winCard = makeSignInCard({ withClose: true, onDone: () => closeSignIn() });
+            dlg.appendChild(winCard.el);
             document.body.appendChild(dlg);
-            const form = dlg.querySelector('form');
-            const title = dlg.querySelector('h2');
-            const status = dlg.querySelector('.lsi-status');
-            const switchBtn = dlg.querySelector('.lsi-switch');
-            const goBtn = dlg.querySelector('.lsi-go');
-            let mode = 'login', opener = null;
-
-            function setMode(m) {
-                mode = m;
-                title.textContent = m === 'login' ? 'Sign in' : 'Create your account';
-                switchBtn.textContent = m === 'login' ? 'Create account' : 'Sign in instead';
-                goBtn.textContent = m === 'login' ? 'Sign in' : 'Create account';
-                form.password.autocomplete = m === 'login' ? 'current-password' : 'new-password';
-                form.username.placeholder = m === 'login' ? 'Username' : 'Pick a username';
-                status.textContent = '';
-                status.className = 'lsi-status';
-            }
+            let opener = null;
             function openSignIn() {
                 opener = document.activeElement;
-                setMode('login');
-                form.reset();
+                winCard.reset();
                 dlg.hidden = false;
-                setTimeout(() => form.username.focus(), 0);
+                setTimeout(() => winCard.focus(), 0);
             }
             function closeSignIn() {
                 if (dlg.hidden) return;
                 dlg.hidden = true;
-                form.password.value = '';
+                winCard.el.password.value = winCard.el.confirm.value = '';
                 if (opener && opener.focus && document.contains(opener)) opener.focus();
             }
             window.openLumenSignIn = openSignIn;
-
-            switchBtn.addEventListener('click', () => { setMode(mode === 'login' ? 'signup' : 'login'); form.username.focus(); });
-            dlg.querySelector('.lsi-close').addEventListener('click', closeSignIn);
+            winCard.el.querySelector('.lsi-close').addEventListener('click', closeSignIn);
             dlg.addEventListener('mousedown', e => { if (e.target === dlg) closeSignIn(); });
             document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.hidden) { e.stopPropagation(); closeSignIn(); } }, true);
-            form.addEventListener('submit', async e => {
-                e.preventDefault();
-                if (!form.username.value.trim() || !form.password.value) {
-                    status.textContent = 'Enter your username and password.';
-                    status.className = 'lsi-status error';
-                    return;
-                }
-                goBtn.disabled = switchBtn.disabled = true;
-                status.textContent = mode === 'login' ? 'Signing in…' : 'Creating your account…';
-                status.className = 'lsi-status';
-                try {
-                    await lumenAuthenticate(mode, form.username.value, form.password.value);
-                    closeSignIn();
-                } catch (err) {
-                    status.textContent = err.message;
-                    status.className = 'lsi-status error';
-                }
-                goBtn.disabled = switchBtn.disabled = false;
-            });
+
+            // The same card in Chat while signed out (updateChatUserUI shows and hides #chatAuthWrap).
+            const chatWrap = document.getElementById('chatAuthWrap');
+            if (chatWrap) chatWrap.appendChild(makeSignInCard({ withClose: false, statusId: 'chatAuthStatus' }).el);
+
+            // The corner.
+            const badge = document.createElement('div');
+            badge.id = 'lumenHello';
+            badge.tabIndex = 0;
+            badge.setAttribute('role', 'button');
+            badge.innerHTML = '<span class="lumen-hello-text"></span><span class="lumen-hello-av"></span>';
+            const text = badge.querySelector('.lumen-hello-text');
+            const av = badge.querySelector('.lumen-hello-av');
+            document.body.appendChild(badge);
+            function activate(e) {
+                if (e) e.preventDefault();
+                if (readSession()) setView('profile');
+                else openSignIn();
+            }
+            badge.addEventListener('click', activate);
+            badge.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') activate(e); });
 
             function readSession() {
                 try {
@@ -11588,11 +11582,10 @@ if (!consoleBody) return;
                     return s && s.token && s.user && s.user.username ? s.user : null;
                 } catch (e) { return null; }
             }
-            let shown = undefined; // what the badge shows now: '' (signed out) or "<id>|<username>|<picture>"
+            let shown = undefined; // what the corner shows now: '' (signed out) or "<id>|<username>|<picture>"
             let fadeTimers = [];
             function sayHello(user) {
                 text.textContent = 'Hello, ' + user.username + '.';
-                badge.title = 'Signed in as ' + user.username;
             }
             function render(auto) {
                 const user = readSession();
@@ -11607,20 +11600,22 @@ if (!consoleBody) return;
                     text.textContent = 'Hello, ';
                     const link = document.createElement('a');
                     link.href = '#';
+                    link.tabIndex = -1; // the whole corner is the button
                     link.textContent = 'sign in';
-                    link.addEventListener('click', e => { e.preventDefault(); openSignIn(); });
                     text.append(link, '.');
-                    badge.removeAttribute('title');
+                    badge.title = 'Sign in';
+                    badge.setAttribute('aria-label', 'Hello, sign in');
                     av.style.backgroundImage = '';
                     av.style.color = '';
                     av.innerHTML = BLANK_PFP;
                     return;
                 }
+                badge.title = 'Signed in as ' + user.username + ' — open your profile';
+                badge.setAttribute('aria-label', 'Signed in as ' + user.username + '. Open your profile');
                 av.innerHTML = '';
                 applyChatAvatar(av, user.avatar || null, user.username);
                 if (auto && wasSignedOut) {
                     text.textContent = 'Automatically signed in.';
-                    badge.title = 'Signed in as ' + user.username;
                     fadeTimers.push(setTimeout(() => text.classList.add('fade'), 2200));
                     fadeTimers.push(setTimeout(() => { sayHello(user); text.classList.remove('fade'); }, 2700));
                 } else {
@@ -11637,6 +11632,170 @@ if (!consoleBody) return;
             // Check the saved sign-in with the server: if it was signed out there, the corner goes back to "sign in".
             if (readSession()) getSupabase().auth.getSession().then(() => render(false)).catch(() => {});
         })();
+
+        /* ========== 11c. PICTURE CROPPER ========== */
+        /* Choosing a profile picture or a banner opens this first: drag the picture to move it, zoom with the slider
+         * or the mouse wheel, and Save keeps what's inside the frame (a circle for profile pictures, 3:1 for banners).
+         * GIFs can be cropped too (that makes them still) or kept whole and animated.
+         * cropPicture(file, 'avatar' | 'banner') resolves to the picture to upload, or null if cancelled. */
+        const CROP_KINDS = {
+            avatar: { title: 'Crop your profile picture', aspect: 1, round: true, maxW: 256 },
+            banner: { title: 'Crop your banner', aspect: 3, round: false, maxW: 1500 }
+        };
+        function cropPicture(file, kind) {
+            const K = CROP_KINDS[kind];
+            if (!document.getElementById('lumenCropStyle')) {
+                const st = document.createElement('style');
+                st.id = 'lumenCropStyle';
+                st.textContent = `
+                    .lcrop { position: fixed; inset: 0; z-index: 2147483001; display: flex; align-items: center; justify-content: center; padding: 16px;
+                        background: rgba(0, 0, 0, 0.7); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: lsiIn 0.18s ease; }
+                    .lcrop-card { width: 640px; max-width: 100%; box-sizing: border-box; padding: 22px 22px 18px; border-radius: 22px; background: #1e1f23;
+                        border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); color: #f1f3f4; font-family: inherit; }
+                    .lcrop-card h2 { margin: 0 0 4px; font-size: 1.2rem; font-weight: 500; }
+                    .lcrop-card p { margin: 0 0 14px; color: #bdc1c6; font-size: 0.86rem; }
+                    .lcrop-stage { position: relative; width: 100%; height: 340px; overflow: hidden; border-radius: 14px; background: #0c0c0f;
+                        cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+                    .lcrop-stage.dragging { cursor: grabbing; }
+                    .lcrop-stage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; pointer-events: none; }
+                    .lcrop-frame { position: absolute; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62); border: 2px solid rgba(255, 255, 255, 0.9); pointer-events: none; box-sizing: border-box; }
+                    .lcrop-frame.round { border-radius: 50%; }
+                    .lcrop-zoom { display: flex; align-items: center; gap: 12px; margin: 14px 2px 4px; color: #bdc1c6; }
+                    .lcrop-zoom input { flex: 1; accent-color: #8ab4f8; }
+                    .lcrop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+                    .lcrop-actions button { font: inherit; cursor: pointer; height: 38px; padding: 0 20px; border-radius: 999px; font-size: 0.9rem; font-weight: 500; }
+                    .lcrop-cancel, .lcrop-whole { background: none; border: 1px solid #5f6368; color: #e3e3e3; }
+                    .lcrop-whole { margin-right: auto; }
+                    .lcrop-save { border: 0; background: #8ab4f8; color: #062e6f; font-weight: 600; }
+                `;
+                document.head.appendChild(st);
+            }
+            return new Promise(resolve => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onerror = () => { URL.revokeObjectURL(url); resolve(file); }; // can't be read here: the upload says so
+                img.onload = () => {
+                    const gif = file.type === 'image/gif';
+                    const wrap = document.createElement('div');
+                    wrap.className = 'lcrop';
+                    wrap.setAttribute('role', 'dialog');
+                    wrap.setAttribute('aria-modal', 'true');
+                    wrap.setAttribute('aria-label', K.title);
+                    wrap.innerHTML = `
+                        <div class="lcrop-card">
+                            <h2></h2>
+                            <p>Drag to move it. Zoom with the slider or your mouse wheel.${gif ? ' Cropping makes a GIF still; “Use whole GIF” keeps it animated.' : ''}</p>
+                            <div class="lcrop-stage"><div class="lcrop-frame${K.round ? ' round' : ''}"></div></div>
+                            <label class="lcrop-zoom"><span aria-hidden="true">−</span><input type="range" min="0" max="1000" value="0" aria-label="Zoom"><span aria-hidden="true">+</span></label>
+                            <div class="lcrop-actions">
+                                ${gif ? '<button type="button" class="lcrop-whole">Use whole GIF</button>' : ''}
+                                <button type="button" class="lcrop-cancel">Cancel</button>
+                                <button type="button" class="lcrop-save">Save</button>
+                            </div>
+                        </div>`;
+                    wrap.querySelector('h2').textContent = K.title;
+                    const stage = wrap.querySelector('.lcrop-stage');
+                    const frame = wrap.querySelector('.lcrop-frame');
+                    const zoom = wrap.querySelector('input[type=range]');
+                    stage.insertBefore(img, frame);
+                    document.body.appendChild(wrap);
+
+                    const iw = img.naturalWidth, ih = img.naturalHeight;
+                    let fx, fy, fw, fh, minS, s, x, y;
+                    function layout() {
+                        const W = stage.clientWidth, H = stage.clientHeight, pad = 24;
+                        fw = Math.min(W - pad * 2, (H - pad * 2) * K.aspect);
+                        fh = fw / K.aspect;
+                        fx = (W - fw) / 2; fy = (H - fh) / 2;
+                        Object.assign(frame.style, { left: fx + 'px', top: fy + 'px', width: fw + 'px', height: fh + 'px' });
+                        const oldMin = minS;
+                        minS = Math.max(fw / iw, fh / ih);
+                        if (oldMin === undefined) { s = minS; x = fx + (fw - iw * s) / 2; y = fy + (fh - ih * s) / 2; }
+                        else setScale(Math.max(s * minS / oldMin, minS));
+                        apply();
+                    }
+                    const maxS = () => minS * 5;
+                    function clamp() {
+                        x = Math.min(fx, Math.max(fx + fw - iw * s, x));
+                        y = Math.min(fy, Math.max(fy + fh - ih * s, y));
+                    }
+                    function apply() {
+                        clamp();
+                        img.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+                        zoom.value = String(Math.round(1000 * Math.log(s / minS) / Math.log(maxS() / minS)));
+                    }
+                    // Zoom around a point of the stage (the frame's middle by default), keeping that point still.
+                    function setScale(next, cx = fx + fw / 2, cy = fy + fh / 2) {
+                        next = Math.min(maxS(), Math.max(minS, next));
+                        x = cx - (cx - x) * next / s;
+                        y = cy - (cy - y) * next / s;
+                        s = next;
+                    }
+                    zoom.addEventListener('input', () => { setScale(minS * Math.pow(maxS() / minS, zoom.value / 1000)); apply(); });
+                    stage.addEventListener('wheel', e => {
+                        e.preventDefault();
+                        const r = stage.getBoundingClientRect();
+                        setScale(s * Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+                        apply();
+                    }, { passive: false });
+                    let drag = null;
+                    stage.addEventListener('pointerdown', e => {
+                        drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x, y };
+                        stage.setPointerCapture(e.pointerId);
+                        stage.classList.add('dragging');
+                    });
+                    stage.addEventListener('pointermove', e => {
+                        if (!drag || e.pointerId !== drag.id) return;
+                        x = drag.x + e.clientX - drag.sx;
+                        y = drag.y + e.clientY - drag.sy;
+                        apply();
+                    });
+                    const endDrag = () => { drag = null; stage.classList.remove('dragging'); };
+                    stage.addEventListener('pointerup', endDrag);
+                    stage.addEventListener('pointercancel', endDrag);
+                    const onResize = () => layout();
+                    window.addEventListener('resize', onResize);
+
+                    function finish(result) {
+                        window.removeEventListener('resize', onResize);
+                        document.removeEventListener('keydown', onKey, true);
+                        wrap.remove();
+                        URL.revokeObjectURL(url);
+                        resolve(result);
+                    }
+                    function onKey(e) {
+                        if (e.key === 'Escape') { e.stopPropagation(); finish(null); }
+                        else if (e.key === 'Enter') { e.preventDefault(); save(); }
+                    }
+                    document.addEventListener('keydown', onKey, true);
+                    wrap.querySelector('.lcrop-cancel').addEventListener('click', () => finish(null));
+                    wrap.addEventListener('mousedown', e => { if (e.target === wrap) finish(null); });
+                    const whole = wrap.querySelector('.lcrop-whole');
+                    if (whole) whole.addEventListener('click', () => finish(file));
+                    async function save() {
+                        // The part of the picture inside the frame, in the picture's own pixels.
+                        const sx = (fx - x) / s, sy = (fy - y) / s, sw = fw / s, sh = fh / s;
+                        const outW = Math.max(1, Math.round(Math.min(K.maxW, sw)));
+                        const outH = Math.max(1, Math.round(outW / K.aspect));
+                        const c = document.createElement('canvas');
+                        c.width = outW; c.height = outH;
+                        const g = c.getContext('2d');
+                        g.imageSmoothingQuality = 'high';
+                        g.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+                        let blob = await new Promise(r => c.toBlob(b => r(b), 'image/webp', 0.9));
+                        if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(b => r(b), kind === 'banner' ? 'image/jpeg' : 'image/png', 0.92));
+                        if (!blob) return finish(file);
+                        const out = new File([blob], kind + (blob.type === 'image/webp' ? '.webp' : blob.type === 'image/jpeg' ? '.jpg' : '.png'), { type: blob.type });
+                        out.lumenCropped = true; // already the right size: the upload sends it as it is
+                        finish(out);
+                    }
+                    wrap.querySelector('.lcrop-save').addEventListener('click', save);
+                    layout();
+                    wrap.querySelector('.lcrop-save').focus();
+                };
+                img.src = url;
+            });
+        }
 
         /* ========== 12. WALLPAPER PICTURE PICKER, LOW DETAIL MODE & SHOP PROMO CODES ========== */
         (function initWallpaperAndLowDetail() {
