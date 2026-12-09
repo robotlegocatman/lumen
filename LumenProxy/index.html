@@ -8501,6 +8501,7 @@ if (!consoleBody) return;
                 session = next;
                 if (next) localStorage.setItem(LUMEN_CHAT_SESSION, JSON.stringify(next));
                 else localStorage.removeItem(LUMEN_CHAT_SESSION);
+                window.dispatchEvent(new Event('lumen-session')); // the corner's "Hello, ..." redraws
                 if (changed) {
                     channels.forEach(ch => ch._reconnect());
                     if (typeof refreshLuxWallet === 'function') setTimeout(refreshLuxWallet, 0);
@@ -10312,30 +10313,20 @@ if (!consoleBody) return;
             window.dispatchEvent(new Event('lumen-friends'));
         }
 
-        document.getElementById('chatAuthForm').addEventListener('submit', async () => {
+        // Signs in (mode 'login') or makes an account ('signup'). The chat's form and the sign-in window that the
+        // corner's "Hello, sign in." opens both use this. Throws an Error whose message is shown to the person.
+        let lumenSigningIn = false; // true while this runs: the corner then says "Hello", not "Automatically signed in."
+        async function lumenAuthenticate(mode, rawUsername, password) {
             const sb = getSupabase();
-            if (!sb) {
-                chatAuthStatus.textContent = 'Supabase client failed to initialize.';
-                chatAuthStatus.className = 'status-msg error';
-                return;
-            }
-
-            const username = normalizeUsername(document.getElementById('authUsername').value);
-            const password = document.getElementById('authPassword').value;
-
+            if (!sb) throw new Error('The chat client failed to start.');
+            const username = normalizeUsername(rawUsername);
             if (!/^[a-zA-Z0-9._-]{2,24}$/.test(username)) {
-                chatAuthStatus.textContent = 'Username must be 2–24 characters (letters, numbers, _, -, .).';
-                chatAuthStatus.className = 'status-msg error';
-                return;
+                throw new Error('Username must be 2–24 characters (letters, numbers, _, -, .).');
             }
-
             const internalEmail = usernameToAuthEmail(username);
-            chatAuthSubmitBtn.disabled = true;
-            chatAuthStatus.textContent = authMode === 'login' ? 'Signing in...' : 'Creating account...';
-            chatAuthStatus.className = 'status-msg';
-
+            lumenSigningIn = true;
             try {
-                if (authMode === 'signup') {
+                if (mode === 'signup') {
                     // Check if username is already taken in profiles
                     const { data: taken } = await sb
                         .from('profiles')
@@ -10362,16 +10353,11 @@ if (!consoleBody) return;
                             password
                         });
                         if (signInRes.error) {
-                            throw new Error('Account created, but "Confirm email" is enabled in Supabase Auth → Providers → Email. Disable it to sign in with username only.');
+                            throw new Error('Account created, but signing in failed. Try signing in.');
                         }
                         activeUser = signInRes.data.user;
                     }
-
                     sbUser = activeUser;
-                    await syncUserProfile(sbUser, username);
-                    updateChatUserUI();
-                    await loadChatMessages();
-                    subscribeToChatRoom();
                 } else {
                     const { data, error } = await sb.auth.signInWithPassword({
                         email: internalEmail,
@@ -10379,13 +10365,31 @@ if (!consoleBody) return;
                     });
                     if (error) throw new Error('Invalid username or password.');
                     sbUser = data.user;
-                    await syncUserProfile(sbUser, username);
-                    updateChatUserUI();
-                    await loadChatMessages();
-                    subscribeToChatRoom();
                 }
             } catch (err) {
-                chatAuthStatus.textContent = (err.message || 'Authentication failed').replace(/email/gi, 'username');
+                throw new Error((err.message || 'Authentication failed').replace(/email/gi, 'username'));
+            } finally {
+                lumenSigningIn = false;
+            }
+            await syncUserProfile(sbUser, username);
+            updateChatUserUI();
+            // The chat is already open (or was opened earlier): load its messages now. Otherwise Chat loads them
+            // when it's first opened.
+            if (chatInitialized) {
+                await loadChatMessages();
+                subscribeToChatRoom();
+            }
+        }
+
+        document.getElementById('chatAuthForm').addEventListener('submit', async () => {
+            chatAuthSubmitBtn.disabled = true;
+            chatAuthStatus.textContent = authMode === 'login' ? 'Signing in...' : 'Creating account...';
+            chatAuthStatus.className = 'status-msg';
+            try {
+                await lumenAuthenticate(authMode, document.getElementById('authUsername').value, document.getElementById('authPassword').value);
+                chatAuthStatus.textContent = '';
+            } catch (err) {
+                chatAuthStatus.textContent = err.message;
                 chatAuthStatus.className = 'status-msg error';
             }
             chatAuthSubmitBtn.disabled = false;
@@ -11438,6 +11442,201 @@ if (!consoleBody) return;
         }
 
 
+
+        /* ========== 11b. "HELLO" IN THE TOP RIGHT CORNER & THE SIGN-IN WINDOW ========== */
+        /* Signed out: "Hello, sign in." with a blank head-and-shoulders picture; "sign in" opens a sign-in window over
+         * everything (the same account as Chat). Signed in: "Hello, <username>." with your profile picture. Opening
+         * Lumen already signed in (from before, or brought over from another of our links by settings sync) first
+         * says "Automatically signed in." and then fades to the hello. Hidden while a site is open in the browser. */
+        (function lumenHello() {
+            const BLANK_PFP = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#5f6368"/><circle cx="20" cy="15.5" r="7" fill="#e3e3e3"/><path d="M5.5 38c1.6-8.4 7.4-13 14.5-13s12.9 4.6 14.5 13z" fill="#e3e3e3"/></svg>';
+            const style = document.createElement('style');
+            style.textContent = `
+                #lumenHello { position: fixed; top: 14px; right: 16px; z-index: 8500; display: flex; align-items: center; gap: 10px;
+                    padding: 4px 4px 4px 14px; border-radius: 999px; background: rgba(14, 14, 18, 0.55); border: 1px solid rgba(255, 255, 255, 0.1);
+                    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--text, #f5f6fa); font-size: 0.86rem; font-weight: 500;
+                    max-width: calc(100vw - 32px); }
+                body:has(.browser-frame.open) #lumenHello { display: none; }
+                /* Headers with controls on the right make room for it (--lumen-hello-space: from the window's right edge
+                   to just left of the badge, set below). */
+                .chat-topbar { padding-right: var(--lumen-hello-space, 20px) !important; }
+                .games-header { padding-right: calc(var(--lumen-hello-space, 24px) - 24px); }
+                #lumenHello .lumen-hello-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.45s ease; }
+                #lumenHello .lumen-hello-text.fade { opacity: 0; }
+                #lumenHello a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+                #lumenHello a:hover { color: #aecbfa; }
+                .lumen-hello-av { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: flex; align-items: center;
+                    justify-content: center; background: #5f6368 center / cover no-repeat; color: #fff; font-weight: 700; font-size: 0.9rem; text-transform: uppercase; }
+                .lumen-hello-av svg { width: 100%; height: 100%; display: block; }
+                #lumenSignIn { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px;
+                    background: rgba(0, 0, 0, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: lsiIn 0.18s ease; }
+                #lumenSignIn[hidden] { display: none; }
+                @keyframes lsiIn { from { opacity: 0; } to { opacity: 1; } }
+                #lumenSignIn .lsi-card { position: relative; width: 400px; max-width: 100%; box-sizing: border-box; padding: 36px 32px 26px; border-radius: 24px;
+                    background: #1e1f23; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); color: #f1f3f4;
+                    display: flex; flex-direction: column; align-items: center; text-align: center; font-family: inherit; }
+                #lumenSignIn .lumen-hello-av { width: 56px; height: 56px; margin-bottom: 14px; }
+                #lumenSignIn h2 { margin: 0; font-size: 1.5rem; font-weight: 500; }
+                #lumenSignIn .lsi-sub { margin: 6px 0 22px; color: #bdc1c6; font-size: 0.95rem; }
+                #lumenSignIn input { width: 100%; box-sizing: border-box; height: 50px; margin-bottom: 12px; padding: 0 14px; border-radius: 10px; font: inherit;
+                    font-size: 1rem; color: #f1f3f4; background: #131417; border: 1px solid #5f6368; outline: none; }
+                #lumenSignIn input:focus { border-color: #8ab4f8; box-shadow: 0 0 0 1px #8ab4f8; }
+                #lumenSignIn .lsi-status { min-height: 1.3em; width: 100%; text-align: left; font-size: 0.85rem; color: #bdc1c6; }
+                #lumenSignIn .lsi-status.error { color: #f28b82; }
+                #lumenSignIn .lsi-actions { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+                #lumenSignIn button { font: inherit; cursor: pointer; }
+                #lumenSignIn .lsi-switch { background: none; border: 0; color: #8ab4f8; font-weight: 500; font-size: 0.9rem; padding: 8px 4px; }
+                #lumenSignIn .lsi-go { height: 40px; padding: 0 24px; border-radius: 999px; border: 0; background: #8ab4f8; color: #062e6f; font-weight: 600; font-size: 0.92rem; }
+                #lumenSignIn .lsi-go:disabled { opacity: 0.6; cursor: default; }
+                #lumenSignIn .lsi-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none;
+                    color: #bdc1c6; font-size: 1.4rem; line-height: 1; }
+                #lumenSignIn .lsi-close:hover { background: rgba(255, 255, 255, 0.08); }
+            `;
+            document.head.appendChild(style);
+
+            const badge = document.createElement('div');
+            badge.id = 'lumenHello';
+            badge.innerHTML = '<span class="lumen-hello-text"></span><span class="lumen-hello-av"></span>';
+            const text = badge.querySelector('.lumen-hello-text');
+            const av = badge.querySelector('.lumen-hello-av');
+            document.body.appendChild(badge);
+            if (window.ResizeObserver) new ResizeObserver(() => {
+                const w = badge.offsetWidth;
+                if (w) document.documentElement.style.setProperty('--lumen-hello-space', (w + 16 + 12) + 'px');
+            }).observe(badge);
+
+            const dlg = document.createElement('div');
+            dlg.id = 'lumenSignIn';
+            dlg.hidden = true;
+            dlg.setAttribute('role', 'dialog');
+            dlg.setAttribute('aria-modal', 'true');
+            dlg.setAttribute('aria-labelledby', 'lsiTitle');
+            dlg.innerHTML = `
+                <form class="lsi-card" novalidate>
+                    <button type="button" class="lsi-close" aria-label="Close">&times;</button>
+                    <span class="lumen-hello-av">${BLANK_PFP}</span>
+                    <h2 id="lsiTitle">Sign in</h2>
+                    <p class="lsi-sub">to continue to Lumen</p>
+                    <input name="username" type="text" placeholder="Username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24">
+                    <input name="password" type="password" placeholder="Password" autocomplete="current-password">
+                    <div class="lsi-status" role="status" aria-live="polite"></div>
+                    <div class="lsi-actions">
+                        <button type="button" class="lsi-switch">Create account</button>
+                        <button type="submit" class="lsi-go">Sign in</button>
+                    </div>
+                </form>`;
+            document.body.appendChild(dlg);
+            const form = dlg.querySelector('form');
+            const title = dlg.querySelector('h2');
+            const status = dlg.querySelector('.lsi-status');
+            const switchBtn = dlg.querySelector('.lsi-switch');
+            const goBtn = dlg.querySelector('.lsi-go');
+            let mode = 'login', opener = null;
+
+            function setMode(m) {
+                mode = m;
+                title.textContent = m === 'login' ? 'Sign in' : 'Create your account';
+                switchBtn.textContent = m === 'login' ? 'Create account' : 'Sign in instead';
+                goBtn.textContent = m === 'login' ? 'Sign in' : 'Create account';
+                form.password.autocomplete = m === 'login' ? 'current-password' : 'new-password';
+                form.username.placeholder = m === 'login' ? 'Username' : 'Pick a username';
+                status.textContent = '';
+                status.className = 'lsi-status';
+            }
+            function openSignIn() {
+                opener = document.activeElement;
+                setMode('login');
+                form.reset();
+                dlg.hidden = false;
+                setTimeout(() => form.username.focus(), 0);
+            }
+            function closeSignIn() {
+                if (dlg.hidden) return;
+                dlg.hidden = true;
+                form.password.value = '';
+                if (opener && opener.focus && document.contains(opener)) opener.focus();
+            }
+            window.openLumenSignIn = openSignIn;
+
+            switchBtn.addEventListener('click', () => { setMode(mode === 'login' ? 'signup' : 'login'); form.username.focus(); });
+            dlg.querySelector('.lsi-close').addEventListener('click', closeSignIn);
+            dlg.addEventListener('mousedown', e => { if (e.target === dlg) closeSignIn(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.hidden) { e.stopPropagation(); closeSignIn(); } }, true);
+            form.addEventListener('submit', async e => {
+                e.preventDefault();
+                if (!form.username.value.trim() || !form.password.value) {
+                    status.textContent = 'Enter your username and password.';
+                    status.className = 'lsi-status error';
+                    return;
+                }
+                goBtn.disabled = switchBtn.disabled = true;
+                status.textContent = mode === 'login' ? 'Signing in…' : 'Creating your account…';
+                status.className = 'lsi-status';
+                try {
+                    await lumenAuthenticate(mode, form.username.value, form.password.value);
+                    closeSignIn();
+                } catch (err) {
+                    status.textContent = err.message;
+                    status.className = 'lsi-status error';
+                }
+                goBtn.disabled = switchBtn.disabled = false;
+            });
+
+            function readSession() {
+                try {
+                    const s = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null');
+                    return s && s.token && s.user && s.user.username ? s.user : null;
+                } catch (e) { return null; }
+            }
+            let shown = undefined; // what the badge shows now: '' (signed out) or "<id>|<username>|<picture>"
+            let fadeTimers = [];
+            function sayHello(user) {
+                text.textContent = 'Hello, ' + user.username + '.';
+                badge.title = 'Signed in as ' + user.username;
+            }
+            function render(auto) {
+                const user = readSession();
+                const key = user ? [user.id, user.username, user.avatar || ''].join('|') : '';
+                if (key === shown) return;
+                const wasSignedOut = !shown;
+                shown = key;
+                fadeTimers.forEach(clearTimeout);
+                fadeTimers = [];
+                text.classList.remove('fade');
+                if (!user) {
+                    text.textContent = 'Hello, ';
+                    const link = document.createElement('a');
+                    link.href = '#';
+                    link.textContent = 'sign in';
+                    link.addEventListener('click', e => { e.preventDefault(); openSignIn(); });
+                    text.append(link, '.');
+                    badge.removeAttribute('title');
+                    av.style.backgroundImage = '';
+                    av.style.color = '';
+                    av.innerHTML = BLANK_PFP;
+                    return;
+                }
+                av.innerHTML = '';
+                applyChatAvatar(av, user.avatar || null, user.username);
+                if (auto && wasSignedOut) {
+                    text.textContent = 'Automatically signed in.';
+                    badge.title = 'Signed in as ' + user.username;
+                    fadeTimers.push(setTimeout(() => text.classList.add('fade'), 2200));
+                    fadeTimers.push(setTimeout(() => { sayHello(user); text.classList.remove('fade'); }, 2700));
+                } else {
+                    sayHello(user);
+                }
+            }
+
+            // Opening Lumen already signed in counts as automatic; so does a sign-in that arrives without you typing it
+            // (settings sync bringing it over from another link, or another tab).
+            render(true);
+            window.addEventListener('lumen-session', () => render(!lumenSigningIn));
+            window.addEventListener('lumen-friends', () => render(false));
+            setInterval(() => render(!lumenSigningIn), 2000);
+            // Check the saved sign-in with the server: if it was signed out there, the corner goes back to "sign in".
+            if (readSession()) getSupabase().auth.getSession().then(() => render(false)).catch(() => {});
+        })();
 
         /* ========== 12. WALLPAPER PICTURE PICKER, LOW DETAIL MODE & SHOP PROMO CODES ========== */
         (function initWallpaperAndLowDetail() {
