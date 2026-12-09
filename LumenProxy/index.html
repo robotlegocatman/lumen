@@ -4648,65 +4648,6 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     </div>
 
     <!-- PROFILE VIEW: your picture, banner and bio (saved to your chat account) -->
-    <div class="view" id="view-profile">
-        <div class="profile-shell">
-            <button type="button" class="shop-exit-btn" id="profileExitBtn" title="Leave your profile">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-                Exit Profile
-            </button>
-            <div class="profile-head">
-                <div>
-                    <h1>Your Profile</h1>
-                    <p>This is what people see when they click your name in chat.</p>
-                </div>
-                <button type="button" class="btn btn-ghost" id="profileShopBtn">Cosmetics in the Shop →</button>
-            </div>
-            <div class="profile-signin" id="profileSignIn" hidden>
-                <p>Sign in to Lumen Chat to set up your profile.</p>
-                <button type="button" class="btn btn-primary" id="profileSignInBtn">Go to Chat</button>
-            </div>
-            <div class="profile-layout" id="profileLayout" hidden>
-                <div class="profile-editor">
-                    <section class="profile-section">
-                        <h2>Profile picture</h2>
-                        <p class="profile-hint">PNG, JPEG, GIF or WebP. It's cropped to a square; GIFs stay animated (1 MB at most).</p>
-                        <div class="profile-row">
-                            <button type="button" class="btn btn-primary" id="profileAvatarBtn">Change picture</button>
-                            <button type="button" class="btn btn-secondary" id="profileAvatarClearBtn">Remove</button>
-                            <input type="file" id="profileAvatarInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-                        </div>
-                    </section>
-                    <section class="profile-section">
-                        <h2>Banner</h2>
-                        <p class="profile-hint">A picture across the top of your profile (cropped to 3:1; GIFs up to 3 MB), or just a color.</p>
-                        <div class="profile-row">
-                            <button type="button" class="btn btn-primary" id="profileBannerBtn">Change banner</button>
-                            <button type="button" class="btn btn-secondary" id="profileBannerClearBtn">Remove picture</button>
-                            <input type="file" id="profileBannerInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-                        </div>
-                        <div class="profile-row">
-                            <label class="profile-color"><input type="color" id="profileBannerColor" value="#5865f2"> Banner color</label>
-                            <button type="button" class="btn btn-ghost" id="profileBannerColorReset">Default</button>
-                        </div>
-                    </section>
-                    <section class="profile-section">
-                        <h2>About me</h2>
-                        <textarea id="profileBio" rows="4" placeholder="Say something about yourself"></textarea>
-                        <div class="profile-row profile-save-row">
-                            <span class="profile-count" id="profileBioCount">0 / 190</span>
-                            <span class="profile-status" id="profileStatus"></span>
-                            <button type="button" class="btn btn-primary" id="profileSaveBtn">Save</button>
-                        </div>
-                    </section>
-                </div>
-                <div class="profile-preview">
-                    <div class="profile-preview-label">Preview</div>
-                    <div id="profilePreview"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- COMMUNITY CHAT & ACCOUNT VIEW (SUPABASE) -->
     <div class="view" id="view-chat">
         <div class="chat-shell">
@@ -4736,11 +4677,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                             <span class="lux-pill" id="chatLuxBalance">✦ 100 Lux</span>
-                            <span style="display:flex;gap:4px;"><button type="button" class="btn btn-ghost" id="chatOpenProfileBtn" style="height:28px;padding:0 10px;font-size:0.75rem;">Profile</button><button type="button" class="btn btn-ghost" id="chatOpenShopBtn" style="height:28px;padding:0 10px;font-size:0.75rem;">Shop →</button></span>
-                        </div>
+                                                    </div>
                         <button type="button" class="lux-daily-btn" id="chatDailyBtn" style="width:100%;">Claim Daily +100 Lux</button>
                     </div>
-                    <button type="button" class="btn btn-secondary" id="chatSignOutBtn" style="height:34px;font-size:0.8rem;" hidden>Sign Out</button>
+                    <button type="button" class="btn btn-secondary" id="chatEditProfileBtn" style="height:34px;font-size:0.8rem;" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Edit profile</button>
                 </div>
 
                 <div class="chat-channels-label">Channels</div>
@@ -7162,6 +7102,8 @@ if (!consoleBody) return;
         /* ========== 6. NAVIGATION, SHORTCUTS & VIEW SWITCHING ========== */
         let lumenCurrentView = 'home', lumenPreviousView = 'home';
         function setView(name) {
+            // Profile isn't a page any more: it's the profile menu (section 11d), over whatever is open.
+            if (name === 'profile') { if (window.openProfileMenu) window.openProfileMenu(); return; }
             if (name !== lumenCurrentView) { lumenPreviousView = lumenCurrentView; lumenCurrentView = name; }
             if (browserFrame.classList.contains('open')) closeBrowser();
             document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
@@ -7185,7 +7127,6 @@ if (!consoleBody) return;
             if (name === 'shop') {
                 if (typeof renderLuxShop === 'function') renderLuxShop();
             }
-            if (name === 'profile' && typeof renderProfilePage === 'function') renderProfilePage();
             if (name === 'chat') {
                 if (typeof renderLuxShop === 'function') renderLuxShop();
                 initSupabaseChat();
@@ -8216,7 +8157,7 @@ if (!consoleBody) return;
             if (typeof sbUser !== 'undefined' && sbUser && typeof getDisplayName === 'function') {
                 return getDisplayName(sbUser, typeof sbProfile !== 'undefined' ? sbProfile : null);
             }
-            try { const s = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); if (s && s.user && s.user.username) return s.user.username; } catch (e) { }
+            try { const s = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); if (s && s.user && s.user.username) return shownName(s.user); } catch (e) { }
             return 'LumenUser';
         }
 
@@ -8471,8 +8412,8 @@ if (!consoleBody) return;
             try { session = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null'); } catch (e) {}
             const channels = new Set();
 
-            const asUser = u => u ? { id: u.id, email: u.username.toLowerCase() + '@users.lumen.app', user_metadata: { username: u.username } } : null;
-            const asProfile = u => u ? { id: u.id, username: u.username } : null;
+            const asUser = u => u ? { id: u.id, email: u.username.toLowerCase() + '@users.lumen.app', user_metadata: { username: u.username, displayName: u.displayName || null } } : null;
+            const asProfile = u => u ? { id: u.id, username: u.username, displayName: u.displayName || null } : null;
             const nameFromEmail = email => String(email || '').split('@')[0];
             const err = message => ({ message: message || 'Could not reach the chat server.' });
 
@@ -8679,7 +8620,15 @@ if (!consoleBody) return;
                 },
                 setBanner: blob => lumen.sendBytes('banner', blob),
                 clearBanner: () => api('banner/clear', { method: 'POST', body: {} }),
-                editProfile: body => api('profile/edit', { method: 'POST', body }),
+                async editProfile(body) {
+                    const r = await api('profile/edit', { method: 'POST', body });
+                    if (r.data && session && 'displayName' in r.data && (session.user.displayName || null) !== r.data.displayName) {
+                        session.user.displayName = r.data.displayName;
+                        save(session);
+                        if (typeof updateChatUserUI === 'function' && typeof sbUser !== 'undefined' && sbUser) updateChatUserUI();
+                    }
+                    return r;
+                },
                 profile: id => api('profile?id=' + encodeURIComponent(id)),
                 // A call: one WebSocket to the server, which passes connection messages between the people in it.
                 async openCall(partyId, state, onEvent) {
@@ -8818,6 +8767,12 @@ if (!consoleBody) return;
 
         // Profile pictures: the picture if there is one, otherwise the first letter.
         // These run while the page is still starting (the shop draws early), so they read the saved sign-in directly.
+        // The name to show for someone: their display name if they've set one, else their username. Works for the
+        // server's shapes (displayName on accounts and profiles, display_name on messages and mentions).
+        function shownName(x) {
+            if (!x) return 'Member';
+            return x.displayName || x.display_name || x.username || 'Member';
+        }
         function myChatAvatarKey() {
             try { const s = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); return (s && s.user && s.user.avatar) || null; } catch (e) { return null; }
         }
@@ -8988,7 +8943,7 @@ if (!consoleBody) return;
             }
             const av = document.createElement('div');
             av.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
-            applyChatAvatar(av, p.avatar, p.username);
+            applyChatAvatar(av, p.avatar, shownName(p));
             wrap.appendChild(av);
             top.appendChild(wrap);
 
@@ -8998,7 +8953,7 @@ if (!consoleBody) return;
             nameRow.className = 'pf-name-row';
             const nameClass = 'pf-name' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
-            nameRow.innerHTML = `<span class="${nameClass}">${escapeHtml(p.username || 'Member')}</span>${profileRoleBadge(p)}${tagHtml}`;
+            nameRow.innerHTML = `<span class="${nameClass}">${escapeHtml(shownName(p))}</span>${profileRoleBadge(p)}${tagHtml}`;
 
             const box = document.createElement('div');
             box.className = 'pf-box';
@@ -9011,8 +8966,8 @@ if (!consoleBody) return;
                 const edit = document.createElement('button');
                 edit.type = 'button';
                 edit.className = 'btn btn-secondary pf-edit-btn';
-                edit.textContent = 'Edit profile';
-                edit.addEventListener('click', () => { closeProfileCard(); setView('profile'); });
+                edit.innerHTML = (window.LUMEN_PENCIL_SVG || '') + '<span>Edit profile</span>';
+                edit.addEventListener('click', () => { closeProfileCard(); window.openProfileMenu(); });
                 body.appendChild(edit);
             }
             card.append(banner, top, body);
@@ -9068,70 +9023,6 @@ if (!consoleBody) return;
         window.addEventListener('resize', () => closeProfileCard());
         document.getElementById('chatFeed')?.addEventListener('scroll', () => closeProfileCard(), { passive: true });
 
-        // ---- The Profile page ----
-        let profileMine = null; // your saved profile from the server
-        const profileEl = id => document.getElementById(id);
-
-        function profileDraft() {
-            const me = getSupabase().lumen.user() || {};
-            const color = profileEl('profileBannerColor').dataset.unset === '1' ? null : profileEl('profileBannerColor').value;
-            return { ...(profileMine || {}), id: me.id, username: me.username, role: me.role, roleName: profileMine && profileMine.roleName,
-                roleColor: profileMine && profileMine.roleColor, avatar: me.avatar || null,
-                bio: profileEl('profileBio').value, bannerColor: color };
-        }
-        function updateProfilePreview() {
-            const box = profileEl('profilePreview');
-            if (!box || !profileMine) return;
-            const bio = profileEl('profileBio');
-            const used = [...bio.value.trim()].length;
-            profileEl('profileBioCount').textContent = used + ' / 190';
-            profileEl('profileBioCount').classList.toggle('over', used > 190);
-            profileEl('profileSaveBtn').disabled = used > 190;
-            box.innerHTML = '';
-            box.appendChild(buildProfileCard(profileDraft(), { own: true }));
-            profileEl('profileAvatarClearBtn').disabled = !(getSupabase().lumen.user() || {}).avatar;
-            profileEl('profileBannerClearBtn').disabled = !profileMine.banner;
-        }
-        function profileStatus(text, kind) {
-            const el = profileEl('profileStatus');
-            if (!el) return;
-            el.textContent = text || '';
-            el.className = 'profile-status' + (kind ? ' ' + kind : '');
-        }
-        function profileDirty() {
-            if (!profileMine) return false;
-            const d = profileDraft();
-            return (d.bio || '').trim() !== (profileMine.bio || '') || (d.bannerColor || null) !== (profileMine.bannerColor || null);
-        }
-        function setProfileColorInput(color) {
-            const input = profileEl('profileBannerColor');
-            input.value = color || PROFILE_DEFAULT_COLOR;
-            input.dataset.unset = color ? '0' : '1';
-        }
-
-        async function renderProfilePage() {
-            const lumen = getSupabase().lumen;
-            const signedIn = lumen.signedIn();
-            profileEl('profileSignIn').hidden = signedIn;
-            profileEl('profileLayout').hidden = !signedIn;
-            if (!signedIn) return;
-            const me = lumen.user();
-            if (!profileMine || profileMine.id !== me.id) {
-                profileMine = { id: me.id, username: me.username, role: me.role, bio: '', bannerColor: null, banner: null };
-                profileEl('profileBio').value = '';
-                setProfileColorInput(null);
-            }
-            updateProfilePreview();
-            try {
-                const p = await loadProfile(me.id, true);
-                if (!p) return;
-                const keepEdits = profileDirty();
-                profileMine = p;
-                if (!keepEdits) { profileEl('profileBio').value = p.bio || ''; setProfileColorInput(p.bannerColor); }
-                updateProfilePreview();
-            } catch (e) { profileStatus(e.message, 'bad'); }
-        }
-
         // Crops a banner to 3:1 (at most 1500x500) before it's saved; GIFs stay as they are (animated).
         async function uploadBannerPicture(file) {
             let blob = file;
@@ -9154,87 +9045,10 @@ if (!consoleBody) return;
             return getSupabase().lumen.setBanner(blob);
         }
 
-        (function wireProfilePage() {
-            if (!profileEl('view-profile')) return;
-            const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
-            const changed = () => { profileStatus(profileDirty() ? 'Unsaved changes' : ''); updateProfilePreview(); };
-            profileEl('profileShopBtn').addEventListener('click', () => setView('shop'));
-            profileEl('profileSignInBtn').addEventListener('click', () => setView('chat'));
-            profileEl('profileBio').addEventListener('input', changed);
-            profileEl('profileBannerColor').addEventListener('input', () => { profileEl('profileBannerColor').dataset.unset = '0'; changed(); });
-            profileEl('profileBannerColorReset').addEventListener('click', () => { setProfileColorInput(null); changed(); });
-
-            profileEl('profileAvatarBtn').addEventListener('click', () => profileEl('profileAvatarInput').click());
-            profileEl('profileAvatarInput').addEventListener('change', async (e) => {
-                const file = e.target.files && e.target.files[0];
-                e.target.value = '';
-                if (!file) return;
-                const pic = await cropPicture(file, 'avatar');
-                if (!pic) return;
-                const btn = profileEl('profileAvatarBtn');
-                busy(btn, true, 'Uploading…');
-                const r = await uploadChatAvatar(pic);
-                busy(btn, false, 'Change picture');
-                profileStatus(r.error ? r.error.message : 'Profile picture saved.', r.error ? 'bad' : 'ok');
-                profileCache.delete((getSupabase().lumen.user() || {}).id);
-                updateProfilePreview();
-            });
-            profileEl('profileAvatarClearBtn').addEventListener('click', async () => {
-                const r = await getSupabase().lumen.clearAvatar();
-                profileStatus(r.error ? r.error.message : 'Profile picture removed.', r.error ? 'bad' : 'ok');
-                refreshMyChatAvatars();
-                if (typeof renderLuxShop === 'function') renderLuxShop();
-                if (typeof updateChatUserUI === 'function') updateChatUserUI();
-                profileCache.delete((getSupabase().lumen.user() || {}).id);
-                updateProfilePreview();
-            });
-
-            profileEl('profileBannerBtn').addEventListener('click', () => profileEl('profileBannerInput').click());
-            profileEl('profileBannerInput').addEventListener('change', async (e) => {
-                const file = e.target.files && e.target.files[0];
-                e.target.value = '';
-                if (!file) return;
-                const pic = await cropPicture(file, 'banner');
-                if (!pic) return;
-                const btn = profileEl('profileBannerBtn');
-                busy(btn, true, 'Uploading…');
-                const r = await uploadBannerPicture(pic);
-                busy(btn, false, 'Change banner');
-                if (r.error) return profileStatus(r.error.message, 'bad');
-                profileMine.banner = r.data.banner;
-                profileCache.delete(profileMine.id);
-                profileStatus('Banner saved.', 'ok');
-                updateProfilePreview();
-            });
-            profileEl('profileBannerClearBtn').addEventListener('click', async () => {
-                const r = await getSupabase().lumen.clearBanner();
-                if (r.error) return profileStatus(r.error.message, 'bad');
-                profileMine.banner = null;
-                profileCache.delete(profileMine.id);
-                profileStatus('Banner picture removed.', 'ok');
-                updateProfilePreview();
-            });
-
-            profileEl('profileSaveBtn').addEventListener('click', async () => {
-                const btn = profileEl('profileSaveBtn');
-                const d = profileDraft();
-                busy(btn, true, 'Saving…');
-                const r = await getSupabase().lumen.editProfile({ bio: d.bio, bannerColor: d.bannerColor });
-                busy(btn, false, 'Save');
-                if (r.error) return profileStatus(r.error.message, 'bad');
-                profileMine.bio = r.data.bio;
-                profileMine.bannerColor = r.data.bannerColor;
-                profileEl('profileBio').value = r.data.bio;
-                profileCache.delete(profileMine.id);
-                profileStatus('Saved.', 'ok');
-                updateProfilePreview();
-            });
-
+        (function wireShopExit() {
             const goBack = from => setView(lumenPreviousView && lumenPreviousView !== from ? lumenPreviousView : 'home');
-            profileEl('shopExitBtn')?.addEventListener('click', () => goBack('shop'));
-            profileEl('profileExitBtn')?.addEventListener('click', () => goBack('profile'));
-            profileEl('chatOpenProfileBtn')?.addEventListener('click', () => setView('profile'));
-            document.querySelector('.shop-preview-user')?.addEventListener('click', () => setView('profile'));
+            document.getElementById('shopExitBtn')?.addEventListener('click', () => goBack('shop'));
+            document.querySelector('.shop-preview-user')?.addEventListener('click', () => window.openProfileMenu && window.openProfileMenu());
         })();
 
         let sbClient = null;
@@ -9580,10 +9394,10 @@ if (!consoleBody) return;
             }
             const av = document.createElement('span');
             av.className = 'chat-reply-av';
-            applyChatAvatar(av, reply.avatar, reply.username);
+            applyChatAvatar(av, reply.avatar, shownName(reply));
             const name = document.createElement('span');
             name.className = 'chat-reply-name';
-            name.textContent = reply.username || 'Member';
+            name.textContent = shownName(reply);
             const text = document.createElement('span');
             text.className = 'chat-reply-text';
             text.textContent = reply.type === 'party' || reply.type === 'party_ended' ? 'started a call'
@@ -9593,7 +9407,7 @@ if (!consoleBody) return;
         // A message changed or went away: the replies to it on screen follow.
         function updateReplyRefs(id, row) {
             chatFeed.querySelectorAll(`.chat-reply-ref[data-ref-id="${id}"]`).forEach(ref => {
-                const reply = row ? { id: row.id, user_id: row.user_id, username: row.username, avatar: row.avatar,
+                const reply = row ? { id: row.id, user_id: row.user_id, username: row.username, display_name: row.display_name || null, avatar: row.avatar,
                     content: String(row.content || '').slice(0, 160), type: row.type, files: (row.attachments || []).length } : { id, missing: true };
                 fillReplyRef(ref, reply);
                 const msg = ref.closest('.chat-msg');
@@ -9779,7 +9593,7 @@ if (!consoleBody) return;
             if (typeof chatFeed !== 'undefined' && chatFeed) chatFeed.querySelectorAll('.chat-msg.replying').forEach(el => el.classList.remove('replying'));
             if (!bar) return;
             if (!row) { bar.hidden = true; bar.innerHTML = ''; return; }
-            bar.innerHTML = `<span>Replying to <b>${escapeHtml(row.username || 'Member')}</b></span><button type="button" title="Cancel reply" aria-label="Cancel reply">✕</button>`;
+            bar.innerHTML = `<span>Replying to <b>${escapeHtml(shownName(row))}</b></span><button type="button" title="Cancel reply" aria-label="Cancel reply">✕</button>`;
             bar.querySelector('button').addEventListener('click', () => setChatReply(null));
             bar.hidden = false;
             const el = chatFeed.querySelector(`.chat-msg[data-msg-id="${row.id}"]`);
@@ -9805,10 +9619,12 @@ if (!consoleBody) return;
             if (typeof profileCache !== 'undefined') profileCache.delete(u.id);
             chatFeed.querySelectorAll('.chat-msg').forEach(el => {
                 if (el.dataset.userId !== u.id || !el._row || el.classList.contains('editing')) return;
-                renderSingleMessage({ ...el._row, cosmetics: u.cosmetics || {}, avatar: u.avatar, role: u.role || el._row.role }, { replace: el });
+                renderSingleMessage({ ...el._row, cosmetics: u.cosmetics || {}, avatar: u.avatar, role: u.role || el._row.role,
+                    display_name: 'displayName' in u ? u.displayName : el._row.display_name }, { replace: el });
             });
             chatFeed.querySelectorAll('.chat-reply-ref').forEach(ref => {
-                if (ref._reply && ref._reply.user_id === u.id) fillReplyRef(ref, { ...ref._reply, avatar: u.avatar });
+                if (ref._reply && ref._reply.user_id === u.id) fillReplyRef(ref, { ...ref._reply, avatar: u.avatar,
+                    display_name: 'displayName' in u ? u.displayName : ref._reply.display_name });
             });
         });
 
@@ -10197,7 +10013,9 @@ if (!consoleBody) return;
         }
 
         function getDisplayName(user, profile) {
-            if (profile && profile.username) return profile.username;
+            const me = sbClient && sbClient.lumen && sbClient.lumen.user();
+            if (me && user && me.id === user.id) return shownName(me);
+            if (profile && profile.username) return shownName(profile);
             if (user && user.user_metadata && user.user_metadata.username) return user.user_metadata.username;
             if (user && user.email) return user.email.split('@')[0];
             return 'User';
@@ -10242,7 +10060,7 @@ if (!consoleBody) return;
             const tagEl = document.getElementById('chatUserTag');
             const nameEl = document.getElementById('chatUserName');
             const statusEl = document.getElementById('chatUserStatus');
-            const signOutBtn = document.getElementById('chatSignOutBtn');
+            const editBtn = document.getElementById('chatEditProfileBtn');
             const eq = (typeof getEquippedCosmetics === 'function') ? getEquippedCosmetics() : {};
 
             if (accEl) accEl.innerHTML = eq.accessory ? (eq.accessory.svg || '') : '';
@@ -10257,7 +10075,7 @@ if (!consoleBody) return;
                 statusEl.textContent = 'Online';
                 statusEl.classList.remove('offline');
                 statusEl.style.color = 'var(--success)';
-                signOutBtn.hidden = false;
+                editBtn.hidden = false;
                 chatAuthWrap.hidden = true;
                 chatRoomWrap.hidden = false;
             } else {
@@ -10268,7 +10086,7 @@ if (!consoleBody) return;
                 statusEl.textContent = 'Not signed in';
                 statusEl.classList.add('offline');
                 statusEl.style.color = 'var(--muted)';
-                signOutBtn.hidden = true;
+                editBtn.hidden = true;
                 chatAuthWrap.hidden = false;
                 chatRoomWrap.hidden = true;
             }
@@ -10748,7 +10566,8 @@ if (!consoleBody) return;
             await joinPartyCall(data.party_id, `${uname}'s Party`, sbUser.id);
         });
 
-        document.getElementById('chatSignOutBtn').addEventListener('click', async () => {
+        document.getElementById('chatEditProfileBtn').addEventListener('click', () => window.openProfileMenu());
+        async function lumenSignOut() {
             await leavePartyCall();
             const sb = getSupabase();
             if (sb) await sb.auth.signOut();
@@ -10759,7 +10578,7 @@ if (!consoleBody) return;
                 sbChannelSub = null;
             }
             updateChatUserUI();
-        });
+        }
 
         function escapeHtml(str) {
             return String(str).replace(/[&<>"']/g, m => ({
@@ -10839,7 +10658,7 @@ if (!consoleBody) return;
                 el.append(text.slice(last, start));
                 const pill = document.createElement('span');
                 pill.className = 'chat-mention' + (all ? ' all' : '') + (who && sbUser && who.id === sbUser.id ? ' me' : '');
-                pill.textContent = '@' + (all ? 'everyone' : who.username);
+                pill.textContent = '@' + (all ? 'everyone' : shownName(who));
                 if (who) {
                     pill.title = 'View profile';
                     pill.addEventListener('click', ev => { ev.stopPropagation(); openProfileCard(who.id, pill); });
@@ -10852,7 +10671,7 @@ if (!consoleBody) return;
         }
 
         function renderSingleMessage(row, opts = {}) {
-            const author = row.username || 'Member';
+            const author = shownName(row);
             const bodyText = row.content || '';
             const isOwn = sbUser && row.user_id === sbUser.id;
             const atMs = row.created_at ? Date.parse(row.created_at) : Date.now();
@@ -11207,10 +11026,15 @@ if (!consoleBody) return;
                     opt.setAttribute('role', 'option');
                     const av = document.createElement('span');
                     av.className = 'chat-mention-av';
-                    if (it.everyone) av.textContent = '@'; else applyChatAvatar(av, it.avatar, it.username);
+                    if (it.everyone) av.textContent = '@'; else applyChatAvatar(av, it.avatar, shownName(it));
                     const nm = document.createElement('span');
-                    nm.textContent = it.everyone ? '@everyone' : it.username;
+                    nm.textContent = it.everyone ? '@everyone' : shownName(it);
                     opt.append(av, nm);
+                    if (!it.everyone && it.displayName) {
+                        const un = document.createElement('small');
+                        un.textContent = '@' + it.username;
+                        opt.appendChild(un);
+                    }
                     if (it.everyone) {
                         const s = document.createElement('small');
                         s.textContent = 'Highlights it for everyone here';
@@ -11570,7 +11394,7 @@ if (!consoleBody) return;
             document.body.appendChild(badge);
             function activate(e) {
                 if (e) e.preventDefault();
-                if (readSession()) setView('profile');
+                if (readSession()) window.openProfileMenu();
                 else openSignIn();
             }
             badge.addEventListener('click', activate);
@@ -11585,11 +11409,11 @@ if (!consoleBody) return;
             let shown = undefined; // what the corner shows now: '' (signed out) or "<id>|<username>|<picture>"
             let fadeTimers = [];
             function sayHello(user) {
-                text.textContent = 'Hello, ' + user.username + '.';
+                text.textContent = 'Hello, ' + shownName(user) + '.';
             }
             function render(auto) {
                 const user = readSession();
-                const key = user ? [user.id, user.username, user.avatar || ''].join('|') : '';
+                const key = user ? [user.id, user.username, user.displayName || '', user.avatar || ''].join('|') : '';
                 if (key === shown) return;
                 const wasSignedOut = !shown;
                 shown = key;
@@ -11610,10 +11434,10 @@ if (!consoleBody) return;
                     av.innerHTML = BLANK_PFP;
                     return;
                 }
-                badge.title = 'Signed in as ' + user.username + ' — open your profile';
-                badge.setAttribute('aria-label', 'Signed in as ' + user.username + '. Open your profile');
+                badge.title = 'Signed in as ' + shownName(user) + ' — open your profile';
+                badge.setAttribute('aria-label', 'Signed in as ' + shownName(user) + '. Open your profile');
                 av.innerHTML = '';
-                applyChatAvatar(av, user.avatar || null, user.username);
+                applyChatAvatar(av, user.avatar || null, shownName(user));
                 if (auto && wasSignedOut) {
                     text.textContent = 'Automatically signed in.';
                     fadeTimers.push(setTimeout(() => text.classList.add('fade'), 2200));
@@ -11796,6 +11620,330 @@ if (!consoleBody) return;
                 img.src = url;
             });
         }
+
+        /* ========== 11d. PROFILE MENU ========== */
+        /* Your profile, edited in place: it looks like the card people see when they click you in chat. Click the
+         * banner or your picture to change them (the cropper opens first); click your display name to rename (saved
+         * when you click away or press Enter); the bio saves when you click away. The Shop and Sign out are here too.
+         * Opened by the Home screen's "Hello" corner, "Edit profile" on the chat sidebar and on your own profile card
+         * in chat, and the Profile button in the navigation rail. Signed out, those open the sign-in window instead. */
+        (function lumenProfileMenu() {
+            const PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+            const CAMERA = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+            window.LUMEN_PENCIL_SVG = PENCIL;
+            const st = document.createElement('style');
+            st.textContent = `
+                #lumenProfileMenu { position: fixed; inset: 0; z-index: 2147482990; display: flex; align-items: center; justify-content: center; padding: 16px;
+                    background: rgba(0, 0, 0, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: lsiIn 0.18s ease; }
+                #lumenProfileMenu[hidden] { display: none; }
+                #lumenProfileMenu .pf-card { max-width: 440px; position: relative; max-height: calc(100vh - 32px); overflow-y: auto; }
+                .lpm-close { position: absolute; top: 10px; right: 10px; z-index: 4; width: 32px; height: 32px; border-radius: 50%; border: 0;
+                    background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+                .lpm-close:hover { background: rgba(0, 0, 0, 0.75); }
+                .lpm-banner { position: relative; display: block; width: 100%; height: 150px; padding: 0; border: 0; cursor: pointer; font: inherit;
+                    background-size: cover; background-position: center; color: #fff; }
+                .lpm-hover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+                    background: rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.15s ease; font-size: 0.85rem; font-weight: 700;
+                    text-transform: uppercase; letter-spacing: 0.04em; border-radius: inherit; pointer-events: none; }
+                .lpm-banner:hover .lpm-hover, .lpm-banner:focus-visible .lpm-hover, .lpm-banner.empty .lpm-hover,
+                .lpm-avatar:hover .lpm-hover, .lpm-avatar:focus-visible .lpm-hover { opacity: 1; }
+                .lpm-banner.empty .lpm-hover { background: rgba(0, 0, 0, 0.22); }
+                .lpm-banner:hover.empty .lpm-hover { background: rgba(0, 0, 0, 0.45); }
+                #lumenProfileMenu .pf-top { height: 56px; }
+                #lumenProfileMenu .pf-top .lumen-pfp-wrap { top: -50px; }
+                .lpm-avatar { position: relative; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; display: block; }
+                .lpm-avatar .lpm-hover { flex-direction: column; gap: 2px; font-size: 0.62rem; border-radius: 50%; margin: 6px; }
+                .lpm-avatar .chat-avatar { width: 92px; height: 92px; }
+                .lpm-avatar:focus-visible, .lpm-banner:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; }
+                .lpm-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+                .lpm-name { min-width: 3ch; max-width: 100%; font-size: 1.3rem; font-weight: 800; outline: none; border-radius: 6px; padding: 1px 4px; margin-left: -4px;
+                    cursor: text; overflow-wrap: anywhere; }
+                .lpm-name:hover { background: rgba(255, 255, 255, 0.06); }
+                .lpm-name:focus { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.6); }
+                .lpm-name:empty::before { content: attr(data-placeholder); opacity: 0.45; }
+                .lpm-pencil { color: #b5bac1; display: inline-flex; cursor: pointer; }
+                .lpm-bio { width: 100%; box-sizing: border-box; min-height: 74px; resize: vertical; padding: 8px 10px; border-radius: 8px; font: inherit;
+                    font-size: 0.88rem; line-height: 1.4; color: #dbdee1; background: rgba(0, 0, 0, 0.25); border: 1px solid transparent; outline: none; }
+                .lpm-bio:hover { border-color: rgba(255, 255, 255, 0.12); }
+                .lpm-bio:focus { border-color: rgba(138, 180, 248, 0.7); }
+                .lpm-count { font-size: 0.72rem; color: #80848e; text-align: right; margin-top: 2px; }
+                .lpm-count.over { color: #f28b82; }
+                .lpm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.84rem; color: #dbdee1; }
+                .lpm-row input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; background: none; cursor: pointer; }
+                .lpm-link { background: none; border: 0; padding: 0; font: inherit; font-size: 0.8rem; color: #8ab4f8; cursor: pointer; }
+                .lpm-link:hover { text-decoration: underline; }
+                .lpm-link[hidden] { display: none; }
+                .lpm-status { min-height: 1.2em; font-size: 0.8rem; color: #b5bac1; }
+                .lpm-status.ok { color: #81c995; }
+                .lpm-status.bad { color: #f28b82; }
+                .lpm-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.08); margin-top: 2px; }
+                .lpm-foot .lpm-who { flex: 1; min-width: 0; font-size: 0.76rem; color: #80848e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .lpm-foot button { height: 34px; padding: 0 14px; border-radius: 8px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+                .lpm-shop { border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: #f2f3f5; }
+                .lpm-shop:hover { background: rgba(255, 255, 255, 0.12); }
+                .lpm-signout { border: 0; background: #da373c; color: #fff; }
+                .lpm-signout:hover { background: #a12828; }
+                .pf-edit-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+            `;
+            document.head.appendChild(st);
+
+            const menu = document.createElement('div');
+            menu.id = 'lumenProfileMenu';
+            menu.hidden = true;
+            menu.setAttribute('role', 'dialog');
+            menu.setAttribute('aria-modal', 'true');
+            menu.setAttribute('aria-label', 'Your profile');
+            menu.innerHTML = `
+                <div class="pf-card">
+                    <button type="button" class="lpm-close" aria-label="Close">&times;</button>
+                    <button type="button" class="lpm-banner pf-banner" title="Change banner"><span class="lpm-hover">${CAMERA}<span class="lpm-banner-label">Change banner</span></span></button>
+                    <div class="pf-top">
+                        <div class="lumen-pfp-wrap">
+                            <span class="lumen-pfp-acc"></span>
+                            <button type="button" class="lpm-avatar" title="Change profile picture"><div class="chat-avatar"></div><span class="lpm-hover">${CAMERA}<span>Change</span></span></button>
+                        </div>
+                    </div>
+                    <div class="pf-body">
+                        <div class="lpm-name-row">
+                            <span class="lpm-name" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Display name"></span>
+                            <span class="lpm-pencil" title="Change your display name">${PENCIL}</span>
+                            <span class="lpm-badges"></span>
+                        </div>
+                        <div class="pf-box">
+                            <div>
+                                <h3>About me</h3>
+                                <textarea class="lpm-bio" rows="3" maxlength="400" placeholder="Say something about yourself" aria-label="About me"></textarea>
+                                <div class="lpm-count">0 / 190</div>
+                            </div>
+                            <div>
+                                <h3>Banner color</h3>
+                                <div class="lpm-row">
+                                    <input type="color" class="lpm-color" aria-label="Banner color">
+                                    <button type="button" class="lpm-link lpm-color-reset">Default</button>
+                                    <button type="button" class="lpm-link lpm-banner-clear">Remove banner picture</button>
+                                    <button type="button" class="lpm-link lpm-avatar-clear">Remove profile picture</button>
+                                </div>
+                            </div>
+                            <div class="lpm-joined-wrap"><h3>Member since</h3><div class="pf-joined lpm-joined"></div></div>
+                        </div>
+                        <div class="lpm-status" role="status" aria-live="polite"></div>
+                        <div class="lpm-foot">
+                            <span class="lpm-who"></span>
+                            <button type="button" class="lpm-shop">Shop</button>
+                            <button type="button" class="lpm-signout">Sign out</button>
+                        </div>
+                    </div>
+                </div>
+                <input type="file" class="lpm-avatar-input" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+                <input type="file" class="lpm-banner-input" accept="image/png,image/jpeg,image/gif,image/webp" hidden>`;
+            document.body.appendChild(menu);
+            const $ = sel => menu.querySelector(sel);
+            const banner = $('.lpm-banner'), bannerLabel = $('.lpm-banner-label'), avatar = $('.lpm-avatar .chat-avatar');
+            const acc = $('.lumen-pfp-acc'), nameEl = $('.lpm-name'), badges = $('.lpm-badges'), bio = $('.lpm-bio'), count = $('.lpm-count');
+            const color = $('.lpm-color'), status = $('.lpm-status');
+            let mine = null; // your saved profile from the server
+            let opener = null;
+
+            function say(text, kind) { status.textContent = text || ''; status.className = 'lpm-status' + (kind ? ' ' + kind : ''); }
+            function me() { const l = getSupabase().lumen; return l.signedIn() ? l.user() : null; }
+
+            function paint() {
+                const u = me();
+                if (!u) return;
+                const p = { ...(mine || {}), id: u.id, username: u.username, displayName: u.displayName || null, avatar: u.avatar || null };
+                const eq = profileCosmetics(p, true);
+                const bannerUrl = chatFileUrl(p.banner);
+                banner.style.backgroundColor = p.bannerColor || PROFILE_DEFAULT_COLOR;
+                banner.style.backgroundImage = bannerUrl ? 'url("' + bannerUrl + '")' : '';
+                banner.classList.toggle('empty', !bannerUrl);
+                bannerLabel.textContent = bannerUrl ? 'Change banner' : 'Upload banner';
+                acc.innerHTML = eq.accessory ? (eq.accessory.svg || '') : '';
+                avatar.className = 'chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
+                applyChatAvatar(avatar, p.avatar, shownName(p));
+                // The bought name color and font apply to the display name here too.
+                nameEl.className = 'lpm-name' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
+                nameEl.dataset.placeholder = u.username;
+                if (document.activeElement !== nameEl) nameEl.textContent = u.displayName || u.username;
+                badges.innerHTML = profileRoleBadge({ role: u.role, roleName: p.roleName, roleColor: p.roleColor })
+                    + (eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '');
+                if (document.activeElement !== bio) bio.value = p.bio || '';
+                countBio();
+                color.value = p.bannerColor || PROFILE_DEFAULT_COLOR;
+                $('.lpm-color-reset').hidden = !p.bannerColor;
+                $('.lpm-banner-clear').hidden = !p.banner;
+                $('.lpm-avatar-clear').hidden = !p.avatar;
+                const joined = p.joined ? new Date(p.joined).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+                $('.lpm-joined').textContent = joined;
+                $('.lpm-joined-wrap').hidden = !joined;
+                $('.lpm-who').textContent = 'Signed in as @' + u.username;
+            }
+            function countBio() {
+                const used = [...bio.value.trim()].length;
+                count.textContent = used + ' / 190';
+                count.classList.toggle('over', used > 190);
+            }
+            async function refresh() {
+                const u = me();
+                if (!u) return;
+                try {
+                    const p = await loadProfile(u.id, true);
+                    if (p && me() && me().id === p.id) { mine = p; paint(); }
+                } catch (e) { say(e.message, 'bad'); }
+            }
+            function changed(id) {
+                profileCache.delete(id);
+                if (typeof renderLuxShop === 'function') renderLuxShop();
+                if (typeof updateChatUserUI === 'function') updateChatUserUI();
+            }
+
+            function openProfileMenu() {
+                const u = me();
+                if (!u) { if (window.openLumenSignIn) window.openLumenSignIn(); return; }
+                if (typeof closeProfileCard === 'function') closeProfileCard();
+                if (!mine || mine.id !== u.id) mine = { id: u.id, bio: '', bannerColor: null, banner: null };
+                opener = document.activeElement;
+                say('');
+                paint();
+                menu.hidden = false;
+                setTimeout(() => $('.lpm-close').focus(), 0);
+                refresh();
+            }
+            function closeProfileMenu() {
+                if (menu.hidden) return;
+                if (document.activeElement === nameEl || document.activeElement === bio) document.activeElement.blur(); // saves
+                menu.hidden = true;
+                if (opener && opener.focus && document.contains(opener)) opener.focus();
+            }
+            window.openProfileMenu = openProfileMenu;
+            window.closeProfileMenu = closeProfileMenu;
+
+            $('.lpm-close').addEventListener('click', closeProfileMenu);
+            menu.addEventListener('mousedown', e => { if (e.target === menu) closeProfileMenu(); });
+            document.addEventListener('keydown', e => {
+                if (e.key !== 'Escape' || menu.hidden || document.querySelector('.lcrop')) return;
+                if (document.activeElement === nameEl) return; // Escape there undoes the rename instead
+                e.stopPropagation();
+                closeProfileMenu();
+            }, true);
+
+            // Display name: click it (or the pencil), type, then click away or press Enter.
+            $('.lpm-pencil').addEventListener('click', () => {
+                nameEl.focus();
+                const r = document.createRange(); r.selectNodeContents(nameEl);
+                const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+            });
+            nameEl.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { e.preventDefault(); nameEl.blur(); }
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const u = me(); nameEl.textContent = u ? (u.displayName || u.username) : ''; nameEl.blur(); }
+            });
+            nameEl.addEventListener('input', () => {
+                const chars = [...nameEl.textContent.replace(/\n/g, ' ')];
+                if (chars.length > 32) { nameEl.textContent = chars.slice(0, 32).join(''); getSelection().collapse(nameEl, 1); say('Display names can be at most 32 characters.', 'bad'); }
+            });
+            nameEl.addEventListener('blur', async () => {
+                const u = me();
+                if (!u) return;
+                let next = nameEl.textContent.replace(/\s+/g, ' ').trim();
+                // Your username typed back in (or nothing) means no display name.
+                if (!next || next === u.username) next = '';
+                if (next === (u.displayName || '')) { nameEl.textContent = u.displayName || u.username; return; }
+                say('Saving…');
+                const r = await getSupabase().lumen.editProfile({ displayName: next || null });
+                if (r.error) { say(r.error.message, 'bad'); nameEl.textContent = u.displayName || u.username; return; }
+                say(r.data.displayName ? 'Display name saved.' : 'Display name removed: people see your username.', 'ok');
+                changed(u.id);
+                paint();
+            });
+
+            // About me: saved when you click away.
+            bio.addEventListener('input', countBio);
+            bio.addEventListener('blur', async () => {
+                const u = me();
+                if (!u || !mine) return;
+                const next = bio.value.trim();
+                if (next === (mine.bio || '')) return;
+                if ([...next].length > 190) return say('Your bio can be at most 190 characters.', 'bad');
+                say('Saving…');
+                const r = await getSupabase().lumen.editProfile({ bio: next });
+                if (r.error) return say(r.error.message, 'bad');
+                mine.bio = r.data.bio;
+                if (document.activeElement !== bio) bio.value = r.data.bio;
+                say('Bio saved.', 'ok');
+                changed(u.id);
+            });
+
+            // Banner color: saved when the color picker closes.
+            async function saveColor(value) {
+                const u = me();
+                if (!u || !mine) return;
+                say('Saving…');
+                const r = await getSupabase().lumen.editProfile({ bannerColor: value });
+                if (r.error) return say(r.error.message, 'bad');
+                mine.bannerColor = r.data.bannerColor;
+                say('Banner color saved.', 'ok');
+                changed(u.id);
+                paint();
+            }
+            color.addEventListener('input', () => { banner.style.backgroundColor = color.value; });
+            color.addEventListener('change', () => saveColor(color.value));
+            $('.lpm-color-reset').addEventListener('click', () => saveColor(null));
+
+            // Pictures: the banner and your picture are the buttons; the cropper opens before anything uploads.
+            const avatarInput = $('.lpm-avatar-input'), bannerInput = $('.lpm-banner-input');
+            $('.lpm-avatar').addEventListener('click', () => avatarInput.click());
+            banner.addEventListener('click', () => bannerInput.click());
+            avatarInput.addEventListener('change', async () => {
+                const file = avatarInput.files && avatarInput.files[0];
+                avatarInput.value = '';
+                if (!file) return;
+                const pic = await cropPicture(file, 'avatar');
+                if (!pic) return;
+                say('Uploading…');
+                const r = await uploadChatAvatar(pic);
+                say(r.error ? r.error.message : 'Profile picture saved.', r.error ? 'bad' : 'ok');
+                if (!r.error) changed(me().id);
+                paint();
+            });
+            bannerInput.addEventListener('change', async () => {
+                const file = bannerInput.files && bannerInput.files[0];
+                bannerInput.value = '';
+                if (!file) return;
+                const pic = await cropPicture(file, 'banner');
+                if (!pic) return;
+                say('Uploading…');
+                const r = await uploadBannerPicture(pic);
+                if (r.error) return say(r.error.message, 'bad');
+                mine.banner = r.data.banner;
+                say('Banner saved.', 'ok');
+                changed(me().id);
+                paint();
+            });
+            $('.lpm-avatar-clear').addEventListener('click', async () => {
+                const r = await getSupabase().lumen.clearAvatar();
+                say(r.error ? r.error.message : 'Profile picture removed.', r.error ? 'bad' : 'ok');
+                if (!r.error) { refreshMyChatAvatars(); changed(me().id); }
+                paint();
+            });
+            $('.lpm-banner-clear').addEventListener('click', async () => {
+                const r = await getSupabase().lumen.clearBanner();
+                if (r.error) return say(r.error.message, 'bad');
+                mine.banner = null;
+                say('Banner picture removed.', 'ok');
+                changed(me().id);
+                paint();
+            });
+
+            $('.lpm-shop').addEventListener('click', () => { closeProfileMenu(); setView('shop'); });
+            $('.lpm-signout').addEventListener('click', async () => {
+                closeProfileMenu();
+                await lumenSignOut();
+            });
+
+            // Signed out somewhere else (another tab, or by the server): close it.
+            window.addEventListener('lumen-session', () => { if (!menu.hidden) { if (!me()) closeProfileMenu(); else paint(); } });
+            // Cosmetics changed in the Shop: the menu shows them next time it paints.
+            window.addEventListener('lumen-friends', () => { if (!menu.hidden) paint(); });
+        })();
 
         /* ========== 12. WALLPAPER PICTURE PICKER, LOW DETAIL MODE & SHOP PROMO CODES ========== */
         (function initWallpaperAndLowDetail() {
@@ -12068,9 +12216,9 @@ if (!consoleBody) return;
                 if (!u) return;
                 document.querySelectorAll('.chat-channel-btn').forEach(b => b.classList.remove('active'));
                 currentChatRoom = getPrivateDmRoom(u.id, fr.id);
-                document.getElementById('chatChannelTitle').textContent = '@ ' + fr.username;
+                document.getElementById('chatChannelTitle').textContent = '@ ' + shownName(fr);
                 document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
-                document.getElementById('chatMessageInput').placeholder = 'Message @' + fr.username + '...';
+                document.getElementById('chatMessageInput').placeholder = 'Message @' + shownName(fr) + '...';
                 setChatComposer(true);
                 setChatAttach(true);
                 render();
@@ -12083,12 +12231,12 @@ if (!consoleBody) return;
                 if (!reqList || !dmList) return;
                 reqList.innerHTML = '';
                 dmList.innerHTML = '';
-                lists.incoming.forEach(r => reqList.appendChild(row('friend-req-item', r.username, r.avatar, [
+                lists.incoming.forEach(r => reqList.appendChild(row('friend-req-item', shownName(r), r.avatar, [
                     ['Accept', 'accept', 'Accept friend request', () => act('accept', { id: r.id })],
                     ['✕', 'decline', 'Decline', () => act('decline', { id: r.id })]
                 ])));
                 lists.outgoing.forEach(r => {
-                    const el = row('friend-req-item', r.username + ' · pending', r.avatar, [
+                    const el = row('friend-req-item', shownName(r) + ' · pending', r.avatar, [
                         ['✕', 'decline', 'Cancel request', () => act('cancel', { id: r.id })]
                     ]);
                     el.style.opacity = '0.75';
@@ -12096,9 +12244,9 @@ if (!consoleBody) return;
                 });
                 const u = me();
                 lists.friends.forEach(fr => {
-                    const el = row('friend-dm-item', '@ ' + fr.username, fr.avatar, [
+                    const el = row('friend-dm-item', '@ ' + shownName(fr), fr.avatar, [
                         ['Call', 'accept', 'Start Private Voice Call', () => openDm(fr, true)],
-                        ['✕', 'decline', 'Remove friend', () => { if (confirm('Remove ' + fr.username + ' from your friends?')) act('remove', { id: fr.id }); }]
+                        ['✕', 'decline', 'Remove friend', () => { if (confirm('Remove ' + shownName(fr) + ' from your friends?')) act('remove', { id: fr.id }); }]
                     ]);
                     if (u && currentChatRoom === getPrivateDmRoom(u.id, fr.id)) el.classList.add('active');
                     el.addEventListener('click', () => openDm(fr, false));
