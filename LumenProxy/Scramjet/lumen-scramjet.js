@@ -88,12 +88,40 @@
     var list = WISP_SERVERS.slice();
     try {
       var o = (localStorage.getItem(WISP_OVERRIDE_KEY) || '').trim();
-      if (/^wss?:\/\/.+\/$/.test(o)) list.unshift(o);
+      if (/^wss?:\/\/.+\/$/.test(o)) return o;
     } catch (e) {}
-    try { sessionStorage.removeItem('lumen_sj_wisp_ok'); } catch (e) {} // old builds reordered by this
-    for (var i = 0; i < list.length; i++) {
-      if (await probeWisp(list[i], 8000)) return list[i]; // one server, so give it time on slow networks
-      log('Wisp server unreachable, trying next: ' + list[i], 'warn');
+    try {
+      var rawCache = localStorage.getItem('lumen_sj_wisp_cache_v1');
+      if (rawCache) {
+        var parsed = JSON.parse(rawCache);
+        if (parsed && parsed.url && (Date.now() - parsed.ts) < 900000 && list.indexOf(parsed.url) !== -1) {
+          return parsed.url;
+        }
+      }
+    } catch (e) {}
+    if (list.length === 1) {
+      try { localStorage.setItem('lumen_sj_wisp_cache_v1', JSON.stringify({ url: list[0], ts: Date.now() })); } catch (e) {}
+      return list[0];
+    }
+    var picked = await new Promise(function (resolve) {
+      var settled = false, pending = list.length;
+      if (!pending) return resolve(null);
+      list.forEach(function (url) {
+        // All servers are tried at once and the first to answer wins, so a long limit costs nothing on fast
+        // networks; 1 s was too short for slow school networks (live Lumen waits 8 s).
+        probeWisp(url, 8000).then(function (ok) {
+          if (ok && !settled) {
+            settled = true;
+            resolve(url);
+            return;
+          }
+          if (--pending === 0 && !settled) resolve(null);
+        });
+      });
+    });
+    if (picked) {
+      try { localStorage.setItem('lumen_sj_wisp_cache_v1', JSON.stringify({ url: picked, ts: Date.now() })); } catch (e) {}
+      return picked;
     }
     throw new Error('The Wisp server (' + WISP_SERVERS[0] + ') is not responding right now.');
   }
@@ -111,7 +139,11 @@
     if (!transportPromise) {
       transportPromise = pickWisp()
         .then(function (w) { activeWisp = w; return makeTransport(w); })
-        .catch(function (e) { transportPromise = null; throw e; });
+        .catch(function (e) {
+          transportPromise = null;
+          try { localStorage.removeItem('lumen_sj_wisp_cache_v1'); } catch (err) {}
+          throw e;
+        });
     }
     return transportPromise;
   }
@@ -120,7 +152,7 @@
   // so files from hosts the network blocks (e.g. GitHub) still load.
   // At most WISP_MAX_ACTIVE requests at once (games can ask for dozens of files together), and
   // GET/HEAD requests retry a couple of times: a burst sometimes gets "Could not connect to server".
-  var WISP_MAX_ACTIVE = 10;
+  var WISP_MAX_ACTIVE = 48;
   var wispActive = 0, wispWaiting = [];
   function wispSlot() {
     if (wispActive < WISP_MAX_ACTIVE) { wispActive++; return Promise.resolve(); }
@@ -150,7 +182,7 @@
       } finally {
         wispRelease();
       }
-      await new Promise(function (r) { setTimeout(r, 400 * (i + 1)); });
+      await new Promise(function (r) { setTimeout(r, 150 * (i + 1)); });
     }
   }
 
@@ -176,21 +208,17 @@
   attachWispRelay();
 
   async function registerWorker() {
-    // Remove old Scramjet workers registered by the previous loader (wrong paths/scopes).
-    // Workers of other parts of the site (e.g. LumenOS's UV worker) are left alone.
     try {
-      var regs = await navigator.serviceWorker.getRegistrations();
-      for (var i = 0; i < regs.length; i++) {
-        var r = regs[i];
-        var script = (r.active || r.waiting || r.installing || {}).scriptURL || '';
-        if (script !== SW_URL && /scramjet/i.test(script)) await r.unregister();
+      var existing = await navigator.serviceWorker.getRegistration(SW_SCOPE);
+      if (existing && existing.active && existing.active.state === 'activated' && existing.active.scriptURL === SW_URL) {
+        return existing;
       }
     } catch (e) {}
 
-    var reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE, updateViaCache: 'none' });
+    var reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
     var until = Date.now() + 20000;
     while (!(reg.active && reg.active.state === 'activated') && Date.now() < until) {
-      await new Promise(function (r) { setTimeout(r, 50); });
+      await new Promise(function (r) { setTimeout(r, 5); });
     }
     if (!reg.active) throw new Error('Scramjet service worker did not activate.');
     return reg;
@@ -219,10 +247,12 @@
         }
         throw new Error('This browser has service workers turned off. A school or work device can block them; in Safari, Private Browsing and Lockdown Mode do too.');
       }
-      if (!global.$scramjet) await loadScript(new URL('scramjet.js', SJ_DIR).href);
+      var scriptJobs = [];
+      if (!global.$scramjet) scriptJobs.push(loadScript(new URL('scramjet.js', SJ_DIR).href));
       if (!global.$scramjetController || !global.$scramjetController.Controller) {
-        await loadScript(new URL('Controller/controller.api.js', SJ_DIR).href);
+        scriptJobs.push(loadScript(new URL('Controller/controller.api.js', SJ_DIR).href));
       }
+      if (scriptJobs.length) await Promise.all(scriptJobs);
 
       var results = await Promise.all([getTransport(), registerWorker()]);
       var transport = results[0];

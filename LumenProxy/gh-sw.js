@@ -12,7 +12,7 @@
 
 const PREFIX = new URL('./gh/', self.location.href).pathname;        // e.g. /LumenProxy/gh/
 const SJ_PREFIX = new URL('./sj/', self.location.href).pathname;     // Scramjet's scope: never ours
-const TIMEOUT_MS = 90000;
+const TIMEOUT_MS = 25000;
 
 const TYPES = {
   html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8',

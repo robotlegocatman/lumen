@@ -1,6 +1,6 @@
-# Lumen Proxy
+# LumenProxy Proxy
 
-Static proxy front-end (UV + Scramjet + libcurl) branded as **Lumen Proxy**.
+LumenProxy proxy front-end (UV + Scramjet + libcurl) branded as **LumenProxy Proxy**.
 
 ## Deploy
 Upload this whole folder to Workers / Netlify / Cloudflare Pages / GitHub Pages so that:
@@ -11,8 +11,8 @@ Upload this whole folder to Workers / Netlify / Cloudflare Pages / GitHub Pages 
 ## vs LumenOS
 | Product | What it is |
 |---------|------------|
-| **Lumen Proxy** | This package — browser/proxy workspace only |
+| **LumenProxy Proxy** | This package — browser/proxy workspace only |
 | **LumenOS** | Full desktop OS (dock, apps, wallpapers, boot, etc.) |
 
-Use **Lumen Proxy** when you only need the proxy UI.
+Use **LumenProxy Proxy** when you only need the proxy UI.
 Use **LumenOS** when you want the full OS shell (which can also open a browser app that uses `/uv/`).
