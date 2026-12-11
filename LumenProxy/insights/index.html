@@ -10,7 +10,9 @@
      the chat server (GET /~chat/insights; router/src/insights.js in robotlegocatman/singlefile), which reads
      Cloudflare's analytics with the CF_ANALYTICS_TOKEN secret and keeps each answer for a minute.
      Below them, visitors from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js), which needs the
-     GA_PROPERTY_ID and GA_SERVICE_KEY secrets; until they're added that part shows the setup steps. -->
+     GA_PROPERTY_ID and GA_SERVICE_KEY secrets; until they're added that part shows the setup steps.
+     "Chat storage and servers" (GET /~chat/insights/chat) shows how many custom servers there are and how much the chat's
+     file bucket (R2) holds, from Cloudflare's R2 numbers, or the chat server's own count when those can't be read. -->
 
 <style>
   :root {
@@ -57,6 +59,7 @@
   .state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .state svg { flex: none; }
   .tiles { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 20px; align-items: end; }
+  .tiles.top { align-items: start; }
   .workers { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
   .workers b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -198,6 +201,22 @@
       </section>
     </div>
   </div>
+
+  <section class="card" id="chatStats" hidden aria-labelledby="chatStatsTitle">
+    <h2 id="chatStatsTitle">Chat storage and servers <small id="chatStatsAt"></small></h2>
+    <div class="tiles top">
+      <div>
+        <div class="hero-label">Files stored in R2</div>
+        <div class="hero" id="r2Used">–</div>
+        <div class="hero-of" id="r2Of"></div>
+      </div>
+      <div><div class="tile-label">Files</div><div class="tile-value" id="r2Count">–</div><div class="tile-sub" id="r2When"></div></div>
+      <div><div class="tile-label">Custom servers</div><div class="tile-value" id="srvTotal">–</div><div class="tile-sub" id="srvNew"></div></div>
+      <div><div class="tile-label">People in servers</div><div class="tile-value" id="srvMembers">–</div><div class="tile-sub">memberships, all servers</div></div>
+    </div>
+    <div class="meter" id="r2Meter" role="meter" aria-valuemin="0" aria-label="R2 storage used of the free 10 GB"><i id="r2Fill" style="width:0"></i></div>
+    <p class="note" id="r2Note"></p>
+  </section>
 
   <!-- Visitors, from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js) -->
   <div id="ga" hidden>
@@ -474,6 +493,41 @@
     bars($('gaDevices'), asBars(g.devices, function (n) { return n.charAt(0).toUpperCase() + n.slice(1); }), false, 'users', none);
   }
 
+  // Bytes as MB or GB (1 GB = 1000 MB, like Cloudflare's limits).
+  function bytes(n) {
+    return n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 2) + ' MB' : n >= 1e3 ? Math.round(n / 1e3) + ' KB' : n + ' bytes';
+  }
+
+  function renderChat(c) {
+    var f = c.files, s = c.servers, pct = f.bytes / f.freeLimit;
+    $('chatStatsAt').textContent = 'updated ' + new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('r2Used').textContent = bytes(f.bytes);
+    $('r2Of').textContent = 'of ' + bytes(f.freeLimit) + ' free (' + (pct * 100).toFixed(pct < .1 ? 2 : 1) + '%)';
+    $('r2Count').textContent = fmt(f.objects);
+    $('r2When').textContent = f.source === 'cloudflare'
+      ? 'Cloudflare measured at ' + new Date(f.measuredAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : 'the chat server’s own count';
+    var meter = $('r2Meter');
+    meter.className = 'meter' + (f.bytes >= f.cap * .9 ? ' critical' : f.bytes >= f.cap * .7 ? ' warning' : '');
+    meter.setAttribute('aria-valuemax', f.freeLimit);
+    meter.setAttribute('aria-valuenow', f.bytes);
+    $('r2Fill').style.width = Math.min(100, pct * 100) + '%';
+    $('r2Note').textContent = 'Pictures, videos, profile pictures and banners sent in chat. Lumen stops taking new files at ' + bytes(f.cap)
+      + ', under R2’s ' + bytes(f.freeLimit) + ' free.' + (f.source === 'cloudflare' ? ' Cloudflare updates this about every 30 minutes.' : '');
+    $('srvTotal').textContent = fmt(s.total);
+    $('srvNew').textContent = fmt(s.today) + ' new today (UTC) · ' + fmt(s.week) + ' in 7 days';
+    $('srvMembers').textContent = fmt(s.members);
+    $('chatStats').hidden = false;
+  }
+
+  function loadChat() {
+    return api('insights/chat').then(renderChat).catch(function (e) {
+      $('chatStats').hidden = false;
+      $('r2Note').textContent = e.message;
+      $('r2Note').className = 'error';
+    });
+  }
+
   function loadGa() {
     return api('insights/ga').then(function (g) {
       $('ga').hidden = false;
@@ -492,6 +546,7 @@
   function load() {
     $('refresh').disabled = true;
     loadGa();
+    loadChat();
     return api('insights').then(function (d) {
       if (d.setup) { $('app').hidden = true; $('setup').hidden = false; return; }
       if (d.error) throw new Error(d.error);
