@@ -18,19 +18,24 @@
   var SW_URL = new URL('sj-sw.js', APP_DIR).href;
   var SW_SCOPE = new URL('sj/', APP_DIR).pathname; // e.g. /LumenProxy/sj/
 
-  // Lumen's own Wisp server, the only one used (no public backups).
+  // Lumen's own Wisp servers (no public backups). Users are spread across them by weight, roughly
+  // in proportion to each server's capacity: the Mac mini (~68 Mbps upload) gets 3 of every 5 users,
+  // the Oracle server (~50 Mbps) gets 2. If a user's server is down, they get the other one.
   // Wisp URLs must end with "/".
-  var WISP_SERVERS = [
-    'wss://wisp.moderncentral.net/wisp/'
+  var WISP_POOL = [
+    { url: 'wss://wisp.moderncentral.net/wisp/', weight: 3 },  // Mac mini
+    { url: 'wss://wisp2.moderncentral.net/wisp/', weight: 2 }  // Oracle Cloud
   ];
-  // The same server through the site itself (the router's /a/~w/ relay): first on a mirror, where the direct
-  // address may be blocked, and as a backup on our own domains.
+  var WISP_SERVERS = WISP_POOL.map(function (s) { return s.url; });
+  // The first server through the site itself (the router's /a/~w/ relay): first on a mirror, where the direct
+  // addresses may be blocked, and as a backup on our own domains.
+  var RELAY = null, RELAY_FIRST = false;
   (function () {
     var h = location.hostname;
     var relay = location.origin.replace(/^http/, 'ws') + '/a/~w/';
-    if (/\.(hf\.space|deno\.(net|dev))$/i.test(h)) WISP_SERVERS.unshift(relay);
+    if (/\.(hf\.space|deno\.(net|dev))$/i.test(h)) { RELAY = relay; RELAY_FIRST = true; WISP_SERVERS.unshift(relay); }
     else if (/(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|cloudfront\.net)$/i.test(h)
-      || document.querySelector('meta[name="lumen-host"][content="byod"]')) WISP_SERVERS.push(relay); // also someone else's domain on our router
+      || document.querySelector('meta[name="lumen-host"][content="byod"]')) { RELAY = relay; WISP_SERVERS.push(relay); } // also someone else's domain on our router
   })();
   var WISP_OVERRIDE_KEY = 'lumen_sj_wisp'; // optional: set to a wss://.../ URL to force a server
 
@@ -84,6 +89,20 @@
     });
   }
 
+  // The order to try servers in for this user: a weighted random order of WISP_POOL (so users spread
+  // out by weight), with the router relay first on a mirror or last everywhere else.
+  function preferenceOrder() {
+    var pool = WISP_POOL.slice(), order = [];
+    while (pool.length) {
+      var total = pool.reduce(function (n, s) { return n + s.weight; }, 0);
+      var r = Math.random() * total, i = 0;
+      while (i < pool.length - 1 && (r -= pool[i].weight) >= 0) i++;
+      order.push(pool.splice(i, 1)[0].url);
+    }
+    if (RELAY) { if (RELAY_FIRST) order.unshift(RELAY); else order.push(RELAY); }
+    return order;
+  }
+
   async function pickWisp() {
     var list = WISP_SERVERS.slice();
     try {
@@ -103,27 +122,33 @@
       try { localStorage.setItem('lumen_sj_wisp_cache_v1', JSON.stringify({ url: list[0], ts: Date.now() })); } catch (e) {}
       return list[0];
     }
+    var order = preferenceOrder();
     var picked = await new Promise(function (resolve) {
-      var settled = false, pending = list.length;
-      if (!pending) return resolve(null);
-      list.forEach(function (url) {
-        // All servers are tried at once and the first to answer wins, so a long limit costs nothing on fast
-        // networks; 1 s was too short for slow school networks (live Lumen waits 8 s).
-        probeWisp(url, 8000).then(function (ok) {
-          if (ok && !settled) {
-            settled = true;
-            resolve(url);
-            return;
-          }
-          if (--pending === 0 && !settled) resolve(null);
-        });
+      var state = order.map(function () { return 'pending'; });
+      var settled = false;
+      if (!order.length) return resolve(null);
+      // Take the most preferred server that is up. One further down the order is used only once every
+      // server above it has failed, so a down server never sends a user to the wrong one by accident.
+      function check() {
+        if (settled) return;
+        for (var i = 0; i < order.length; i++) {
+          if (state[i] === 'up') { settled = true; return resolve(order[i]); }
+          if (state[i] === 'pending') return; // wait for a more preferred server to answer
+        }
+        settled = true; resolve(null);       // every server failed
+      }
+      order.forEach(function (url, i) {
+        // All servers are tried at once, so a long limit costs nothing on fast networks and a down
+        // server doesn't make anyone wait twice; 1 s was too short for slow school networks
+        // (live Lumen waits 8 s).
+        probeWisp(url, 8000).then(function (ok) { state[i] = ok ? 'up' : 'down'; check(); });
       });
     });
     if (picked) {
       try { localStorage.setItem('lumen_sj_wisp_cache_v1', JSON.stringify({ url: picked, ts: Date.now() })); } catch (e) {}
       return picked;
     }
-    throw new Error('The Wisp server (' + WISP_SERVERS[0] + ') is not responding right now.');
+    throw new Error('None of the Wisp servers (' + WISP_SERVERS.join(', ') + ') are responding right now.');
   }
 
   async function makeTransport(wisp) {
