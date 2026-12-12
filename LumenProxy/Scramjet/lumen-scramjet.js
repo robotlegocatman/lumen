@@ -19,12 +19,13 @@
   var SW_SCOPE = new URL('sj/', APP_DIR).pathname; // e.g. /LumenProxy/sj/
 
   // Lumen's own Wisp servers (no public backups). Users are spread across them by weight, roughly
-  // in proportion to each server's capacity: the Mac mini (~68 Mbps upload) gets 3 of every 5 users,
-  // the Oracle server (~50 Mbps) gets 2. If a user's server is down, they get the other one.
+  // in proportion to each server's capacity. Measured through Wisp (2026-12-12): the Oracle server
+  // downloads at ~52-68 Mbps, the Mac mini at ~20-24 Mbps, so Oracle gets 3 of every 5 users and the
+  // Mac mini 2. If a user's server is down, they get the other one.
   // Wisp URLs must end with "/".
   var WISP_POOL = [
-    { url: 'wss://wisp.moderncentral.net/wisp/', weight: 3 },  // Mac mini
-    { url: 'wss://wisp2.moderncentral.net/wisp/', weight: 2 }  // Oracle Cloud
+    { url: 'wss://wisp.moderncentral.net/wisp/', weight: 2 },  // Mac mini
+    { url: 'wss://wisp2.moderncentral.net/wisp/', weight: 3 }  // Oracle Cloud
   ];
   var WISP_SERVERS = WISP_POOL.map(function (s) { return s.url; });
   // The first server through the site itself (the router's /a/~w/ relay): first on a mirror, where the direct
