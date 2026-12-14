@@ -152,12 +152,67 @@
     throw new Error('None of the Wisp servers (' + WISP_SERVERS.join(', ') + ') are responding right now.');
   }
 
-  async function makeTransport(wisp) {
-    var mod = await import(new URL('transport/index.mjs', SJ_DIR).href);
+  // `copy` loads a separate instance of the transport module: libcurl keeps one Wisp URL per instance,
+  // so a second server needs its own copy.
+  async function makeTransport(wisp, copy) {
+    var mod = await import(new URL('transport/index.mjs' + (copy ? '?copy=' + copy : ''), SJ_DIR).href);
     var LibcurlClient = mod.LibcurlClient || mod.default;
     var transport = new LibcurlClient({ wisp: wisp });
     await timeout(transport.init(), 30000, 'libcurl init'); // loads libcurl WASM + sets the Wisp URL
     return transport;
+  }
+
+  // YouTube answers the Oracle server (a datacenter IP) with "Sign in to confirm you're not a bot", but
+  // plays normally for the Mac mini. So YouTube's traffic goes out through the Mac mini even for users
+  // on Oracle; everything else stays on the user's own server. YouTube's video URLs only work from the
+  // IP that asked for them, so the site, its player API and the video files all take the same route.
+  // If the Mac mini can't be reached, YouTube stays on the user's server. A forced server
+  // (lumen_sj_wisp) is used for everything, YouTube included.
+  var YOUTUBE_WISP = WISP_POOL[0].url; // Mac mini
+  var YOUTUBE_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|googlevideo\.com|youtubei\.googleapis\.com|youtube\.googleapis\.com|jnn-pa\.googleapis\.com)$/i;
+  var ytTransport = null, ytPromise = null, ytFailedAt = 0;
+
+  function isForcedWisp() {
+    try { return /^wss?:\/\/.+\/$/.test((localStorage.getItem(WISP_OVERRIDE_KEY) || '').trim()); } catch (e) { return false; }
+  }
+
+  function getYoutubeTransport() {
+    if (ytTransport) return Promise.resolve(ytTransport);
+    if (Date.now() - ytFailedAt < 60000) return Promise.resolve(null); // retry the Mac mini after a minute
+    if (!ytPromise) {
+      ytPromise = probeWisp(YOUTUBE_WISP, 5000)
+        .then(function (up) {
+          if (!up) throw new Error('not reachable');
+          return makeTransport(YOUTUBE_WISP, 'youtube');
+        })
+        .then(function (t) { ytTransport = t; log('YouTube goes through ' + YOUTUBE_WISP, 'ok'); return t; })
+        .catch(function (e) {
+          ytFailedAt = Date.now();
+          log('YouTube stays on ' + activeWisp + ' (' + YOUTUBE_WISP + ': ' + (e && e.message) + ')', 'warn');
+          return null;
+        })
+        .then(function (t) { ytPromise = null; return t; });
+    }
+    return ytPromise;
+  }
+
+  // What Scramjet gets as its transport: the user's server, with YouTube hosts sent to YOUTUBE_WISP.
+  function routeYoutube(main) {
+    if (activeWisp === YOUTUBE_WISP || isForcedWisp()) return main;
+    return {
+      ready: true,
+      init: function () { return Promise.resolve(); },
+      session: main.session,
+      request: async function (remote, method, body, headers, signal) {
+        var t = YOUTUBE_HOSTS.test(remote.hostname) ? await getYoutubeTransport() : null;
+        return (t || main).request(remote, method, body, headers, signal);
+      },
+      // Sockets have to be opened straight away, so they use the YouTube route only once it is ready.
+      connect: function (url, protocols, requestHeaders, onopen, onmessage, onclose, onerror) {
+        var t = YOUTUBE_HOSTS.test(url.hostname) && ytTransport ? ytTransport : main;
+        return t.connect(url, protocols, requestHeaders, onopen, onmessage, onclose, onerror);
+      }
+    };
   }
 
   // One Wisp connection for the whole page: started by Scramjet or by wispFetch, whichever comes first.
@@ -288,7 +343,7 @@
       var Ctor = global.$scramjetController.Controller;
       var ctrl = new Ctor({
         serviceworker: registration.active,
-        transport: transport,
+        transport: routeYoutube(transport),
         config: {
           prefix: SW_SCOPE,
           scramjetPath: new URL('scramjet.js', SJ_DIR).pathname,
@@ -374,6 +429,7 @@
     go: go,
     decode: decode,
     getWisp: function () { return activeWisp; },
+    getYoutubeWisp: function () { return ytTransport ? YOUTUBE_WISP : null; }, // set once YouTube has been routed to the Mac mini
     probe: probeWisp,                       // (url, ms) -> Promise<boolean>
     pickWisp: pickWisp,                     // () -> Promise<wss url>, also used by Ultraviolet (uv/lumen-uv.js)
     wispFetch: wispFetch,                   // (url, opts) -> Promise<Response>, sent through the Wisp server
