@@ -4493,7 +4493,6 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             </form>
             <div class="home-sub-actions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
                 <button type="button" class="lh-blank-link" id="blankBtn">Open in About:Blank</button>
-                <button type="button" class="lh-blank-link" id="openWpGalleryBtn">Wallpapers &amp; Live OS</button>
                 <button type="button" class="lh-blank-link" id="quickWallpaperBtn">Upload Picture</button>
                 <button type="button" class="lh-blank-link" id="quickClearWallpaperBtn" style="display:none;">Reset Wallpaper</button>
                 <button type="button" class="lh-blank-link" id="lowDetailToggleBtn">Low Detail Mode: Off</button>
@@ -5361,21 +5360,25 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 if (fitCanvas()) {
                     ctx.clearRect(0, 0, w, h);
 
-                    const rx = w * (0.25 + Math.sin(t * 0.7) * 0.12);
-                    const ry = h * (0.32 + Math.cos(t * 0.5) * 0.08);
-                    const redGlow = ctx.createRadialGradient(rx, ry, 0, rx, ry, Math.max(w, h) * 0.52);
-                    redGlow.addColorStop(0, 'rgba(220, 38, 38, 0.22)');
-                    redGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                    ctx.fillStyle = redGlow;
-                    ctx.fillRect(0, 0, w, h);
+                    // Red and green glows and stars only in the Christmas season (or lumen_season_override = christmas).
+                    const xmas = document.documentElement.classList.contains('lumen-xmas-season');
+                    if (xmas) {
+                        const rx = w * (0.25 + Math.sin(t * 0.7) * 0.12);
+                        const ry = h * (0.32 + Math.cos(t * 0.5) * 0.08);
+                        const redGlow = ctx.createRadialGradient(rx, ry, 0, rx, ry, Math.max(w, h) * 0.52);
+                        redGlow.addColorStop(0, 'rgba(220, 38, 38, 0.22)');
+                        redGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = redGlow;
+                        ctx.fillRect(0, 0, w, h);
 
-                    const gx = w * (0.76 + Math.cos(t * 0.65) * 0.12);
-                    const gy = h * (0.38 + Math.sin(t * 0.55) * 0.08);
-                    const greenGlow = ctx.createRadialGradient(gx, gy, 0, gx, gy, Math.max(w, h) * 0.52);
-                    greenGlow.addColorStop(0, 'rgba(22, 163, 74, 0.22)');
-                    greenGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                    ctx.fillStyle = greenGlow;
-                    ctx.fillRect(0, 0, w, h);
+                        const gx = w * (0.76 + Math.cos(t * 0.65) * 0.12);
+                        const gy = h * (0.38 + Math.sin(t * 0.55) * 0.08);
+                        const greenGlow = ctx.createRadialGradient(gx, gy, 0, gx, gy, Math.max(w, h) * 0.52);
+                        greenGlow.addColorStop(0, 'rgba(22, 163, 74, 0.22)');
+                        greenGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = greenGlow;
+                        ctx.fillRect(0, 0, w, h);
+                    }
 
                     const rect = canvas.getBoundingClientRect();
                     const ox = rect.left, oy = rect.top;
@@ -5411,7 +5414,8 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         const fx = s.x - ox + s.dx;
                         const fy = s.y - oy + s.dy;
                         const a = s.alpha * (0.72 + 0.28 * Math.sin(s.twinkle));
-                        ctx.fillStyle = `rgba(${s.col.r}, ${s.col.g}, ${s.col.b}, ${a.toFixed(3)})`;
+                        const c = xmas ? s.col : xmasColors[0];
+                        ctx.fillStyle = `rgba(${c.r}, ${c.g}, ${c.b}, ${a.toFixed(3)})`;
                         ctx.beginPath();
                         ctx.arc(fx, fy, s.size, 0, Math.PI * 2);
                         ctx.fill();
@@ -13264,8 +13268,7 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
     100% { background-position: 0% 15%, 100% 25%, 50% 85%, 50% 50%; }
   }
 
-  #wallpaper,
-  body.theme-christmas #wallpaper {
+  #wallpaper {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
@@ -13273,6 +13276,10 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
     z-index: 0 !important;
     pointer-events: none !important;
     opacity: 1 !important;
+  }
+
+  /* Only with the Christmas theme (the season, or lumen_season_override = christmas). */
+  body.theme-christmas #wallpaper {
     background-color: #0b0e11 !important;
     background-image:
       radial-gradient(ellipse 72% 50% at 15% 22%, rgba(220, 38, 38, 0.48) 0%, transparent 66%),
@@ -13842,12 +13849,29 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
     padding-left: clamp(18px, 3vw, 32px) !important;
     padding-top: 76px !important;
   }
+
+  /* Out of season (or lumen_season_override = off): plain glass instead of red and green. */
+  html:not(.lumen-xmas-season) .lsi-card {
+    box-shadow:
+      0 28px 70px rgba(0, 0, 0, 0.62),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+  html:not(.lumen-xmas-season) .lsi-card .lumen-hello-av {
+    background: rgba(255, 255, 255, 0.12) !important;
+  }
+  html:not(.lumen-xmas-season) #view-home .lh-logo-bar {
+    background: linear-gradient(90deg, transparent, #ffffff, transparent) !important;
+  }
+  html:not(.lumen-xmas-season) .lsi-card .lsi-tab.active,
+  html:not(.lumen-xmas-season) #globalRail .lh-rail-items .lh-nav-item.active {
+    background: rgba(255, 255, 255, 0.16) !important;
+  }
 </style>
 
 <script>
 (function initXmasLoginAndCloseAnims() {
     document.body.classList.remove('sidebar-collapsed');
-    document.body.classList.add('theme-christmas');
+    // The Christmas look comes from applyWallpaper(), which follows the season and lumen_season_override.
 
     // Reliable capture-phase toggle for Sign In / Create Account tabs & button
     document.addEventListener('click', function (e) {
