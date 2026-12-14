@@ -4465,6 +4465,12 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <span class="engine-label-row"><span class="engine-status-dot is-active" id="railEngineStatusDot" title="Active"></span><span id="railEngineLabel">Scramjet</span></span>
             </span>
         </button>
+        <button type="button" class="wisp-ping-pill" id="wispPingPill" title="Wisp servers: ping and info" aria-haspopup="dialog" aria-expanded="false" aria-controls="wispInfoPanel">
+            <span class="wpp-text">
+                <span class="wpp-caption">Wisp ping <svg class="wpp-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg></span>
+                <span class="wpp-rows" id="wispPingRows"></span>
+            </span>
+        </button>
         <canvas id="spaceCanvas"></canvas>
 
         <div class="lh-center">
@@ -5211,7 +5217,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <input type="text" id="customWispInput" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" style="flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;">
                         <button type="button" class="btn btn-ghost" id="customWispSave" style="height:auto;padding:0 14px;">Save</button>
                     </div>
-                    <p class="form-hint" id="customWispHint">Use your own Wisp server for Scramjet. Leave empty to use Lumen's server.</p>
+                    <p class="form-hint" id="customWispHint">Use your own Wisp server for Scramjet. Leave empty to use Lumen's servers.</p>
                 </div>
 
                 <div class="form-group" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
@@ -13225,7 +13231,7 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
         <svg class="reo-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         <span>
             <span class="reo-name"><span class="engine-status-dot" data-dot-engine="scramjet"></span>Scramjet <span class="reo-tag">Recommended</span></span>
-            <span class="reo-desc" style="display:block">Best for YouTube, video and most sites. In our tests YouTube loaded and played on it, in Chrome and in Safari on iPhone. Uses the Lumen Wisp server (you can set your own in Settings > Other). The first launch takes a few seconds to start.</span>
+            <span class="reo-desc" style="display:block">Best for YouTube, video and most sites. In our tests YouTube loaded and played on it, in Chrome and in Safari on iPhone. Uses Lumen's two Wisp servers, with the other one as a backup (you can set your own in Settings > Other). The first launch takes a few seconds to start.</span>
         </span>
     </button>
     <button type="button" class="rail-engine-option" role="option" data-engine="uv" aria-selected="false">
@@ -17331,6 +17337,260 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
     });
     draw();
     setTimeout(refresh, 1500);
+})();
+</script>
+
+<style>
+  /* Wisp ping: next to the engine picker on the home page; opens an info panel about the servers */
+  /* Same look as the engine picker (#view-home .rail-engine-pill) */
+  #view-home .wisp-ping-pill {
+    position: absolute; left: 148px; bottom: 20px; margin: 0;
+    display: inline-flex; align-items: center; justify-content: flex-start; gap: 0;
+    height: auto; min-width: 132px; padding: 9px 15px; border-radius: 16px; text-align: left;
+    color: #f4f4f5; font-size: 0.72rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+    background: rgba(255, 255, 255, 0.055);
+    -webkit-backdrop-filter: blur(5px) saturate(145%); backdrop-filter: blur(5px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    transition: transform 0.24s var(--spring-pop, cubic-bezier(0.34, 1.56, 0.64, 1)), background 0.2s ease, border-color 0.2s ease;
+  }
+  #view-home .wisp-ping-pill:hover { transform: translate3d(0, -2px, 0) scale(1.03); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.48); }
+  body.theme-christmas #view-home .wisp-ping-pill { border-color: rgba(250, 204, 21, 0.3); }
+  .wisp-ping-pill .wpp-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; line-height: 1.15; }
+  .wisp-ping-pill .wpp-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 0.56rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(228, 228, 231, 0.55); }
+  .wisp-ping-pill .wpp-chevron { flex: 0 0 auto; width: 10px; height: 10px; transition: transform 0.2s ease; }
+  .wisp-ping-pill[aria-expanded="true"] .wpp-chevron { transform: rotate(180deg); }
+  .wisp-ping-pill .wpp-rows { display: inline-flex; align-items: center; gap: 12px; }
+  .wpp-item { display: inline-flex; align-items: center; gap: 7px; font-size: 0.7rem; font-weight: 700; }
+  .wpp-item .wpp-ms { font-variant-numeric: tabular-nums; }
+  .wpp-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: #71717a; }
+  .wpp-dot.good { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.85); }
+  .wpp-dot.ok   { background: #eab308; box-shadow: 0 0 8px rgba(234, 179, 8, 0.8); }
+  .wpp-dot.slow { background: #f97316; box-shadow: 0 0 8px rgba(249, 115, 22, 0.8); }
+  .wpp-dot.down { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.9); }
+  .wpp-you { font-size: 0.52rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 5px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+  .wisp-info-panel {
+    position: fixed; z-index: 12000; width: 340px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto;
+    padding: 14px 14px 12px; border-radius: 16px; background: rgba(18, 18, 24, 0.96); color: #e4e4e7;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    opacity: 0; transform: translateY(6px) scale(0.98); transform-origin: bottom left; pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease; font-size: 0.8rem; line-height: 1.45;
+  }
+  .wisp-info-panel.open { opacity: 1; transform: none; pointer-events: auto; }
+  body.theme-christmas .wisp-info-panel { background: rgba(30, 16, 22, 0.96); border-color: rgba(250, 204, 21, 0.38); }
+  .wisp-info-panel h3 { margin: 0 0 4px; font-size: 0.95rem; color: #fff; }
+  .wisp-info-panel .wip-intro { margin: 0 0 10px; color: rgba(228, 228, 231, 0.75); }
+  .wip-server { padding: 10px 11px; border-radius: 11px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.07); margin-bottom: 8px; }
+  .wip-server.is-yours { border-color: rgba(34, 197, 94, 0.45); }
+  .wip-head { display: flex; align-items: center; gap: 7px; font-weight: 700; color: #fff; }
+  .wip-head .wip-ping { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .wip-url { display: block; margin: 3px 0 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.68rem;
+    color: rgba(228, 228, 231, 0.6); word-break: break-all; }
+  .wip-facts { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; font-size: 0.74rem; color: rgba(228, 228, 231, 0.8); }
+  .wip-facts dt { color: rgba(228, 228, 231, 0.5); }
+  .wip-facts dd { margin: 0; }
+  .wisp-info-panel .wip-foot { margin: 6px 0 0; font-size: 0.72rem; color: rgba(228, 228, 231, 0.55); }
+</style>
+<div class="wisp-info-panel" id="wispInfoPanel" role="dialog" aria-label="Wisp servers"></div>
+<script>
+// ---- Wisp ping (home page): times a small request to each of Lumen's Wisp servers every few seconds while the
+// home page is showing, next to the engine picker. The servers' pages send no CORS headers, so it's a no-cors
+// request: the answer can't be read, but its round trip can be timed. The first request of each server also sets up
+// the connection, so it isn't shown. Click the pill for info about the servers. ----
+(function lumenWispPing() {
+    const pill = document.getElementById('wispPingPill');
+    const rowsEl = document.getElementById('wispPingRows');
+    const panel = document.getElementById('wispInfoPanel');
+    const home = document.getElementById('view-home');
+    if (!pill || !rowsEl || !panel || !home) return;
+
+    const SJ = window.LumenScramjet || {};
+    const ABOUT = {
+        'wisp.moderncentral.net':  { name: 'Mac mini', short: 'Mac', where: 'A Mac mini run by Lumen', speed: 'about 20–24 Mbps' },
+        'wisp2.moderncentral.net': { name: 'Oracle Cloud', short: 'Oracle', where: 'Oracle Cloud server in San Jose, California', speed: 'about 52–68 Mbps' }
+    };
+    const POOL = (SJ.POOL && SJ.POOL.length ? SJ.POOL : [
+        { url: 'wss://wisp.moderncentral.net/wisp/', weight: 2 },
+        { url: 'wss://wisp2.moderncentral.net/wisp/', weight: 3 }
+    ]);
+    const TOTAL = POOL.reduce((n, s) => n + (s.weight || 0), 0) || 1;
+    const servers = POOL.map((s, i) => {
+        let host = ''; try { host = new URL(s.url).host; } catch (e) {}
+        const about = ABOUT[host] || { name: 'Server ' + (i + 1), short: 'S' + (i + 1), where: '', speed: '' };
+        return { url: s.url, weight: s.weight, host, about,
+            pingUrl: s.url.replace(/^ws/, 'http').replace(/\/wisp\/?$/, '/'),
+            warm: false, last: null, down: false, history: [] };
+    });
+
+    const INTERVAL = 8000, TIMEOUT = 5000;
+    let timer = null, busy = false;
+
+    function grade(ms) { return ms == null ? 'down' : ms < 150 ? 'good' : ms < 300 ? 'ok' : 'slow'; }
+    function fmt(s) { return s.down ? 'offline' : s.last == null ? '…' : Math.round(s.last) + ' ms'; }
+    function avg(s) { return s.history.length ? Math.round(s.history.reduce((a, b) => a + b, 0) / s.history.length) : null; }
+
+    // Which server this browser's Scramjet uses: its own setting, the running one, or the one it picked recently.
+    function yours() {
+        try {
+            const o = (localStorage.getItem(SJ.OVERRIDE_KEY || 'lumen_sj_wisp') || '').trim();
+            if (o) return { custom: o };
+        } catch (e) {}
+        let u = null;
+        try { u = SJ.getWisp && SJ.getWisp(); } catch (e) {}
+        if (!u) try {
+            const c = JSON.parse(localStorage.getItem('lumen_sj_wisp_cache_v1') || 'null');
+            if (c && c.url && Date.now() - c.ts < 900000) u = c.url;
+        } catch (e) {}
+        return { url: u };
+    }
+
+    async function pingOnce(s) {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), TIMEOUT);
+        const t0 = performance.now();
+        try {
+            await fetch(s.pingUrl + '?lumen-ping=' + Date.now(), { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ctl.signal });
+            return performance.now() - t0;
+        } catch (e) { return null; }
+        finally { clearTimeout(to); }
+    }
+
+    async function pingServer(s) {
+        if (!s.warm) {                       // the first one also opens the connection: don't count it
+            const first = await pingOnce(s);
+            if (first == null) { s.down = true; s.last = null; return; }
+            s.warm = true;
+        }
+        const ms = await pingOnce(s);
+        if (ms == null) { s.down = true; s.last = null; s.warm = false; return; }
+        s.down = false; s.last = ms;
+        s.history.push(ms); if (s.history.length > 10) s.history.shift();
+    }
+
+    function drawPill() {
+        rowsEl.innerHTML = '';
+        servers.forEach(s => {
+            const item = document.createElement('span');
+            item.className = 'wpp-item';
+            item.title = s.about.name;
+            const dot = document.createElement('span');
+            dot.className = 'wpp-dot' + (s.down ? ' down' : s.last == null ? '' : ' ' + grade(s.last));
+            const ms = document.createElement('span');
+            ms.className = 'wpp-ms';
+            ms.textContent = s.about.short + ' ' + (s.down ? 'off' : s.last == null ? '…' : Math.round(s.last) + 'ms');
+            item.append(dot, ms);
+            rowsEl.append(item);
+        });
+        const parts = servers.map(s => s.about.name + ': ' + fmt(s));
+        pill.title = 'Wisp ping (click for info): ' + parts.join(', ');
+        pill.setAttribute('aria-label', 'Wisp servers. ' + parts.join('. ') + '. Click for info.');
+    }
+
+    function drawPanel() {
+        const y = yours();
+        const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+        panel.innerHTML = '';
+        panel.append(el('h3', null, 'Wisp servers'));
+        panel.append(el('p', 'wip-intro', 'Scramjet sends your browsing through a Wisp server. Lumen has two. Each visitor gets one, ' +
+            'shared out by speed, and keeps it for 15 minutes. If yours is down, Lumen switches to the other one by itself.'));
+        servers.forEach(s => {
+            const box = el('div', 'wip-server' + (!y.custom && y.url === s.url ? ' is-yours' : ''));
+            const head = el('div', 'wip-head');
+            const dot = el('span', 'wpp-dot' + (s.down ? ' down' : s.last == null ? '' : ' ' + grade(s.last)));
+            head.append(dot, el('span', null, s.about.name));
+            if (!y.custom && y.url === s.url) head.append(el('span', 'wpp-you', 'You'));
+            head.append(el('span', 'wip-ping', fmt(s)));
+            box.append(head, el('span', 'wip-url', s.url));
+            const dl = el('dl', 'wip-facts');
+            const fact = (k, v) => { if (v) dl.append(el('dt', null, k), el('dd', null, v)); };
+            fact('Server', s.about.where);
+            fact('Share', s.weight + ' of every ' + TOTAL + ' visitors');
+            fact('Speed', s.about.speed ? s.about.speed + ' (tested Dec 12)' : '');
+            const a = avg(s);
+            fact('Ping', s.down ? 'Not reachable from this network right now' : a == null ? 'Measuring…' : 'average ' + a + ' ms (last ' + s.history.length + (s.history.length === 1 ? ' ping)' : ' pings)'));
+            box.append(dl);
+            panel.append(box);
+        });
+        if (y.custom) panel.append(el('p', 'wip-foot', 'You set your own Wisp server in Settings > Other (' + y.custom + '), so Scramjet uses that instead.'));
+        panel.append(el('p', 'wip-foot', 'Ping is the time a small request takes to reach the server and come back, from your browser, every few seconds. ' +
+            'Under 150 ms is green, under 300 ms yellow, slower orange. If a server is blocked on your network, Lumen can still reach the Mac mini through this site.'));
+    }
+
+    function draw() { drawPill(); if (panel.classList.contains('open')) drawPanel(); }
+
+    function showing() { return !document.hidden && home.classList.contains('active'); }
+
+    async function tick() {
+        timer = null;
+        if (!showing()) return;              // started again by the view/visibility watchers below
+        if (!busy) {
+            busy = true;
+            try { await Promise.all(servers.map(pingServer)); } finally { busy = false; }
+            draw();
+        }
+        timer = setTimeout(tick, INTERVAL);
+    }
+    function start() { if (!timer && showing()) timer = setTimeout(tick, 0); }
+
+    // Line the pill up just right of the engine picker, whatever size that is on this screen; on a narrow screen,
+    // where it would run into the "Hello" pill in the other corner, stack it above the engine picker instead.
+    const enginePill = document.getElementById('railEnginePill');
+    const hello = document.getElementById('lumenHello');
+    function place() {
+        if (!enginePill) return;
+        const cs = getComputedStyle(enginePill);
+        if (cs.display === 'none' || cs.position !== 'absolute') { pill.style.left = ''; pill.style.bottom = ''; return; }
+        const bottom = parseFloat(cs.bottom) || 0;
+        let left = enginePill.offsetLeft + enginePill.offsetWidth + 8, stacked = false;
+        if (hello && hello.getClientRects().length && getComputedStyle(hello).visibility !== 'hidden') {
+            const hr = hello.getBoundingClientRect(), homeLeft = home.getBoundingClientRect().left;
+            const nearBottom = hr.bottom > innerHeight - bottom - enginePill.offsetHeight - 24;
+            if (nearBottom && homeLeft + left + pill.offsetWidth > hr.left - 8) stacked = true;
+        }
+        if (stacked) {
+            pill.style.left = enginePill.offsetLeft + 'px';
+            pill.style.bottom = (bottom + enginePill.offsetHeight + 8) + 'px';
+        } else {
+            pill.style.left = left + 'px';
+            pill.style.bottom = bottom + 'px';
+        }
+        pill.style.minHeight = enginePill.offsetHeight + 'px';
+    }
+
+    function placePanel() {
+        const r = pill.getBoundingClientRect();
+        const w = panel.offsetWidth, h = panel.offsetHeight;
+        let left = Math.min(r.left, innerWidth - w - 8);
+        let top = r.top - h - 8;
+        if (top < 8) top = Math.min(r.bottom + 8, innerHeight - h - 8);
+        panel.style.left = Math.max(8, left) + 'px';
+        panel.style.top = Math.max(8, top) + 'px';
+    }
+    function setOpen(open) {
+        if (open) { drawPanel(); panel.classList.add('open'); placePanel(); }
+        else panel.classList.remove('open');
+        pill.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    pill.addEventListener('click', e => { e.stopPropagation(); setOpen(!panel.classList.contains('open')); });
+    document.addEventListener('click', e => {
+        if (panel.classList.contains('open') && !panel.contains(e.target) && !pill.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && panel.classList.contains('open')) { setOpen(false); pill.focus({ preventScroll: true }); }
+    });
+    addEventListener('resize', () => { place(); if (panel.classList.contains('open')) placePanel(); });
+    document.addEventListener('visibilitychange', start);
+    new MutationObserver(() => { if (!home.classList.contains('active')) setOpen(false); start(); })
+        .observe(home, { attributes: true, attributeFilter: ['class'] });
+    if (enginePill) new ResizeObserver(place).observe(enginePill);
+    if (hello) new ResizeObserver(place).observe(hello);   // its width changes when you sign in
+
+    place();
+    drawPill();
+    setTimeout(() => { place(); start(); }, 1200);   // after the page's own start-up work (the Hello pill fades in then)
 })();
 </script>
 </body>

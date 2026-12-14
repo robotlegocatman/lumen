@@ -339,6 +339,7 @@
     wispFetch: wispFetch,                   // (url, opts) -> Promise<Response>, sent through the Wisp server
     started: function () { return !!controller; },
     DEFAULT_WISP: WISP_SERVERS[0],
+    POOL: WISP_POOL.map(function (s) { return { url: s.url, weight: s.weight }; }), // for the home page's Wisp ping
     OVERRIDE_KEY: WISP_OVERRIDE_KEY,
     SCOPE: SW_SCOPE
   };
