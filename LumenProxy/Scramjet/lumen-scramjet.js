@@ -306,8 +306,47 @@
     catch (e) { readyPromise = null; throw e; }
   }
 
+  // Proxied pages share this page's renderer process (same-origin iframe), and Chrome/Edge 158-160 crash
+  // the whole tab ("Aw, Snap" STATUS_BREAKPOINT, a CHECK in the compositor thread) when YouTube's watch page
+  // runs document.startViewTransition() there. The same YouTube page in a top-level tab is fine.
+  // View transitions are only an animation, so proxied pages get a stand-in that applies the DOM update
+  // without animating, the same way a browser does when it skips a transition.
+  function noViewTransitions(w) {
+    try {
+      var D = w && w.Document && w.Document.prototype;
+      if (!D || typeof D.startViewTransition !== 'function' || D.startViewTransition.__lumenNoVT) return;
+      var P = w.Promise;
+      var shim = function startViewTransition(arg) {
+        var update = typeof arg === 'function' ? arg : (arg && typeof arg.update === 'function' ? arg.update : null);
+        var doc = this;
+        var updateCallbackDone = P.resolve().then(function () { return update ? update.call(doc) : undefined; }).then(function () {});
+        var ready = updateCallbackDone.then(function () { throw new w.DOMException('Skipped ViewTransition', 'AbortError'); });
+        ready.catch(function () {});
+        var finished = updateCallbackDone.then(function () {});
+        finished.catch(function () {});
+        var types = new w.Set(arg && typeof arg === 'object' && arg.types ? arg.types : []);
+        return { updateCallbackDone: updateCallbackDone, ready: ready, finished: finished, types: types, skipTransition: function () {} };
+      };
+      shim.__lumenNoVT = true;
+      Object.defineProperty(D, 'startViewTransition', { value: shim, writable: true, configurable: true, enumerable: true });
+    } catch (e) {}
+  }
+
+  // Runs in every window the frame creates (the page and its own iframes) before the site's scripts.
+  function addFrameFixes(f) {
+    try {
+      var Plugin = (global.$scramjetController && global.$scramjetController.ManagedPlugin) ||
+        (global.$scramjet && global.$scramjet.Plugin);
+      if (!Plugin || !f.hooks || !f.hooks.init) { log('frame fixes not added: no plugin API', 'warn'); return; }
+      new Plugin('lumen-fixes', []).tap(f.hooks.init.pre, function (ctx) { noViewTransitions(ctx && ctx.window); });
+    } catch (e) { log('frame fixes not added: ' + (e && e.message), 'warn'); }
+  }
+
   function frameFor(c, iframe) {
-    if (!iframe.__lumenSjFrame) iframe.__lumenSjFrame = c.createFrame(iframe);
+    if (!iframe.__lumenSjFrame) {
+      iframe.__lumenSjFrame = c.createFrame(iframe);
+      addFrameFixes(iframe.__lumenSjFrame);
+    }
     return iframe.__lumenSjFrame;
   }
 
