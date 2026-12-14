@@ -4456,6 +4456,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
         </div>
 
     </aside>
+    <button type="button" id="lumenNavNotch" title="Show the menu" aria-label="Show the menu"><span class="lnn-hit"></span><span class="lnn-grip"></span></button>
 
     <!-- SPACE STARFIELD HOME VIEW (WHITE DOTS) -->
     <div class="view active" id="view-home">
@@ -7274,7 +7275,11 @@ function getLoadingDurationMs() { return 0; }
             // Profile isn't a page any more: it's the profile menu (section 11d), over whatever is open.
             if (name === 'profile') { if (window.openProfileMenu) window.openProfileMenu(); return; }
             if (name !== lumenCurrentView) { lumenPreviousView = lumenCurrentView; lumenCurrentView = name; }
-            if (browserFrame.classList.contains('open')) closeBrowser();
+            if (browserFrame.classList.contains('open')) {
+                // Picked from the menu over an open app: go to that page, not back to where the app was opened from.
+                window.__lumenAppReturnView = null;
+                closeBrowser();
+            }
             document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
             document.querySelectorAll('.lh-nav-item[data-view]').forEach(btn => {
                 btn.classList.toggle('active', btn.dataset.view === name);
@@ -17151,7 +17156,7 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
 <script>
 /* Cursor glow on the glass surfaces (mouse only; off in Low Detail Mode). */
 (function initGlassReveal() {
-    const SEL = '#globalRail, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill';
+    const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill';
     const NEAR = 140; // px: how close the cursor must be for an edge to start lighting up
     let x = -1e4, y = -1e4, raf = 0;
     function paint() {
@@ -17179,6 +17184,161 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
     }, { passive: true });
     document.documentElement.addEventListener('mouseleave', () => { x = y = -1e4; if (!raf) raf = requestAnimationFrame(paint); });
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true, capture: true });
+})();
+</script>
+<style id="lumen-nav-autohide">
+/* While an app is open (a browser tab, game or AI app in #browserFrame), the top nav island glides up out of the
+   way, then a small glass notch fades down from the top edge in its place. Hovering the notch (or tapping it on a
+   touch screen) glides the island back down; it slides away again shortly after the pointer leaves
+   (initNavAutoHide). The notch uses the same glass and cursor glow as the island and the home screen buttons. */
+:root {
+  --navhide-out: cubic-bezier(0.4, 0, 0.2, 1);    /* leaving: speeds up gently, no bounce */
+  --navhide-in: cubic-bezier(0.16, 1, 0.3, 1);    /* arriving: quick start, long soft landing */
+}
+
+/* The notch: always there, tucked above the top edge until an app is open. Its transitions are !important
+   because a site-wide button rule sets short !important transitions on every button. */
+#lumenNavNotch {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  width: 116px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-top: none;
+  border-radius: 0 0 14px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(5px) saturate(145%);
+  -webkit-backdrop-filter: blur(5px) saturate(145%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  z-index: 21001;
+  transform: translate3d(-50%, -115%, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  /* closing an app: gone quickly, no waiting */
+  transition: transform 0.28s var(--navhide-out), opacity 0.2s ease, visibility 0s linear 0.28s,
+              background 0.25s ease, border-color 0.25s ease !important;
+}
+/* An invisible, wider and taller hover area than the notch itself, so it's easy to find with the mouse. */
+#lumenNavNotch .lnn-hit {
+  position: absolute;
+  inset: 0 -28px -12px -28px;
+}
+/* The grip line in the middle of the notch. */
+#lumenNavNotch .lnn-grip {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 30px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.35);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* App open: the notch fades and glides down once the island has mostly gone. */
+body:has(#browserFrame.open:not(.closing)) #lumenNavNotch {
+  transform: translate3d(-50%, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 0.5s var(--navhide-in) 0.3s, opacity 0.4s ease 0.3s, visibility 0s linear 0s,
+              background 0.25s ease, border-color 0.25s ease !important;
+}
+body:has(#browserFrame.open:not(.closing)) #lumenNavNotch:hover,
+body:has(#browserFrame.open:not(.closing)) #lumenNavNotch:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+/* Island showing: the notch slips up out of sight but still counts as hover area, so moving from it down to the
+   island doesn't close anything. */
+body.lumen-nav-peek:has(#browserFrame.open:not(.closing)) #lumenNavNotch {
+  transform: translate3d(-50%, -115%, 0);
+  opacity: 0;
+  transition: transform 0.22s var(--navhide-out), opacity 0.16s ease, visibility 0s linear 0s,
+              background 0.25s ease, border-color 0.25s ease !important;
+}
+
+/* The island, hidden above the top edge while an app is open: it glides up and fades near the end. */
+body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail {
+  transform: translate3d(-50%, calc(-100% - 26px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: 21000 !important; /* above full-window apps (.app-mode is 20000) */
+  transition: transform 0.45s var(--navhide-out), opacity 0.3s ease 0.12s, background 0.25s ease,
+              border-color 0.25s ease, padding 0.45s var(--spring-fluid, ease) 0.12s !important;
+}
+/* Revealed (also when a keyboard user tabs into it): it glides down with a soft landing. */
+body.lumen-nav-peek:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail,
+body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
+  transform: translate3d(-50%, 0, 0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: transform 0.55s var(--navhide-in), opacity 0.25s ease, background 0.25s ease,
+              border-color 0.25s ease, padding 0.45s var(--spring-fluid, ease) 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail,
+  #lumenNavNotch, body:has(#browserFrame.open:not(.closing)) #lumenNavNotch { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+}
+</style>
+<script>
+/* Shows the top nav while the pointer is on the notch or the nav itself, and hides it a moment after it leaves
+   both. Touch screens: tapping the notch shows it; tapping anywhere else hides it. */
+(function initNavAutoHide() {
+    const notch = document.getElementById('lumenNavNotch');
+    const rail = document.getElementById('globalRail');
+    const frame = document.getElementById('browserFrame');
+    if (!notch || !rail || !frame) return;
+    const body = document.body;
+    let hideTimer = 0;
+    // The island's entrance animation (xmasIslandEnter) keeps holding its end position afterwards, and Chrome won't
+    // run a transition on a property an animation is holding, so the slides would jump. Let go of it once it has played.
+    const releaseEntrance = () => rail.style.setProperty('animation', 'none', 'important');
+    rail.addEventListener('animationend', e => { if (e.target === rail) releaseEntrance(); });
+    if (!rail.getAnimations().some(an => an.playState === 'running')) releaseEntrance();
+    function show() { clearTimeout(hideTimer); body.classList.add('lumen-nav-peek'); }
+    // Where the mouse last was in this page. The bar slides down after the mouse has left the notch, so a mouse
+    // resting where the bar ends up gets no "enter" event; hideSoon checks this position instead. Over a site's
+    // own frame (an iframe) this page gets no mouse events, so that counts as outside.
+    let lastX = -1, lastY = -1, overFrame = false;
+    document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { lastX = e.clientX; lastY = e.clientY; } }, { passive: true, capture: true });
+    document.addEventListener('pointerover', e => { overFrame = !!(e.target && e.target.tagName === 'IFRAME'); }, true);
+    document.documentElement.addEventListener('mouseleave', () => { lastX = lastY = -1; });
+    function pointerOnNav() {
+        if (overFrame || lastY < 0) return false;
+        const r = rail.getBoundingClientRect(), n = notch.getBoundingClientRect();
+        const bottom = (parseFloat(getComputedStyle(rail).top) || 14) + r.height + 6; // where the bar's bottom ends up
+        const onBar = lastY <= bottom && lastX >= r.left - 6 && lastX <= r.right + 6;
+        const onNotch = lastY <= n.bottom + 12 && lastX >= n.left - 28 && lastX <= n.right + 28;
+        return onBar || onNotch;
+    }
+    function hideSoon(ms) {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(function check() {
+            if (ms > 0 && pointerOnNav()) { hideTimer = setTimeout(check, 300); return; }
+            body.classList.remove('lumen-nav-peek');
+        }, ms);
+    }
+    [notch, rail].forEach(el => {
+        el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(); });
+        el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideSoon(450); });
+    });
+    notch.addEventListener('click', () => {
+        if (body.classList.contains('lumen-nav-peek')) hideSoon(0); else show();
+    });
+    document.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'mouse' && !rail.contains(e.target) && !notch.contains(e.target)) hideSoon(0);
+    }, true);
+    // Picking a page in the nav closes the app; start hidden again next time one opens.
+    new MutationObserver(() => {
+        if (!frame.classList.contains('open')) { clearTimeout(hideTimer); body.classList.remove('lumen-nav-peek'); }
+    }).observe(frame, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
 <style>
