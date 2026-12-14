@@ -336,6 +336,7 @@
     decode: decode,
     getWisp: function () { return activeWisp; },
     probe: probeWisp,                       // (url, ms) -> Promise<boolean>
+    pickWisp: pickWisp,                     // () -> Promise<wss url>, also used by Ultraviolet (uv/lumen-uv.js)
     wispFetch: wispFetch,                   // (url, opts) -> Promise<Response>, sent through the Wisp server
     started: function () { return !!controller; },
     DEFAULT_WISP: WISP_SERVERS[0],

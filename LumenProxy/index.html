@@ -5096,7 +5096,6 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
 
             <div class="settings-tabs" id="settingsTabs">
                 <button type="button" class="settings-tab active" data-tab="engine">Engine</button>
-                <button type="button" class="settings-tab" data-tab="wisp">Proxy Server</button>
                 <button type="button" class="settings-tab" data-tab="wallpaper">Wallpapers</button>
                 <button type="button" class="settings-tab" data-tab="cloaking">Cloaking</button>
                 <button type="button" class="settings-tab" data-tab="other">Other</button>
@@ -5109,7 +5108,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div class="engine-cards">
                         <button type="button" class="engine-card" data-engine="uv" id="engineUv">
                             <div class="engine-name">Ultraviolet</div>
-                            <div class="engine-desc">Outside proxy servers (Server 1 / 2)</div>
+                            <div class="engine-desc">Backup · same Lumen Wisp servers</div>
                         </button>
                         <button type="button" class="engine-card active" data-engine="scramjet" id="engineSj">
                             <div class="engine-name">Scramjet</div>
@@ -5273,9 +5272,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     <link rel="preload" href="Scramjet/Controller/controller.api.js" as="script">
     <link rel="modulepreload" href="Scramjet/transport/index.mjs">
     <link rel="preload" href="Scramjet/scramjet.wasm" as="fetch" crossorigin>
-    <script src="uv/uv.bundle.js"></script>
-    <script src="uv/uv.config.js"></script>
     <script src="Scramjet/lumen-scramjet.js"></script>
+    <!-- Ultraviolet v3 on Lumen's Wisp servers; loads its files only when Ultraviolet is used. -->
+    <script src="uv/lumen-uv.js"></script>
 
     <script>
         var sbUser = null;
@@ -7069,33 +7068,8 @@ function getLoadingDurationMs() { return 0; }
 
 
         /* ========== 5. SERVICE WORKER & ENGINE ROUTING ========== */
-        let swPromise = null;
-
-        async function registerSW() {
-            if (!('serviceWorker' in navigator)) throw new Error('Service workers not supported.');
-            const swPath = (self.__uv$config && self.__uv$config.sw) || '/uv/sw.js';
-            const existing = await navigator.serviceWorker.getRegistrations();
-            for (const r of existing) {
-                if (r.active && r.scope.includes('/uv')) return r;
-            }
-            const reg = await navigator.serviceWorker.register(swPath, { scope: '/uv/', updateViaCache: 'none' });
-            await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise(res => setTimeout(res, 5000))
-            ]);
-            return reg;
-        }
-
-        function startSWRegistration(force) {
-            if (swPromise && !force) return swPromise;
-            swPromise = registerSW().catch(err => {
-                log('SW note: ' + err.message, 'warn');
-                swPromise = null;
-            });
-            return swPromise;
-        }
-
-        startSWRegistration(false);
+        // Service workers: Scramjet (Scramjet/lumen-scramjet.js) and Ultraviolet (uv/lumen-uv.js) register their own,
+        // the first time each engine is used.
 
         /* ========== PROXY ENGINE ==========
            Server 1 (iboss):  https://iboss.b-cdn.net/p/https/example.com/
@@ -7213,7 +7187,8 @@ function getLoadingDurationMs() { return 0; }
                 try { href = t.iframe.contentWindow.location.href; } catch (e) { return; }
                 try { title = t.iframe.contentDocument.title || ''; } catch (e) {}
                 if (href === lastHref && title === lastTitle) return;
-                const real = window.LumenScramjet && window.LumenScramjet.decode(href);
+                const real = (window.LumenScramjet && window.LumenScramjet.decode(href))
+                    || (window.LumenUV && window.LumenUV.decode(href));
                 if (!real) return;
                 lastHref = href; lastTitle = title;
                 t.displayUrl = real;
@@ -7233,7 +7208,19 @@ function getLoadingDurationMs() { return 0; }
             }, 500);
         }
 
-        async function navigateWithEngine(targetUrl) {
+        // Ultraviolet's service worker (uv/sw.js) sends YouTube here, since it freezes on Ultraviolet:
+        // open it with Scramjet in the same tab.
+        window.addEventListener('message', (e) => {
+            if (e.origin !== location.origin || !e.data || e.data.type !== 'lumen-open-with-scramjet') return;
+            const url = String(e.data.url || '');
+            if (!/^https?:\/\//i.test(url)) return;
+            log('YouTube opens with Scramjet (it freezes on Ultraviolet): ' + url);
+            window.__lumenNavMode = 'fromBar';
+            navigateWithEngine(url, 'scramjet');
+        });
+
+        // engine: optional, 'scramjet' or 'uv' for this one page; otherwise the chosen engine.
+        async function navigateWithEngine(targetUrl, engine) {
             try {
                 const parsed = new URL(targetUrl);
                 parsed.hostname = parsed.hostname.toLowerCase();
@@ -7241,7 +7228,7 @@ function getLoadingDurationMs() { return 0; }
             } catch (e) {}
 
             showLoading('Launching', shortTitle(targetUrl) || targetUrl);
-            if (getEngine() === 'scramjet' && window.LumenScramjet) {
+            if ((engine || getEngine()) === 'scramjet' && window.LumenScramjet) {
                 const navMode = window.__lumenNavMode || 'fromHome';
                 window.__lumenNavMode = null;
                 try {
@@ -7265,22 +7252,19 @@ function getLoadingDurationMs() { return 0; }
                 }
                 return;
             }
+            // Ultraviolet, on Lumen's own Wisp servers (uv/lumen-uv.js).
+            const navMode = window.__lumenNavMode || 'fromHome';
+            window.__lumenNavMode = null;
             try {
-                const proxyUrl = buildProxyUrl(targetUrl);
-                if (!proxyUrl) throw new Error('Empty URL');
-                // Block opening the bare Server 2 host (must include encoded target path)
-                if (/bull33\.gcranjit\.com\.np\/xayi\/?$/i.test(proxyUrl.replace(/\/$/, '') + '/'.replace('//','/'))) {
-                    throw new Error('Proxy URL missing target');
-                }
-                if (/bull33\.gcranjit\.com\.np\/xayi\/?$/i.test(proxyUrl)) {
-                    throw new Error('Proxy URL missing target');
-                }
-                openInBrowser(proxyUrl, targetUrl, true, window.__lumenNavMode || 'fromHome');
-                window.__lumenNavMode = null;
+                if (!window.LumenUV) throw new Error('Ultraviolet did not load.');
+                await window.LumenUV.ensure();
+                openInBrowser(window.LumenUV.encode(targetUrl), targetUrl, true, navMode);
+                const t = getTab(activeTabId);
+                if (t) watchScramjetTab(t); // keeps the address bar and title in sync (works for both engines)
             } catch (err) {
                 hideLoading();
-                log('Navigation failed: ' + err.message, 'error');
-                alert('Navigation failed.');
+                log('Ultraviolet failed: ' + err.message, 'error');
+                alert('Ultraviolet could not start: ' + err.message);
             }
         }
 
@@ -7874,22 +7858,23 @@ function getLoadingDurationMs() { return 0; }
         /* Old Lumen AI chat UI removed — AI hub opens sites through the proxy */
 
         /* ========== 9. VM = browserling.com through proxy ========== */
-        function openBrowserlingVm() {
+        // Opened through Ultraviolet on Lumen's Wisp servers (uv/lumen-uv.js).
+        async function openBrowserlingVm() {
             const status = document.getElementById('vmStatus');
             const wrap = document.getElementById('vmFrameWrap');
             const frame = document.getElementById('vmFrame');
             if (!frame) return;
             try {
                 const target = 'https://www.browserling.com';
-                const proxyUrl = (typeof buildProxyUrl === 'function')
-                    ? buildProxyUrl(target)
-                    : null;
-                if (!proxyUrl) throw new Error('Proxy not ready');
+                if (!window.LumenUV) throw new Error('Ultraviolet did not load.');
+                if (status) status.textContent = 'Starting…';
+                await window.LumenUV.ensure();
                 frame.setAttribute('referrerpolicy', 'no-referrer');
-                frame.src = proxyUrl;
+                frame.src = window.LumenUV.encode(target);
                 if (wrap) wrap.classList.add('has-session');
                 if (status) status.textContent = 'Running';
             } catch (e) {
+                log('VM failed: ' + e.message, 'error');
                 if (status) status.textContent = 'Failed to open';
             }
         }
@@ -13242,7 +13227,7 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
         <svg class="reo-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         <span>
             <span class="reo-name"><span class="engine-status-dot" data-dot-engine="uv"></span>Ultraviolet</span>
-            <span class="reo-desc" style="display:block">A backup for simple sites if Scramjet won't open one. Uses outside proxy servers (Server 1 / 2). Not for YouTube: in our tests it stayed blank or kept loading.</span>
+            <span class="reo-desc" style="display:block">A backup if Scramjet won't open a site. Uses the same Lumen Wisp servers as Scramjet. YouTube froze on it in our tests, so YouTube opens with Scramjet instead.</span>
         </span>
     </button>
 </div>

@@ -1,55 +1,50 @@
-/* UV service worker entry – place at /uv/sw.js
- * Works with both older and newer Ultraviolet builds.
+/* Lumen Ultraviolet service worker (scope: uv/service/).
+ * Ultraviolet v3: requests go to bare-mux, which sends them over Lumen's Wisp servers.
  */
-try {
-  importScripts('uv.bundle.js');
-  importScripts('uv.config.js');
-} catch (e) {
-  console.error('[uv sw] failed to import bundle/config', e);
+importScripts('uv.bundle.js', 'uv.config.js', 'uv.sw.js');
+
+const uv = new UVServiceWorker();
+
+// YouTube freezes the whole Lumen tab on Ultraviolet (tested in Chrome, Dec 2026), so pages on it
+// are never loaded here: Lumen is asked to open them with Scramjet instead (see index.html).
+const SCRAMJET_ONLY = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+function realUrl(request) {
+    try {
+        const base = location.origin + __uv$config.prefix;
+        if (!request.url.startsWith(base)) return null;
+        return new URL(__uv$config.decodeUrl(request.url.slice(base.length)));
+    } catch (e) {
+        return null;
+    }
 }
 
-// Newer UV: uv.sw.js defines UVServiceWorker class only
-// Older UV: uv.sw.js may already set up fetch – import carefully
-try {
-  importScripts('uv.sw.js');
-} catch (e) {
-  console.error('[uv sw] failed to import uv.sw.js', e);
+// A small page that asks Lumen to open the address with Scramjet. When it is a Lumen tab itself
+// (its parent is the Lumen page), that happens right away; inside another site, it shows a link.
+function scramjetHandoff(url) {
+    const u = JSON.stringify(url).replace(/</g, '\\u003c');
+    const html = '<!doctype html><meta charset="utf-8"><title>Opening with Scramjet</title>' +
+        '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0f;color:#e5e7eb;font:15px system-ui,sans-serif">' +
+        '<div style="text-align:center;max-width:360px;padding:16px">YouTube doesn\'t work on Ultraviolet, so it opens with Scramjet.' +
+        '<br><br><a id="go" href="#" style="color:#93c5fd">Open with Scramjet</a></div>' +
+        '<script>var u=' + u + ';' +
+        'function ask(){try{top.postMessage({type:"lumen-open-with-scramjet",url:u},location.origin)}catch(e){}}' +
+        'document.getElementById("go").onclick=function(e){e.preventDefault();ask()};' +
+        'if(parent!==window&&parent===top)ask();</script>';
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
+self.addEventListener('fetch', (event) => {
+    if (!uv.route(event)) return;
+    if (event.request.mode === 'navigate') {
+        const real = realUrl(event.request);
+        if (real && SCRAMJET_ONLY.test(real.hostname)) {
+            event.respondWith(scramjetHandoff(real.href));
+            return;
+        }
+    }
+    event.respondWith(uv.fetch(event));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
-// Only attach fetch if we have UVServiceWorker and it isn't already handled
-try {
-  if (typeof UVServiceWorker === 'function') {
-    const uv = new UVServiceWorker();
-    self.addEventListener('fetch', (event) => {
-      event.respondWith(
-        (async () => {
-          try {
-            if (typeof uv.route === 'function') {
-              if (uv.route(event)) return await uv.fetch(event);
-              return await fetch(event.request);
-            }
-            return await uv.fetch(event);
-          } catch (err) {
-            console.error('[uv sw] fetch error', err);
-            return new Response('UV proxy error: ' + (err && err.message ? err.message : String(err)), {
-              status: 500,
-              headers: { 'Content-Type': 'text/plain' }
-            });
-          }
-        })()
-      );
-    });
-  } else {
-    console.error('[uv sw] UVServiceWorker is not defined – check uv.sw.js');
-  }
-} catch (e) {
-  console.error('[uv sw] setup failed', e);
-}

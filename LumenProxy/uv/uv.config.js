@@ -1,37 +1,29 @@
-// Ultraviolet config
-// Place at: /uv/uv.config.js
+/*global Ultraviolet*/
+/* Ultraviolet v3 config for Lumen.
+ * Paths follow wherever the uv/ folder is served from (e.g. /LumenProxy/uv/ or /uv/), so the same file
+ * works on every Lumen domain. This file runs in three places:
+ *  - the service worker (/…/uv/sw.js) and proxied pages (/…/uv/service/…): found from location
+ *  - the Lumen page itself: found from this script's own address
+ * Requests go out through bare-mux to Lumen's Wisp servers (set up by uv/lumen-uv.js).
+ */
+(function () {
+    var base = '/uv/';
+    try {
+        var p = self.location.pathname, i = p.indexOf('/uv/');
+        if (i !== -1) base = p.slice(0, i + 4);
+        else if (self.document && document.currentScript && document.currentScript.src) {
+            base = new URL('./', document.currentScript.src).pathname;
+        }
+    } catch (e) {}
 
-self.__uv$config = {
-    /**
-     * Proxy URL prefix (must stay under /uv/ for static hosts)
-     */
-    prefix: '/uv/service/',
-
-    /**
-     * Bare / Wisp server
-     * 1) Custom value from Settings (localStorage)
-     * 2) If Server 2 (local core) is selected → studynestlab Wisp
-     * 3) Public Bare fallback
-     */
-    bare: (function () {
-        try {
-            var custom = localStorage.getItem('staticProxy_wssServer');
-            if (custom && custom.trim()) {
-                return custom.trim();
-            }
-        } catch (e) {}
-
-
-        // Default public Bare – change in Settings if this one is down
-        return 'https://tomp.app/';
-    })(),
-
-    encodeUrl: Ultraviolet.codec.xor.encode,
-    decodeUrl: Ultraviolet.codec.xor.decode,
-
-    handler: '/uv/uv.handler.js',
-    client: '/uv/uv.client.js',
-    bundle: '/uv/uv.bundle.js',
-    config: '/uv/uv.config.js',
-    sw: '/uv/sw.js',
-};
+    self.__uv$config = {
+        prefix: base + 'service/',
+        encodeUrl: Ultraviolet.codec.xor.encode,
+        decodeUrl: Ultraviolet.codec.xor.decode,
+        handler: base + 'uv.handler.js',
+        client: base + 'uv.client.js',
+        bundle: base + 'uv.bundle.js',
+        config: base + 'uv.config.js',
+        sw: base + 'uv.sw.js'
+    };
+})();
