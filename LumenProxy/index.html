@@ -17341,6 +17341,523 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
     }).observe(frame, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
+<style id="lumen-ctx-menu-style">
+/* The right-click menu for pages in the browser and games (initLumenContextMenu). Its items are divs, not buttons,
+   so the site-wide button rules don't touch them. */
+#lumenCtxMenu {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483000;
+  min-width: 228px;
+  max-width: 340px;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 30, 36, 0.95);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #ececf1;
+  font: 500 13px/1.25 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.97);
+  transform-origin: var(--lcm-origin, top left);
+  transition: opacity 0.12s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.14s;
+}
+#lumenCtxMenu.open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.1s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
+}
+#lumenCtxMenu .lcm-item { display: flex; align-items: center; gap: 18px; padding: 7px 10px; border-radius: 7px; cursor: default; white-space: nowrap; }
+#lumenCtxMenu .lcm-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#lumenCtxMenu .lcm-key { opacity: 0.45; font-size: 12px; }
+#lumenCtxMenu .lcm-item:hover, #lumenCtxMenu .lcm-item.kb { background: rgba(255, 255, 255, 0.1); }
+#lumenCtxMenu .lcm-item.disabled { opacity: 0.38; pointer-events: none; }
+#lumenCtxMenu .lcm-sep { height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.1); }
+#lumenCtxToast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 2147483001;
+  max-width: min(520px, calc(100vw - 40px));
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(24, 24, 30, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  color: #ececf1;
+  font: 500 13px/1.3 'Inter', system-ui, sans-serif;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+#lumenCtxToast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { #lumenCtxMenu, #lumenCtxMenu.open, #lumenCtxToast { transition-duration: 0.01s; } }
+</style>
+<script>
+/* A Chrome-style right-click menu for pages open in the browser and games (the frames in #browserViews):
+   Back, Forward, Reload; Open link / image in new tab, Copy link / image address; Undo, Redo, Cut, Copy, Paste,
+   Select all; Search for the selected text; and Inspect, which opens Eruda (assets/eruda.js), a DevTools that runs
+   inside the page itself, for laptops where the browser's own DevTools are turned off.
+   When the page handles right-click itself (most games, or a site that blocks it), the menu stays out of the way;
+   Shift + right-click shows it anyway.
+   Proxied pages and games are on Lumen's own origin, so the listeners are added from here. The DOM methods used come
+   from this window, not the page's, so the proxy's patches inside the page don't change what they do. */
+(function initLumenContextMenu() {
+    const views = document.getElementById('browserViews');
+    const browserFrameEl = document.getElementById('browserFrame');
+    if (!views || !browserFrameEl) return;
+    const ERUDA_SRC = new URL('assets/eruda.js', location.href).href;
+    const XHTML = 'http://www.w3.org/1999/xhtml';
+    const getter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); return d && d.get; };
+    const setter = (proto, name) => { const d = Object.getOwnPropertyDescriptor(proto, name); return d && d.set; };
+    const nativeOn = EventTarget.prototype.addEventListener;
+    const on = (t, type, fn, opt) => { try { nativeOn.call(t, type, fn, opt); } catch (e) {} };
+    const aHref = getter(HTMLAnchorElement.prototype, 'href');
+    const areaHref = getter(HTMLAreaElement.prototype, 'href');
+    const imgSrc = getter(HTMLImageElement.prototype, 'currentSrc');
+    const ownerDoc = getter(Node.prototype, 'ownerDocument');
+    const frameWin = getter(HTMLIFrameElement.prototype, 'contentWindow');
+    const frameDoc = getter(HTMLIFrameElement.prototype, 'contentDocument');
+    const setText = setter(Node.prototype, 'textContent');
+    const setScriptSrc = setter(HTMLScriptElement.prototype, 'src');
+    const createEl = (doc, tag) => Document.prototype.createElement.call(doc, tag);
+    const appendTo = (parent, child) => Node.prototype.appendChild.call(parent, child);
+    const qsa = (doc, sel) => { try { return Array.from(Document.prototype.querySelectorAll.call(doc, sel)); } catch (e) { return []; } };
+
+    /* ---- Finding the pages: every frame in #browserViews, and same-origin frames inside them ---- */
+    const frameOf = new WeakMap();      // a page's document -> the iframe element showing it
+    const hookedDocs = new WeakSet();
+    const hookedFrames = new WeakSet();
+    function hookFrame(ifr) {
+        if (!hookedFrames.has(ifr)) { hookedFrames.add(ifr); on(ifr, 'load', () => hookDoc(ifr)); }
+        hookDoc(ifr);
+    }
+    function hookDoc(ifr) {
+        let doc = null, win = null;
+        try { doc = frameDoc.call(ifr); win = frameWin.call(ifr); } catch (e) { return; }
+        if (!doc || !win || hookedDocs.has(doc)) return;   // cross-origin, or already done
+        hookedDocs.add(doc);
+        frameOf.set(doc, ifr);
+        on(win, 'contextmenu', onContext, false);   // bubble phase, so the page's own handlers run first
+        on(win, 'pointerdown', closeMenu, true);
+        on(win, 'wheel', closeMenu, { capture: true, passive: true });
+        on(win, 'keydown', onKey, true);
+        on(doc, 'load', e => { const t = e.target; if (t && t.localName === 'iframe') hookFrame(t); }, true);
+        qsa(doc, 'iframe').forEach(hookFrame);
+    }
+    const scan = () => views.querySelectorAll('iframe').forEach(hookFrame);
+    new MutationObserver(scan).observe(views, { childList: true });
+    // A page that's still loading swaps its document before the load event, so look again now and then.
+    setInterval(() => { if (browserFrameEl.classList.contains('open')) scan(); }, 1500);
+    scan();
+
+    /* ---- The menu ---- */
+    const menu = document.createElement('div');
+    menu.id = 'lumenCtxMenu';
+    menu.setAttribute('role', 'menu');
+    document.body.appendChild(menu);
+    let shown = [];      // [{ el, item }] for keyboard use
+    let kb = -1;
+    let ctx = null;
+
+    function onContext(e) {
+        if (e.defaultPrevented && !e.shiftKey) return;   // the page uses right-click itself
+        const win = e.currentTarget;
+        let doc;
+        try { doc = win.document; } catch (er) { return; }
+        e.preventDefault();
+        let el = e.target;
+        if (el && el.nodeType !== 1) el = el.parentElement || null;
+        const edit = editableOf(el);
+        ctx = { win, doc, el, edit, link: linkOf(el), img: imageOf(el), sel: selectionOf(win, edit) };
+        openMenu(build(ctx), toTop(doc, e.clientX, e.clientY));
+    }
+
+    function isHtml(el, ...names) { return !!el && el.namespaceURI === XHTML && names.indexOf(el.localName) >= 0; }
+    function linkOf(el) {
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+            if (isHtml(n, 'a', 'area') && n.hasAttribute('href')) {
+                try { return resolve((n.localName === 'a' ? aHref : areaHref).call(n)); } catch (e) { return null; }
+            }
+        }
+        return null;
+    }
+    function imageOf(el) {
+        if (!isHtml(el, 'img')) return null;
+        try { return resolve(imgSrc.call(el)); } catch (e) { return null; }
+    }
+    const TEXT_INPUT = /^(text|search|url|tel|email|password|number)$/;
+    function editableOf(el) {
+        if (!el) return null;
+        if (isHtml(el, 'textarea') && !el.readOnly && !el.disabled) return el;
+        if (isHtml(el, 'input') && TEXT_INPUT.test(String(el.type || 'text').toLowerCase()) && !el.readOnly && !el.disabled) return el;
+        if (el.isContentEditable) return el;
+        return null;
+    }
+    const isField = el => isHtml(el, 'input', 'textarea');
+    function selectionOf(win, edit) {
+        if (isField(edit)) {
+            let start = null, end = null;
+            try { start = edit.selectionStart; end = edit.selectionEnd; } catch (e) {}   // number inputs have no selection
+            const text = start != null && end != null ? String(edit.value).slice(start, end) : '';
+            return { field: true, start, end, text };
+        }
+        let range = null, text = '';
+        try {
+            const s = win.getSelection();
+            if (s && s.rangeCount) { range = s.getRangeAt(0).cloneRange(); text = s.toString(); }
+        } catch (e) {}
+        return { field: false, range, text };
+    }
+
+    // A link or image address as the page sees it -> { real: site URL to open with the proxy, local: a Lumen page
+    // (a game), show: what "Copy ... address" copies }.
+    function resolve(raw) {
+        raw = String(raw || '');
+        if (!raw) return null;
+        let real = null;
+        try { real = (window.LumenScramjet && window.LumenScramjet.decode(raw)) || (window.LumenUV && window.LumenUV.decode(raw)) || null; } catch (e) {}
+        if (real) return { real, show: real };
+        let u;
+        try { u = new URL(raw); } catch (e) { return { show: raw }; }
+        if (u.origin === location.origin) {
+            const gh = u.pathname.match(/\/gh\/([^/]+)(\/.*)$/);   // a game file: gh/<host>/<path>
+            return { local: u.href, show: gh ? 'https://' + gh[1] + gh[2] + u.search : u.href };
+        }
+        if (u.protocol === 'http:' || u.protocol === 'https:') return { real: u.href, show: u.href };
+        return { show: raw };   // blob:, data:, mailto: and the like can only be copied
+    }
+
+    function searchEngine() {
+        try { if (typeof getSearchEngine === 'function') return getSearchEngine(); } catch (e) {}
+        return { name: 'Google', template: 'https://www.google.com/search?q=' };
+    }
+    function clip(text) {
+        const t = String(text).replace(/\s+/g, ' ').trim();
+        return t.length > 26 ? t.slice(0, 25) + '…' : t;
+    }
+
+    function build(c) {
+        const list = [];
+        const sep = () => { if (list.length && list[list.length - 1] !== '-') list.push('-'); };
+        if (c.link) {
+            list.push({ label: 'Open link in new tab', run: () => openNewTab(c.link), disabled: !(c.link.real || c.link.local) });
+            list.push({ label: 'Copy link address', run: () => copyText(c.link.show) });
+            sep();
+        }
+        if (c.img) {
+            list.push({ label: 'Open image in new tab', run: () => openNewTab(c.img), disabled: !(c.img.real || c.img.local) });
+            list.push({ label: 'Copy image address', run: () => copyText(c.img.show) });
+            sep();
+        }
+        if (c.edit) {
+            const secret = isHtml(c.edit, 'input') && String(c.edit.type).toLowerCase() === 'password';
+            const has = !!c.sel.text;
+            list.push({ label: 'Undo', key: 'Ctrl+Z', run: () => editCommand(c, 'undo') });
+            list.push({ label: 'Redo', key: 'Ctrl+Y', run: () => editCommand(c, 'redo') });
+            sep();
+            list.push({ label: 'Cut', key: 'Ctrl+X', run: () => cut(c), disabled: !has || secret });
+            list.push({ label: 'Copy', key: 'Ctrl+C', run: () => copyText(c.sel.text), disabled: !has || secret });
+            list.push({ label: 'Paste', key: 'Ctrl+V', run: () => paste(c) });
+            list.push({ label: 'Select all', key: 'Ctrl+A', run: () => selectAll(c) });
+            sep();
+        } else if (c.sel.text.trim()) {
+            const eng = searchEngine();
+            list.push({ label: 'Copy', key: 'Ctrl+C', run: () => copyText(c.sel.text) });
+            list.push({
+                label: 'Search ' + String(eng.name).replace(/\s*\(Default\)\s*/i, '') + ' for “' + clip(c.sel.text) + '”',
+                run: () => openNewTab({ real: eng.template + encodeURIComponent(c.sel.text.trim()) })
+            });
+            sep();
+        } else if (!c.link && !c.img) {
+            const nav = tabNavigation(c);
+            list.push({ label: 'Back', run: () => go(c, -1), disabled: nav ? !nav.canGoBack : false });
+            list.push({ label: 'Forward', run: () => go(c, 1), disabled: nav ? !nav.canGoForward : false });
+            list.push({ label: 'Reload', run: () => reload(c) });
+            sep();
+            list.push({ label: 'Select all', key: 'Ctrl+A', run: () => selectAll(c) });
+            sep();
+        }
+        list.push({ label: 'Inspect', run: () => inspect(c) });
+        return list;
+    }
+
+    function openMenu(list, pt) {
+        menu.textContent = '';
+        shown = [];
+        kb = -1;
+        list.forEach(item => {
+            if (item === '-') {
+                const s = document.createElement('div');
+                s.className = 'lcm-sep';
+                s.setAttribute('role', 'separator');
+                menu.appendChild(s);
+                return;
+            }
+            const row = document.createElement('div');
+            row.className = 'lcm-item' + (item.disabled ? ' disabled' : '');
+            row.setAttribute('role', 'menuitem');
+            if (item.disabled) row.setAttribute('aria-disabled', 'true');
+            const label = document.createElement('span');
+            label.className = 'lcm-label';
+            label.textContent = item.label;
+            row.appendChild(label);
+            if (item.key) {
+                const key = document.createElement('span');
+                key.className = 'lcm-key';
+                key.textContent = item.key;
+                row.appendChild(key);
+            }
+            row.addEventListener('click', () => activate(item));
+            row.addEventListener('pointermove', () => setKb(-1));
+            menu.appendChild(row);
+            if (!item.disabled) shown.push({ el: row, item });
+        });
+        menu.classList.remove('open');
+        menu.style.left = '0px';
+        menu.style.top = '0px';
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        let x = pt.x, y = pt.y, ox = 'left', oy = 'top';
+        if (x + w > innerWidth - 4) { x = Math.max(4, x - w); ox = 'right'; }
+        if (y + h > innerHeight - 4) { y = Math.max(4, y - h); oy = 'bottom'; }
+        menu.style.left = Math.round(x) + 'px';
+        menu.style.top = Math.round(y) + 'px';
+        menu.style.setProperty('--lcm-origin', oy + ' ' + ox);
+        void menu.offsetWidth;
+        menu.classList.add('open');
+    }
+    function closeMenu() {
+        if (!menu.classList.contains('open')) return;
+        menu.classList.remove('open');
+        setKb(-1);
+    }
+    function activate(item) {
+        closeMenu();
+        try { const r = item.run(); if (r && r.catch) r.catch(err => toast(String(err && err.message || err))); }
+        catch (err) { toast(String(err && err.message || err)); }
+    }
+    function setKb(i) {
+        kb = i;
+        shown.forEach((s, j) => s.el.classList.toggle('kb', j === i));
+    }
+    function onKey(e) {
+        if (!menu.classList.contains('open')) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (shown.length) setKb(e.key === 'ArrowDown' ? (kb + 1) % shown.length : (kb <= 0 ? shown.length - 1 : kb - 1));
+        } else if (e.key === 'Enter' && kb >= 0) {
+            activate(shown[kb].item);
+        } else if (e.key === 'Escape') {
+            closeMenu();
+        } else {
+            closeMenu();   // any other key closes the menu and goes to the page, like Chrome
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu(); }, true);
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('visibilitychange', closeMenu);
+    window.addEventListener('resize', closeMenu);
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+
+    // The click point inside a (maybe nested) frame -> a point on Lumen's own page.
+    function toTop(doc, x, y) {
+        for (let d = doc, f; (f = frameOf.get(d)); d = ownerDoc.call(f)) {
+            const r = f.getBoundingClientRect();
+            x += r.left + f.clientLeft;
+            y += r.top + f.clientTop;
+        }
+        return { x, y };
+    }
+
+    /* ---- What the items do ---- */
+    let toastEl = null, toastTimer = 0;
+    function toast(msg) {
+        if (!toastEl) {
+            toastEl = document.createElement('div');
+            toastEl.id = 'lumenCtxToast';
+            toastEl.setAttribute('role', 'status');
+            document.body.appendChild(toastEl);
+        }
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3600);
+    }
+
+    function openNewTab(u) {
+        if (!u) return;
+        if (u.real && typeof navigateWithEngine === 'function') {
+            window.__lumenNavMode = true;   // openInBrowser: always a new tab
+            navigateWithEngine(u.real);
+        } else if (u.local && typeof openInBrowser === 'function') {
+            openInBrowser(u.local, u.show || u.local, false, true);
+        }
+    }
+
+    // Clicking the menu moves focus to Lumen's page, which is what the clipboard needs.
+    async function copyText(text) {
+        text = String(text || '');
+        try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            if (ok) return true;
+        } catch (e) {}
+        toast('Copying was blocked. Select the text and press Ctrl+C instead.');
+        return false;
+    }
+
+    // Puts focus and the selection back where they were in the page before the menu opened.
+    function restore(c) {
+        const chain = [];
+        try { for (let d = c.doc, f; (f = frameOf.get(d)); d = ownerDoc.call(f)) chain.unshift(f); } catch (e) {}
+        chain.forEach(f => { try { f.focus(); } catch (e) {} });
+        try {
+            if (c.sel.field) {
+                c.edit.focus();
+                if (c.sel.start != null) c.edit.setSelectionRange(c.sel.start, c.sel.end);
+            } else {
+                if (c.edit) c.edit.focus();
+                if (c.sel.range) {
+                    const s = c.win.getSelection();
+                    s.removeAllRanges();
+                    s.addRange(c.sel.range);
+                }
+            }
+        } catch (e) {}
+    }
+    function editCommand(c, cmd, value) {
+        restore(c);
+        try { return c.doc.execCommand(cmd, false, value); } catch (e) { return false; }
+    }
+    // Typing text in, the way a paste does (so the page's undo and input events work); a plain value change if not.
+    function insertText(c, text) {
+        if (editCommand(c, 'insertText', text)) return;
+        if (!c.sel.field) return;
+        try {
+            const start = c.sel.start != null ? c.sel.start : c.edit.value.length;
+            const end = c.sel.end != null ? c.sel.end : start;
+            c.edit.setRangeText(text, start, end, 'end');
+            c.edit.dispatchEvent(new c.win.Event('input', { bubbles: true }));
+        } catch (e) {}
+    }
+    async function cut(c) {
+        if (!(await copyText(c.sel.text))) return;
+        if (!editCommand(c, 'delete')) insertText(c, '');
+    }
+    async function paste(c) {
+        let text = null;
+        try { text = await navigator.clipboard.readText(); } catch (e) {}
+        if (text == null) {
+            restore(c);
+            toast('Your browser didn’t let Lumen read the clipboard. Press Ctrl+V to paste.');
+            return;
+        }
+        insertText(c, text);
+    }
+    function selectAll(c) {
+        if (c.edit) {
+            restore(c);
+            try { if (c.sel.field) c.edit.select(); else c.doc.execCommand('selectAll'); } catch (e) {}
+            return;
+        }
+        restore(c);
+        try { c.win.getSelection().selectAllChildren(c.doc.body || c.doc.documentElement); } catch (e) {}
+    }
+
+    // Back / Forward / Reload act on the whole tab (its top frame), like Chrome.
+    function tabWindow(c) {
+        let d = c.doc, f = frameOf.get(d);
+        while (f && ownerDoc.call(f) !== document) { d = ownerDoc.call(f); f = frameOf.get(d); }
+        try { return f ? frameWin.call(f) : c.win; } catch (e) { return c.win; }
+    }
+    function tabNavigation(c) {
+        try { const n = tabWindow(c).navigation; return n && typeof n.canGoBack === 'boolean' ? n : null; } catch (e) { return null; }
+    }
+    function go(c, step) {
+        const nav = tabNavigation(c);
+        try {
+            if (nav) { step < 0 ? nav.back() : nav.forward(); return; }
+            const h = tabWindow(c).history;
+            step < 0 ? h.back() : h.forward();
+        } catch (e) {}
+    }
+    function reload(c) {
+        try { tabWindow(c).location.reload(); } catch (e) {}
+    }
+
+    // Inspect: loads Eruda into the page that was right-clicked (once per page) and selects the clicked element.
+    let erudaCode = null;
+    function loadEruda() {
+        if (!erudaCode) {
+            erudaCode = fetch(ERUDA_SRC).then(r => {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.text();
+            });
+            erudaCode.catch(() => { erudaCode = null; });
+        }
+        return erudaCode;
+    }
+    async function inspect(c) {
+        const { win, doc } = c;
+        let er = win.__lumenEruda;
+        if (!er) {
+            let code;
+            try { code = await loadEruda(); }
+            catch (e) { toast('Inspect couldn’t load (' + e.message + ').'); return; }
+            // Run it as the page's own code. define/exports/module are hidden so it always sets window.eruda,
+            // even on sites that use a module loader.
+            try {
+                const s = createEl(doc, 'script');
+                setText.call(s, '(function (define, exports, module) {\n' + code + '\n}).call(window);');
+                appendTo(doc.head || doc.documentElement, s);
+                s.remove();
+            } catch (e) {}
+            if (!win.eruda) {
+                // The page's security rules may block inline code; try loading the file instead.
+                await new Promise(res => {
+                    try {
+                        const s = createEl(doc, 'script');
+                        on(s, 'load', res);
+                        on(s, 'error', res);
+                        setScriptSrc.call(s, ERUDA_SRC);
+                        appendTo(doc.head || doc.documentElement, s);
+                    } catch (e) { res(); }
+                });
+            }
+            er = win.eruda;
+            if (!er || typeof er.init !== 'function') { toast('This page blocked Inspect from starting.'); return; }
+            try {
+                er.init({ useShadowDom: true, autoScale: true, defaults: { theme: 'Dark', displaySize: 45, transparency: 0.97 } });
+            } catch (e) { toast('Inspect couldn’t start (' + e.message + ').'); return; }
+            win.__lumenEruda = er;
+        }
+        try { er.show(); er.show('elements'); } catch (e) {}
+        try {
+            const elements = er.get('elements');
+            if (elements && c.el && typeof elements.select === 'function') elements.select(c.el);
+        } catch (e) {}
+    }
+})();
+</script>
 <style>
   /* Unread mentions: red counts on server icons and channels, and the "new mentions" bar over the chat */
   .dc-rail-badge[hidden] { display: none !important; }
