@@ -430,6 +430,10 @@
     decode: decode,
     getWisp: function () { return activeWisp; },
     getYoutubeWisp: function () { return ytTransport ? YOUTUBE_WISP : null; }, // set once YouTube has been routed to the Mac mini
+    // For Ultraviolet (uv/lumen-uv.js): where YouTube goes, which hosts count as YouTube, and whether a server is forced.
+    YOUTUBE_WISP: YOUTUBE_WISP,
+    YOUTUBE_HOSTS: YOUTUBE_HOSTS.source,
+    isForcedWisp: isForcedWisp,
     probe: probeWisp,                       // (url, ms) -> Promise<boolean>
     pickWisp: pickWisp,                     // () -> Promise<wss url>, also used by Ultraviolet (uv/lumen-uv.js)
     wispFetch: wispFetch,                   // (url, opts) -> Promise<Response>, sent through the Wisp server

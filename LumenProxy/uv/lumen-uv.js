@@ -20,7 +20,7 @@
   var BAREMUX_WORKER = new URL('baremux/worker.js', APP_DIR).pathname;
   var TRANSPORT_URL = new URL('Scramjet/transport/index.mjs', APP_DIR).href;
 
-  var readyPromise = null, ready = false, activeWisp = null;
+  var readyPromise = null, ready = false, activeWisp = null, youtubeRoute = null;
 
   function log(msg, type) {
     try { if (typeof global.log === 'function') return global.log('[Ultraviolet] ' + msg, type); } catch (e) {}
@@ -75,9 +75,23 @@
   // Runs inside the bare-mux shared worker. Lumen's libcurl transport (built for Scramjet) takes and
   // returns headers as [name, value] pairs; bare-mux sends a plain object and Ultraviolet reads one back
   // (repeated headers such as set-cookie as arrays). This adapter converts both ways.
+  // YouTube: like Scramjet, requests to YouTube's hosts go through options.youtubeWisp (the Mac mini, whose
+  // home IP YouTube doesn't bot-wall) on a second copy of the transport, when the page passes one.
   function transportSource() {
     return [
       'const { default: LibcurlClient } = await import(' + JSON.stringify(TRANSPORT_URL) + ');',
+      'let yt = null, ytPending = null, ytFailedAt = 0;',
+      'const getYoutube = (wisp) => {',
+      '  if (yt) return Promise.resolve(yt);',
+      '  if (Date.now() - ytFailedAt < 60000) return Promise.resolve(null);',
+      '  if (!ytPending) ytPending = (async () => {',
+      '    const mod = await import(' + JSON.stringify(TRANSPORT_URL + '?copy=youtube') + ');',
+      '    const c = new mod.default({ wisp });',
+      '    await c.init();',
+      '    return (yt = c);',
+      '  })().catch(() => { ytFailedAt = Date.now(); return null; }).finally(() => { ytPending = null; });',
+      '  return ytPending;',
+      '};',
       'const toPairs = (h) => !h ? [] : (typeof h[Symbol.iterator] === "function" ? h : Object.entries(h));',
       'const toObject = (pairs) => {',
       '  if (!pairs || typeof pairs[Symbol.iterator] !== "function") return pairs || {};',
@@ -89,12 +103,21 @@
       '  return out;',
       '};',
       'class LumenUVTransport extends LibcurlClient {',
+      '  constructor(options) {',
+      '    super(options);',
+      '    this.youtubeWisp = options && options.youtubeWisp;',
+      '    this.youtubeHosts = options && options.youtubeHosts ? new RegExp(options.youtubeHosts, "i") : null;',
+      '  }',
+      '  isYoutube(url) { return !!(this.youtubeWisp && this.youtubeHosts && this.youtubeHosts.test(url.hostname)); }',
       '  async request(remote, method, body, headers, signal) {',
-      '    const res = await super.request(remote, method, body, toPairs(headers), signal);',
+      '    const t = this.isYoutube(remote) ? await getYoutube(this.youtubeWisp) : null;',
+      '    const res = t ? await t.request(remote, method, body, toPairs(headers), signal)',
+      '                  : await super.request(remote, method, body, toPairs(headers), signal);',
       '    res.headers = toObject(res.headers);',
       '    return res;',
       '  }',
       '  connect(url, protocols, requestHeaders, ...rest) {',
+      '    if (yt && this.isYoutube(url)) return yt.connect(url, protocols, toPairs(requestHeaders), ...rest);',
       '    return super.connect(url, protocols, toPairs(requestHeaders), ...rest);',
       '  }',
       '}',
@@ -125,9 +148,20 @@
       if (!global.__uv$config) await loadScript(new URL('uv.config.js', UV_DIR).href);
       if (!global.BareMux) await loadScript(new URL('baremux/index.js', APP_DIR).href);
 
-      var wisp = await global.LumenScramjet.pickWisp();
+      // YouTube goes through the Mac mini (see Scramjet/lumen-scramjet.js) unless the user is already on it,
+      // a server is forced, or the Mac mini doesn't answer.
+      var SJ = global.LumenScramjet;
+      var ytWisp = SJ.YOUTUBE_WISP || null;
+      var results = await Promise.all([
+        SJ.pickWisp(),
+        ytWisp && !(SJ.isForcedWisp && SJ.isForcedWisp()) ? SJ.probe(ytWisp, 5000).catch(function () { return false; }) : false
+      ]);
+      var wisp = results[0];
+      var youtubeWisp = results[1] && wisp !== ytWisp ? ytWisp : null;
       var conn = new global.BareMux.BareMuxConnection(BAREMUX_WORKER);
-      await timeout(conn.setManualTransport(transportSource(), [{ wisp: wisp }]), 20000, 'Wisp transport');
+      await timeout(conn.setManualTransport(transportSource(),
+        [{ wisp: wisp, youtubeWisp: youtubeWisp, youtubeHosts: SJ.YOUTUBE_HOSTS || null }]), 20000, 'Wisp transport');
+      youtubeRoute = youtubeWisp;
       activeWisp = wisp;
 
       await registerWorker(global.__uv$config.prefix);
@@ -163,6 +197,7 @@
     encode: encode,
     decode: decode,
     started: function () { return ready; },
-    getWisp: function () { return activeWisp; }
+    getWisp: function () { return activeWisp; },
+    getYoutubeWisp: function () { return youtubeRoute; } // the Mac mini when YouTube is routed there
   };
 })(window);

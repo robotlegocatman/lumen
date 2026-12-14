@@ -7208,13 +7208,13 @@ function getLoadingDurationMs() { return 0; }
             }, 500);
         }
 
-        // Ultraviolet's service worker (uv/sw.js) sends YouTube here, since it freezes on Ultraviolet:
+        // Ultraviolet's service worker (uv/sw.js) can send sites here that don't work on it (its SCRAMJET_ONLY list, empty now):
         // open it with Scramjet in the same tab.
         window.addEventListener('message', (e) => {
             if (e.origin !== location.origin || !e.data || e.data.type !== 'lumen-open-with-scramjet') return;
             const url = String(e.data.url || '');
             if (!/^https?:\/\//i.test(url)) return;
-            log('YouTube opens with Scramjet (it freezes on Ultraviolet): ' + url);
+            log('Opening with Scramjet (not supported on Ultraviolet): ' + url);
             window.__lumenNavMode = 'fromBar';
             navigateWithEngine(url, 'scramjet');
         });
@@ -13227,7 +13227,7 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
         <svg class="reo-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
         <span>
             <span class="reo-name"><span class="engine-status-dot" data-dot-engine="uv"></span>Ultraviolet</span>
-            <span class="reo-desc" style="display:block">A backup if Scramjet won't open a site. Uses the same Lumen Wisp servers as Scramjet. YouTube froze on it in our tests, so YouTube opens with Scramjet instead.</span>
+            <span class="reo-desc" style="display:block">A backup if Scramjet won't open a site. Uses the same Lumen Wisp servers as Scramjet. YouTube plays on it too.</span>
         </span>
     </button>
 </div>

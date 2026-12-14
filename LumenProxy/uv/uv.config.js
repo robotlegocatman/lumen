@@ -26,4 +26,29 @@
         config: base + 'uv.config.js',
         sw: base + 'uv.sw.js'
     };
+
+    // Proxied pages share the Lumen page's renderer process (same-origin iframe), and Chrome/Edge 158-160
+    // crash the whole tab ("Aw, Snap" STATUS_BREAKPOINT) when YouTube runs document.startViewTransition()
+    // there. View transitions are only an animation, so proxied pages get a stand-in that applies the DOM
+    // update without animating, like a skipped transition. This file is added to every proxied page
+    // before the site's scripts. Same fix as Scramjet's noViewTransitions() in Scramjet/lumen-scramjet.js.
+    try {
+        var D = self.document && self.Document && Document.prototype;
+        if (D && typeof D.startViewTransition === 'function' && !D.startViewTransition.__lumenNoVT &&
+            location.pathname.indexOf(self.__uv$config.prefix) === 0) {
+            var shim = function startViewTransition(arg) {
+                var update = typeof arg === 'function' ? arg : (arg && typeof arg.update === 'function' ? arg.update : null);
+                var doc = this;
+                var updateCallbackDone = Promise.resolve().then(function () { return update ? update.call(doc) : undefined; }).then(function () {});
+                var ready = updateCallbackDone.then(function () { throw new DOMException('Skipped ViewTransition', 'AbortError'); });
+                ready.catch(function () {});
+                var finished = updateCallbackDone.then(function () {});
+                finished.catch(function () {});
+                var types = new Set(arg && typeof arg === 'object' && arg.types ? arg.types : []);
+                return { updateCallbackDone: updateCallbackDone, ready: ready, finished: finished, types: types, skipTransition: function () {} };
+            };
+            shim.__lumenNoVT = true;
+            Object.defineProperty(D, 'startViewTransition', { value: shim, writable: true, configurable: true, enumerable: true });
+        }
+    } catch (e) {}
 })();

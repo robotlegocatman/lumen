@@ -5,9 +5,9 @@ importScripts('uv.bundle.js', 'uv.config.js', 'uv.sw.js');
 
 const uv = new UVServiceWorker();
 
-// YouTube freezes the whole Lumen tab on Ultraviolet (tested in Chrome, Dec 2026), so pages on it
-// are never loaded here: Lumen is asked to open them with Scramjet instead (see index.html).
-const SCRAMJET_ONLY = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
+// Sites whose pages are never loaded here: Lumen is asked to open them with Scramjet instead
+// (see index.html). Empty now: YouTube used to crash the tab here, which uv.config.js now prevents.
+const SCRAMJET_ONLY = null;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -41,7 +41,7 @@ self.addEventListener('fetch', (event) => {
     if (!uv.route(event)) return;
     if (event.request.mode === 'navigate') {
         const real = realUrl(event.request);
-        if (real && SCRAMJET_ONLY.test(real.hostname)) {
+        if (real && SCRAMJET_ONLY && SCRAMJET_ONLY.test(real.hostname)) {
             event.respondWith(scramjetHandoff(real.href));
             return;
         }
