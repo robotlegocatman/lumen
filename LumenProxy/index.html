@@ -935,6 +935,25 @@
             -webkit-backdrop-filter: blur(10px);
         }
         .app-chrome-close:active { transform: scale(0.96); }
+        .app-chrome-badge {
+            pointer-events: none;
+            height: 30px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.18);
+            background: rgba(20,20,28,0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            color: rgba(255,255,255,0.9);
+            font-size: 0.76rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
+        }
+        .app-chrome-badge[hidden] { display: none; }
+        .app-chrome-badge.low { color: #ffcf8a; border-color: rgba(255, 207, 138, 0.45); }
         .browser-frame.app-mode .browser-views iframe {
             /* leave a tiny safe area under status bar on iOS if needed */
         }
@@ -1351,6 +1370,251 @@
             font-size: 0.72rem;
             color: var(--muted);
         }
+
+        /* Games: Library / Cloud switch, and the Cloud (CloudMoon) launcher. Glass like the nav island: see-through
+           white, blurred backdrop, bright hairline edges. Transitions are !important because a site-wide rule sets
+           short !important transitions on every button. */
+        #gamesGrid[hidden], #cloudPanel[hidden] { display: none !important; }
+        .games-mode {
+            display: inline-flex;
+            gap: 2px;
+            padding: 3px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(5px) saturate(145%);
+            -webkit-backdrop-filter: blur(5px) saturate(145%);
+            position: relative;
+        }
+        .games-mode-btn {
+            border: 0;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.6);
+            font: inherit;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 8px 16px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease !important;
+        }
+        .games-mode-btn:hover { color: #fff; }
+        .games-mode-btn.active {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.14);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 14px rgba(255, 255, 255, 0.08);
+        }
+        .cloud-note {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding: 11px 14px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(5px) saturate(145%);
+            -webkit-backdrop-filter: blur(5px) saturate(145%);
+            color: rgba(255, 255, 255, 0.72);
+            font-size: 0.8rem;
+            line-height: 1.4;
+        }
+        .cloud-note svg { flex: 0 0 auto; opacity: 0.8; }
+        .cloud-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .cloud-chip {
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(255, 255, 255, 0.04);
+            color: rgba(255, 255, 255, 0.7);
+            font: inherit;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+        }
+        .cloud-chip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.32); }
+        .cloud-chip.active {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.13);
+            border-color: rgba(255, 255, 255, 0.4);
+            box-shadow: 0 0 14px rgba(255, 255, 255, 0.08);
+        }
+        .cloud-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 14px;
+        }
+        .cloud-empty { color: #9a9aa6; }
+        .cloud-empty button {
+            margin-left: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.06);
+            color: #fff;
+            font: inherit;
+            padding: 4px 10px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+        .cloud-card {
+            position: relative;
+            padding: 0;
+            overflow: hidden;
+            text-align: left;
+            color: #fff;
+            font: inherit;
+            cursor: pointer;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(5px) saturate(145%);
+            -webkit-backdrop-filter: blur(5px) saturate(145%);
+            transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, box-shadow 0.25s ease, opacity 0.2s ease !important;
+        }
+        .cloud-card:hover, .cloud-card:focus-visible {
+            transform: translateY(-4px);
+            border-color: rgba(255, 255, 255, 0.34);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 255, 255, 0.07);
+        }
+        .cloud-art {
+            position: relative;
+            height: 112px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+        }
+        /* The game's own icon, blown up and blurred behind it */
+        .cloud-art-bg {
+            position: absolute;
+            inset: -24px;
+            background-size: cover;
+            background-position: center;
+            filter: blur(22px) saturate(160%);
+            opacity: 0.55;
+        }
+        .cloud-icon {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            border-radius: 16px;
+            object-fit: cover;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.14);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .cloud-card:hover .cloud-icon { transform: scale(1.07); }
+        .cloud-initials { position: relative; font-size: 1.5rem; font-weight: 700; }
+        .cloud-meta { padding: 10px 12px 12px; }
+        .cloud-name { font-size: 0.86rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cloud-cat { margin-top: 3px; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cloud-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            padding: 3px 7px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            font-size: 0.6rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .cloud-card.is-off { opacity: 0.45; cursor: not-allowed; }
+        .cloud-card.is-off:hover { transform: none; box-shadow: none; }
+        body.low-detail .cloud-art-bg { display: none; }
+
+        /* The cloud game panel (#cloudPlayModal): a Lumen modal with the game, CloudMoon sign-in, server and queue. */
+        .cp-modal { max-width: 430px; }
+        .cp-modal .cp-pane[hidden] { display: none !important; }
+        .cp-game { display: flex; align-items: center; gap: 14px; min-width: 0; }
+        .cp-icon-wrap {
+            width: 52px;
+            height: 52px;
+            flex: 0 0 auto;
+            border-radius: 14px;
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.06);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.14);
+        }
+        .cp-icon { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cp-game-text { min-width: 0; }
+        .cp-game-text h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cp-sub { margin-top: 3px; font-size: 0.78rem; color: var(--muted); }
+        .cp-lead { margin: 0 0 16px; color: rgba(255, 255, 255, 0.78); font-size: 0.9rem; }
+        .cp-modal .form-hint { margin: -4px 0 12px; }
+        .cp-msg { min-height: 0; font-size: 0.82rem; line-height: 1.4; color: #ffb4b4; }
+        .cp-msg:empty { display: none; }
+        .cp-msg.ok { color: rgba(255, 255, 255, 0.75); }
+        .cp-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .cp-actions .btn[disabled] { opacity: 0.55; pointer-events: none; }
+        #cpLoading { display: flex; align-items: center; gap: 12px; padding: 18px 2px; color: rgba(255, 255, 255, 0.75); font-size: 0.88rem; }
+        .cp-spinner {
+            width: 22px;
+            height: 22px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            background: conic-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.15), #fff);
+            -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%);
+            mask: radial-gradient(circle, transparent 54%, #000 56%);
+            animation: cpSpin 0.9s linear infinite;
+        }
+        @keyframes cpSpin { to { transform: rotate(360deg); } }
+        .cp-account {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            margin-bottom: 16px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.04);
+        }
+        .cp-avatar {
+            width: 38px;
+            height: 38px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1) center / cover no-repeat;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+        .cp-who { flex: 1; min-width: 0; }
+        .cp-name { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cp-time { margin-top: 2px; font-size: 0.76rem; color: var(--muted); }
+        .cp-time.low { color: #ffcf8a; }
+        .cp-link {
+            border: 0;
+            background: none;
+            color: var(--muted);
+            font: inherit;
+            font-size: 0.78rem;
+            cursor: pointer;
+            padding: 4px 2px;
+        }
+        .cp-link:hover { color: #fff; text-decoration: underline; }
+        .cp-label { font-size: 0.84rem; font-weight: 600; color: #d4d2e3; margin-bottom: 8px; }
+        .cp-servers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .cp-queue {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .cp-queue[hidden] { display: none !important; }
+        .cp-queue-main { font-size: 0.88rem; font-weight: 600; }
+        .cp-queue-sub { margin-top: 2px; font-size: 0.76rem; color: var(--muted); }
+        .cp-queue-sub:empty { display: none; }
 
         /* ========== AI View ========== */
         .lumen-ai-shell {
@@ -4506,10 +4770,22 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     <div class="view" id="view-games">
         <div class="games-wrap">
             <div class="games-header">
-                <h2>Games <span style="font-weight:500;color:#9a9aa6;font-size:0.85rem">GN-Math</span></h2>
+                <h2>Games <span id="gamesSource" style="font-weight:500;color:#9a9aa6;font-size:0.85rem">GN-Math</span></h2>
+                <div class="games-mode" role="tablist" aria-label="Game library">
+                    <button type="button" role="tab" class="games-mode-btn active" data-mode="library" aria-selected="true">Library</button>
+                    <button type="button" role="tab" class="games-mode-btn" data-mode="cloud" aria-selected="false">Cloud</button>
+                </div>
                 <input class="games-search" id="gamesSearch" type="search" placeholder="Search games..." autocomplete="off">
             </div>
             <div class="games-grid" id="gamesGrid"></div>
+            <div class="cloud-panel" id="cloudPanel" hidden>
+                <div class="cloud-note">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.3-8.8A6 6 0 0 0 4.6 12.5 3.5 3.5 0 0 0 6.5 19z"/></svg>
+                    <span>These games run on CloudMoon&rsquo;s servers and stream to you. Sign in with your CloudMoon account to play; CloudMoon&rsquo;s free play time and ads apply.</span>
+                </div>
+                <div class="cloud-chips" id="cloudChips" role="toolbar" aria-label="Categories"></div>
+                <div class="cloud-grid" id="cloudGrid"></div>
+            </div>
         </div>
     </div>
 
@@ -4956,6 +5232,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
         <button type="button" class="fs-exit-btn" id="fsExitBtn" title="Exit fullscreen" aria-label="Exit fullscreen">✕</button>
         <div class="app-chrome" id="appChrome">
             <span class="app-chrome-title" id="appChromeTitle">App</span>
+            <span class="app-chrome-badge" id="appChromeBadge" hidden></span>
             <button type="button" class="app-chrome-close" id="appChromeClose" title="Close" aria-label="Close">✕</button>
         </div>
         <div class="tab-strip" id="tabStrip">
@@ -5265,6 +5542,70 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             <div class="modal-actions">
                 <button type="button" class="btn btn-ghost" id="cancelBookmarkBtn">Cancel</button>
                 <button type="button" class="btn btn-primary" id="saveBookmarkBtn">Add Bookmark</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cloud games (section 7b): sign in to CloudMoon, pick a server, wait in line, start the game -->
+    <div class="modal-overlay" id="cloudPlayModal">
+        <div class="modal cp-modal" role="dialog" aria-modal="true" aria-labelledby="cpTitle">
+            <div class="modal-header">
+                <div class="cp-game">
+                    <div class="cp-icon-wrap"><img class="cp-icon" id="cpIcon" alt=""></div>
+                    <div class="cp-game-text">
+                        <h2 id="cpTitle">Game</h2>
+                        <div class="cp-sub" id="cpSub">Cloud game</div>
+                    </div>
+                </div>
+                <button type="button" class="close-btn" id="cpClose" aria-label="Close">✕</button>
+            </div>
+
+            <div class="cp-pane" id="cpLoading" hidden>
+                <div class="cp-spinner" aria-hidden="true"></div>
+                <span id="cpLoadingText">Checking your CloudMoon account…</span>
+            </div>
+
+            <form class="cp-pane" id="cpSignIn" hidden novalidate>
+                <p class="cp-lead">Sign in with your CloudMoon account to play.</p>
+                <div class="form-group">
+                    <label for="cpEmail">Email</label>
+                    <input type="text" id="cpEmail" inputmode="email" autocomplete="username" spellcheck="false" autocapitalize="off">
+                </div>
+                <div class="form-group">
+                    <label for="cpPassword">CloudMoon password</label>
+                    <input type="password" id="cpPassword" autocomplete="current-password">
+                </div>
+                <p class="form-hint">New to CloudMoon, or you use Google or Apple? Sign up or sign in on CloudMoon&rsquo;s site and Lumen brings you straight back here and starts the game. Your password goes straight to CloudMoon; Lumen doesn&rsquo;t keep it.</p>
+                <div class="cp-msg" id="cpSignInMsg" role="alert"></div>
+                <div class="modal-actions cp-actions">
+                    <button type="button" class="btn btn-ghost" id="cpUseSite">Sign up on CloudMoon</button>
+                    <button type="submit" class="btn btn-primary" id="cpSignInBtn">Sign in</button>
+                </div>
+            </form>
+
+            <div class="cp-pane" id="cpReady" hidden>
+                <div class="cp-account">
+                    <div class="cp-avatar" id="cpAvatar" aria-hidden="true"></div>
+                    <div class="cp-who">
+                        <div class="cp-name" id="cpName"></div>
+                        <div class="cp-time" id="cpTime"></div>
+                    </div>
+                    <button type="button" class="cp-link" id="cpSignOut">Sign out</button>
+                </div>
+                <div class="cp-label" id="cpServerLabel">Server</div>
+                <div class="cp-servers" id="cpServers" role="radiogroup" aria-labelledby="cpServerLabel"></div>
+                <div class="cp-queue" id="cpQueue" hidden>
+                    <div class="cp-spinner" aria-hidden="true"></div>
+                    <div>
+                        <div class="cp-queue-main" id="cpQueueMain">Connecting…</div>
+                        <div class="cp-queue-sub" id="cpQueueSub"></div>
+                    </div>
+                </div>
+                <div class="cp-msg" id="cpPlayMsg" role="alert"></div>
+                <div class="modal-actions cp-actions">
+                    <button type="button" class="btn btn-ghost" id="cpMoreTime">Get more time</button>
+                    <button type="button" class="btn btn-primary" id="cpPlay">Play</button>
+                </div>
             </div>
         </div>
     </div>
@@ -7294,7 +7635,7 @@ function getLoadingDurationMs() { return 0; }
                     });
                 }
             }
-            if (name === 'games') loadGnMath();
+            if (name === 'games') loadGamesView();
             if (name === 'ai') {
                 /* AI hub is static cards — no local chat engine */
             }
@@ -7686,7 +8027,825 @@ function getLoadingDurationMs() { return 0; }
             });
         }
 
-        document.getElementById('gamesSearch').addEventListener('input', function () { renderGnGames(this.value); });
+        document.getElementById('gamesSearch').addEventListener('input', function () {
+            if (gamesMode === 'cloud') renderCloudGames(); else renderGnGames(this.value);
+        });
+
+        /* ========== 7b. CLOUD GAMES (CloudMoon) ========== */
+        // Android games that run on CloudMoon's servers and stream to the browser (web.cloudmoonapp.com).
+        //  - The list comes from CloudMoon's own API, fetched over Wisp like the GN-Math list.
+        //  - A game opens CloudMoon's own page for it as a full-window app. People sign in with their own CloudMoon
+        //    account there, and CloudMoon's free play time and ads apply as usual.
+        //  - CloudMoon opens its player in a new browser window; in a Lumen tab that call is caught and the player
+        //    opens in the same tab instead (hookCloudMoonWindow).
+        // The game stream itself is WebRTC, which goes straight from the browser to CloudMoon, not through Wisp.
+        // State is var, not let: setView('games') can run before this part of the script has.
+        var gamesMode = (function () {
+            try { return localStorage.getItem('lumen_games_mode') === 'cloud' ? 'cloud' : 'library'; } catch (e) { return 'library'; }
+        })();
+        var CM_API = 'https://api.prod.cloudmoonapp.com';
+        var CM_WEB = 'https://web.cloudmoonapp.com';
+        var cmGames = null, cmLoading = null, cmCat = 'all';
+
+        function applyGamesMode() {
+            const cloud = gamesMode === 'cloud';
+            document.querySelectorAll('#view-games .games-mode-btn').forEach(b => {
+                const on = b.dataset.mode === gamesMode;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            document.getElementById('gamesGrid').hidden = cloud;
+            document.getElementById('cloudPanel').hidden = !cloud;
+            const src = document.getElementById('gamesSource');
+            if (src) src.textContent = cloud ? 'CloudMoon' : 'GN-Math';
+            document.getElementById('gamesSearch').placeholder = cloud ? 'Search cloud games...' : 'Search games...';
+        }
+        function loadGamesView() {
+            applyGamesMode();
+            if (gamesMode === 'cloud') loadCloudGames(); else loadGnMath();
+        }
+        document.querySelectorAll('#view-games .games-mode-btn').forEach(b => b.addEventListener('click', () => {
+            if (b.dataset.mode === gamesMode) return;
+            gamesMode = b.dataset.mode === 'cloud' ? 'cloud' : 'library';
+            try { localStorage.setItem('lumen_games_mode', gamesMode); } catch (e) {}
+            loadGamesView();
+        }));
+        applyGamesMode();
+
+        // CloudMoon's API, called the way its own site calls it, over Wisp. The sign-in is kept in this browser only:
+        // its key doesn't start with lumen_, so Lumen's settings sync never copies it anywhere.
+        var CM_SESSION_KEY = 'cm_session';
+        var CM_DEVICE_KEY = 'cm_device_id';
+        function cmUuid() {
+            return (crypto.randomUUID && crypto.randomUUID()) ||
+                'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+        }
+        function cmSession() {
+            try { const s = JSON.parse(localStorage.getItem(CM_SESSION_KEY) || 'null'); return s && s.token ? s : null; } catch (e) { return null; }
+        }
+        function cmSetSession(s) {
+            try { if (s) localStorage.setItem(CM_SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(CM_SESSION_KEY); } catch (e) {}
+        }
+        function cmDeviceId() {
+            let id = null;
+            // Use the same device as CloudMoon's own site (opened in Lumen): a sign-in made there belongs to that device.
+            try { const k = typeof cmSiteKeys === 'function' && cmSiteKeys('device_id')[0]; if (k) id = localStorage.getItem(k); } catch (e) {}
+            if (id) return id;
+            try { id = localStorage.getItem(CM_DEVICE_KEY); } catch (e) {}
+            if (!id) { id = cmUuid(); try { localStorage.setItem(CM_DEVICE_KEY, id); } catch (e) {} }
+            return id;
+        }
+        async function cmApi(path, opts) {
+            opts = opts || {};
+            const url = CM_API + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'device_type=web&query_uuid=' + cmUuid() + '&site=cm' +
+                '&device_id=' + encodeURIComponent(cmDeviceId());
+            const headers = {
+                'X-User-Language': 'en',
+                'X-User-Locale': (navigator.language || '').split('-')[1] || '',
+                'Content-Type': 'application/json'
+            };
+            // Requests over Wisp carry no Origin or Referer of their own; send the ones CloudMoon's site would.
+            if (gnWisp()) { headers['Origin'] = CM_WEB; headers['Referer'] = CM_WEB + '/'; }
+            const s = cmSession();
+            if (s && !opts.guest) headers['X-User-Token'] = s.token;
+            const init = { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined };
+            // CloudMoon's own site, open in a tab, can clog the connection for a while; don't wait on it forever.
+            const slow = new Promise((_, reject) => setTimeout(() => reject(new Error('CloudMoon is taking too long to answer. Try again.')), 25000));
+            slow.catch(() => {});   // only matters if it wins a race below
+            let res = null;
+            if (gnWisp()) {
+                try { res = await Promise.race([window.LumenScramjet.wispFetch(url, init), slow]); }
+                catch (e) { if (init.method !== 'GET' || /too long/.test(e.message)) throw new Error(/too long/.test(e.message) ? e.message : 'Couldn’t reach CloudMoon (' + e.message + ')'); }
+            }
+            if (!res) res = await Promise.race([fetch(url, Object.assign({ cache: 'no-store' }, init)), slow]);
+            if (!res.ok) throw new Error('CloudMoon answered HTTP ' + res.status);
+            const j = await res.json();
+            if (j && String(j.code) === '40001' && !opts.guest) {   // the sign-in expired
+                cmSetSession(null);
+                const site = typeof cmSiteSession === 'function' && cmSiteSession();
+                if (site && s && site.token === s.token) {   // the same one CloudMoon's site saved: drop it there too
+                    cmSiteKeys('userData').forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                }
+                const err = new Error('Your CloudMoon sign-in ran out. Sign in again.');
+                err.signedOut = true;
+                throw err;
+            }
+            return j || {};
+        }
+        async function cmFetchList(path) {
+            const j = await cmApi(path, { guest: true });
+            if (j.code !== 0 || !j.data || !Array.isArray(j.data.list)) throw new Error('unexpected reply');
+            return j.data.list;
+        }
+
+        function loadCloudGames() {
+            if (cmGames) { renderCloudChips(); renderCloudGames(); return Promise.resolve(); }
+            if (cmLoading) return cmLoading;
+            const grid = document.getElementById('cloudGrid');
+            grid.innerHTML = '<p class="cloud-empty">Loading cloud games…</p>';
+            cmLoading = cmFetchList('/game/guest_list').then(list => {
+                cmGames = list.filter(g => g && g.package_name && g.title);
+                renderCloudChips();
+                renderCloudGames();
+            }).catch(err => {
+                log('Cloud games: could not load the CloudMoon list (' + err.message + ')', 'warn');
+                grid.textContent = '';
+                const p = document.createElement('p');
+                p.className = 'cloud-empty';
+                p.textContent = 'Couldn’t load the cloud games (' + err.message + ').';
+                const again = document.createElement('button');
+                again.type = 'button';
+                again.textContent = 'Try again';
+                again.addEventListener('click', () => loadCloudGames());
+                p.appendChild(again);
+                grid.appendChild(p);
+            }).finally(() => { cmLoading = null; });
+            return cmLoading;
+        }
+
+        // "sports&racing" -> "Sports & Racing", "rpg" -> "RPG"
+        const CM_ACRONYMS = /^(rpg|moba|mmo|mmorpg|fps|ai|io)$/i;
+        function cmLabel(c) {
+            const s = String(c).replace(/_/g, ' ').replace(/&/g, ' & ').replace(/\s+/g, ' ').trim();
+            return s.split(' ').map(w => CM_ACRONYMS.test(w) ? w.toUpperCase() : w.replace(/\b\w/g, m => m.toUpperCase())).join(' ');
+        }
+        // CloudMoon tags role-playing games three ways; treat them all as RPG.
+        function cmCats(g) {
+            if (!g.__cats) {
+                const out = [];
+                (g.categories || []).forEach(c => {
+                    const k = /role[-_ ]?playing/i.test(c) ? 'rpg' : String(c);
+                    if (out.indexOf(k) < 0) out.push(k);
+                });
+                g.__cats = out;
+            }
+            return g.__cats;
+        }
+
+        function renderCloudChips() {
+            const bar = document.getElementById('cloudChips');
+            if (!cmGames) return;
+            const counts = {};
+            cmGames.forEach(g => cmCats(g).forEach(c => { counts[c] = (counts[c] || 0) + 1; }));
+            const top = Object.keys(counts).filter(c => counts[c] >= 4).sort((a, b) => counts[b] - counts[a]).slice(0, 10);
+            if (cmCat !== 'all' && top.indexOf(cmCat) < 0) cmCat = 'all';
+            bar.textContent = '';
+            ['all'].concat(top).forEach(c => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'cloud-chip' + (c === cmCat ? ' active' : '');
+                chip.textContent = c === 'all' ? 'All' : cmLabel(c);
+                chip.setAttribute('aria-pressed', c === cmCat ? 'true' : 'false');
+                chip.addEventListener('click', () => {
+                    cmCat = c;
+                    bar.querySelectorAll('.cloud-chip').forEach(x => {
+                        const on = x === chip;
+                        x.classList.toggle('active', on);
+                        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    });
+                    renderCloudGames();
+                });
+                bar.appendChild(chip);
+            });
+        }
+
+        function renderCloudGames() {
+            const grid = document.getElementById('cloudGrid');
+            if (!cmGames) return;
+            const q = document.getElementById('gamesSearch').value.toLowerCase().trim();
+            const list = cmGames.filter(g => (cmCat === 'all' || cmCats(g).indexOf(cmCat) >= 0) &&
+                (!q || String(g.title).toLowerCase().indexOf(q) >= 0));
+            if (gnCoverObserver) gnCoverObserver.disconnect(); // the cards it was watching are gone
+            gnCoverQueue.length = 0;
+            grid.textContent = '';
+            if (!list.length) {
+                grid.innerHTML = '<p class="cloud-empty">No cloud games found.</p>';
+                return;
+            }
+            list.forEach((g, idx) => {
+                const off = g.status !== 1;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'cloud-card animate-in' + (off ? ' is-off' : '');
+                btn.style.setProperty('--stagger', Math.min(idx, 24));
+                btn.title = off ? (g.maintenance_info || 'Under maintenance') : 'Play ' + g.title + ' on CloudMoon';
+                if (off) btn.setAttribute('aria-disabled', 'true');
+
+                const art = document.createElement('div');
+                art.className = 'cloud-art';
+                const bg = document.createElement('div');
+                bg.className = 'cloud-art-bg';
+                const img = document.createElement('img');
+                img.className = 'cloud-icon';
+                img.alt = '';
+                img.loading = 'lazy';
+                img.referrerPolicy = 'no-referrer';
+                img.addEventListener('load', () => { bg.style.backgroundImage = 'url("' + img.src + '")'; });
+                art.append(bg, img);
+
+                const meta = document.createElement('div');
+                meta.className = 'cloud-meta';
+                const name = document.createElement('div');
+                name.className = 'cloud-name';
+                name.textContent = g.title;
+                const cat = document.createElement('div');
+                cat.className = 'cloud-cat';
+                cat.textContent = cmCats(g).slice(0, 2).map(cmLabel).join(' · ') || 'CloudMoon';
+                meta.append(name, cat);
+                btn.append(art, meta);
+
+                const badgeText = off ? 'Maintenance' : (g.is_beta ? 'Beta' : '');
+                if (badgeText) {
+                    const badge = document.createElement('span');
+                    badge.className = 'cloud-badge';
+                    badge.textContent = badgeText;
+                    btn.appendChild(badge);
+                }
+
+                const iconFailed = () => {
+                    img.remove();
+                    const ini = document.createElement('span');
+                    ini.className = 'cloud-initials';
+                    ini.textContent = String(g.title).slice(0, 2).toUpperCase();
+                    art.appendChild(ini);
+                };
+                img.onerror = iconFailed;
+                if (g.icon_url) setGnCover(img, g.icon_url, iconFailed); else iconFailed();
+                btn.__cmGame = g;
+                btn.addEventListener('click', () => { if (!off) openCloudGame(g); });
+                grid.appendChild(btn);
+            });
+        }
+
+        /* ---- The cloud game panel (#cloudPlayModal): sign in, account and time left, server, queue, launch ---- */
+        // Server ids are CloudMoon's own.
+        var CM_SERVERS = [
+            { id: '23', name: 'US East' }, { id: '22', name: 'US West' }, { id: '21', name: 'South America' },
+            { id: '4', name: 'Europe' }, { id: '3', name: 'Asia' }
+        ];
+        var CM_SERVER_KEY = 'lumen_cm_server';
+        var cpGame = null, cpAccount = null, cpPoll = null, cpGen = 0;
+        const cpEl = id => document.getElementById(id);
+
+        function cmGuessServer() {
+            let tz = '';
+            try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+            if (/^America\/(Sao_Paulo|Argentina|Santiago|Bogota|Lima|Caracas|Montevideo|Asuncion|La_Paz|Guayaquil|Recife|Fortaleza|Manaus|Belem)/.test(tz)) return '21';
+            if (/^(America\/(Los_Angeles|Vancouver|Tijuana|Phoenix|Denver|Boise|Edmonton|Anchorage|Juneau|Whitehorse)|Pacific\/Honolulu)/.test(tz)) return '22';
+            if (/^America\//.test(tz)) return '23';
+            if (/^(Europe|Africa|Atlantic)\//.test(tz)) return '4';
+            return '3';
+        }
+        function cmServer() {
+            let v = null;
+            try { v = localStorage.getItem(CM_SERVER_KEY); } catch (e) {}
+            return CM_SERVERS.some(s => s.id === v) ? v : cmGuessServer();
+        }
+
+        function cpShow(which, loadingText) {
+            cpEl('cpLoading').hidden = which !== 'loading';
+            cpEl('cpSignIn').hidden = which !== 'signIn';
+            cpEl('cpReady').hidden = which !== 'ready';
+            if (which === 'loading') cpEl('cpLoadingText').textContent = loadingText || 'Checking your CloudMoon account…';
+            if (which === 'signIn') setTimeout(() => (cpEl('cpEmail').value ? cpEl('cpPassword') : cpEl('cpEmail')).focus(), 60);
+        }
+        function cpMsg(id, text, ok) {
+            const el = cpEl(id);
+            el.textContent = text || '';
+            el.classList.toggle('ok', !!ok);
+        }
+
+        // A sign-in made on CloudMoon's own site inside Lumen. CloudMoon saves it as localStorage "userData"; the proxy
+        // keeps that site's storage in Lumen's own, under a key naming the site (Scramjet: "web.cloudmoonapp.com@userData").
+        function cmSiteKeys(name) {
+            const keys = [];
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && /cloudmoonapp\.com/i.test(k) && (k.endsWith('@' + name) || k.startsWith(name + '@'))) keys.push(k);
+                }
+            } catch (e) {}
+            return keys;
+        }
+        function cmSiteSession() {
+            for (const k of cmSiteKeys('userData')) {
+                try {
+                    const v = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (v && v.token) return { userId: v.userId, token: String(v.token) };
+                } catch (e) {}
+            }
+            return null;
+        }
+        function cmSiteServer() {
+            for (const k of cmSiteKeys('selectedServer')) {
+                const v = String(localStorage.getItem(k) || '');
+                if (CM_SERVERS.some(s => s.id === v)) return v;
+            }
+            return null;
+        }
+        // Use the site's sign-in (and its server, unless one was picked in Lumen). Returns true if Lumen is now signed in.
+        function cmAdoptSiteSession() {
+            const site = cmSiteSession();
+            if (!site) return false;
+            const mine = cmSession();
+            if (!mine || mine.token !== site.token) {
+                cmSetSession(site);
+                cpAccount = null;
+            }
+            let picked = null;
+            try { picked = localStorage.getItem(CM_SERVER_KEY); } catch (e) {}
+            const siteServer = cmSiteServer();
+            if (!picked && siteServer) { try { localStorage.setItem(CM_SERVER_KEY, siteServer); } catch (e) {} }
+            return true;
+        }
+
+        // autoPlay: start the game as soon as the account has loaded (after signing in on CloudMoon's site).
+        var cpAutoPlay = false;
+        function openCloudGame(g, autoPlay) {
+            cpStopQueue();
+            cpAutoPlay = !!autoPlay;
+            if (!cmSession()) cmAdoptSiteSession();   // signed in on CloudMoon's site before? use that
+            cpGame = g;
+            const icon = cpEl('cpIcon');
+            icon.removeAttribute('src');
+            const card = Array.from(document.querySelectorAll('#cloudGrid .cloud-card')).find(c => c.__cmGame === g);
+            const shown = card && card.querySelector('.cloud-icon');
+            if (shown && shown.src) icon.src = shown.src;
+            else if (shown) shown.addEventListener('load', () => { if (cpGame === g) icon.src = shown.src; }, { once: true });   // still in the icon queue
+            else if (g.icon_url) icon.src = g.icon_url;
+            cpEl('cpTitle').textContent = g.title;
+            cpEl('cpSub').textContent = ['Cloud game'].concat(cmCats(g).slice(0, 2).map(cmLabel)).join(' · ');
+            cpMsg('cpSignInMsg', '');
+            cpMsg('cpPlayMsg', '');
+            const modal = cpEl('cloudPlayModal');
+            modal.classList.remove('closing');
+            modal.classList.add('open');
+            if (!cmSession()) { cpAccount = null; cpShow('signIn'); return; }
+            if (cpAccount) { cpRenderAccount(); cpShow('ready'); cpRefreshAccount(true); return; }
+            cpRefreshAccount(false);
+        }
+        function closeCloudModal() {
+            cpStopQueue();
+            const modal = cpEl('cloudPlayModal');
+            if (modal.classList.contains('open')) closeModalAnimated(modal);
+        }
+
+        async function cmLoadAccount() {
+            const [info, phones] = await Promise.all([cmApi('/user/info'), cmApi('/phone/list')]);
+            if (info.code !== 0 && phones.code !== 0) {
+                throw new Error((info.message || 'CloudMoon didn’t send your account') + ' (' + info.code + ')');
+            }
+            const u = (info.code === 0 && info.data) || {};
+            const list = (phones.code === 0 && phones.data && phones.data.list) || [];
+            return {
+                name: u.name || '',
+                email: u.email || '',
+                picture: u.picture || '',
+                userId: u.user_id || (cmSession() || {}).userId || '',
+                phone: list[0] || null
+            };
+        }
+        // quiet: the panel is already showing the account; just bring the time left up to date.
+        async function cpRefreshAccount(quiet) {
+            const gen = ++cpGen;
+            if (!quiet) cpShow('loading');
+            try {
+                const acct = await cmLoadAccount();
+                if (gen !== cpGen) return;
+                cpAccount = acct;
+                cpRenderAccount();
+                cpShow('ready');
+                if (cpAutoPlay && !quiet) { cpAutoPlay = false; cpPlay(); }
+            } catch (err) {
+                cpAutoPlay = false;
+                if (gen !== cpGen) return;
+                if (err.signedOut || !cmSession()) {
+                    cpAccount = null;
+                    cpShow('signIn');
+                    cpMsg('cpSignInMsg', err.message);
+                    return;
+                }
+                if (!quiet) {
+                    cpAccount = null;
+                    cpRenderAccount();
+                    cpShow('ready');
+                }
+                cpMsg('cpPlayMsg', 'Couldn’t load your CloudMoon account: ' + err.message);
+            }
+        }
+        // CloudMoon gives some regions unlimited play (unless it routes them through a proxy server), like its own site checks.
+        function cmUnlimited(p) { return !!(p && p.is_unlimit_locale && !p.use_proxy); }
+        function cpTimeLeft(p) {
+            if (!p) return { text: 'Not set up for playing yet', low: true };
+            if (cmUnlimited(p)) return { text: 'Unlimited play time', low: false };
+            const secs = Number(p.time_left_sec) || 0;
+            if (secs <= 0) return { text: 'No play time left today', low: true };
+            const mins = Math.floor(secs / 60);
+            const amount = mins >= 600 ? Math.floor(mins / 60) + ' h' : mins >= 1 ? mins + ' min' : 'Under a minute';
+            return { text: amount + ' of play time left' + (p.is_paid || p.is_subscription ? ' · paid plan' : ' today'), low: mins < 10 };
+        }
+        function cpRenderAccount() {
+            const a = cpAccount;
+            const name = a ? (a.name || a.email || 'CloudMoon account') : 'CloudMoon account';
+            cpEl('cpName').textContent = name;
+            const av = cpEl('cpAvatar');
+            av.textContent = '';
+            av.style.backgroundImage = '';
+            if (a && /^https:\/\//.test(a.picture)) av.style.backgroundImage = 'url("' + a.picture.replace(/["\\]/g, '') + '")';
+            else av.textContent = name.slice(0, 1).toUpperCase();
+            const t = a ? cpTimeLeft(a.phone) : { text: '', low: false };
+            cpEl('cpTime').textContent = t.text;
+            cpEl('cpTime').classList.toggle('low', !!t.low);
+            const box = cpEl('cpServers');
+            const current = cmServer();
+            box.textContent = '';
+            CM_SERVERS.forEach(s => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'cloud-chip' + (s.id === current ? ' active' : '');
+                b.setAttribute('role', 'radio');
+                b.setAttribute('aria-checked', s.id === current ? 'true' : 'false');
+                b.textContent = s.name;
+                b.addEventListener('click', () => {
+                    if (cpPoll) return;   // not while waiting in line on another server
+                    try { localStorage.setItem(CM_SERVER_KEY, s.id); } catch (e) {}
+                    cpRenderAccount();
+                });
+                box.appendChild(b);
+            });
+            cpSetWaiting(!!cpPoll);
+        }
+
+        function cmLoginError(j) {
+            switch (Number(j && j.code)) {
+                case 40030: return 'This CloudMoon account doesn’t have a password yet. Sign in with Google on CloudMoon’s site, click your picture, and set one.';
+                case 40031: return 'That password isn’t right.';
+                case 40032: return 'There’s no CloudMoon account for that email. Sign up with Google on CloudMoon’s site first, then set a password there.';
+                default: return ((j && j.message) || 'CloudMoon didn’t sign you in') + (j && j.code != null ? ' (' + j.code + ')' : '');
+            }
+        }
+        cpEl('cpSignIn').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = cpEl('cpEmail').value.trim();
+            const pass = cpEl('cpPassword').value;
+            if (!email || !pass) { cpMsg('cpSignInMsg', 'Enter your CloudMoon email and password.'); return; }
+            const btn = cpEl('cpSignInBtn');
+            btn.disabled = true;
+            btn.textContent = 'Signing in…';
+            cpMsg('cpSignInMsg', '');
+            try {
+                const j = await cmApi('/login/pwd', { method: 'POST', body: { email, password: pass }, guest: true });
+                if (j.code !== 0 || !j.data || !j.data.token) throw new Error(cmLoginError(j));
+                cmSetSession({ userId: j.data.user_id, token: j.data.token });
+                cpEl('cpPassword').value = '';
+                await cpRefreshAccount(false);
+            } catch (err) {
+                cpMsg('cpSignInMsg', err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Sign in';
+            }
+        });
+        cpEl('cpSignOut').addEventListener('click', () => {
+            cpStopQueue();
+            cmSetSession(null);
+            // also sign out of CloudMoon's site inside Lumen, or the next game would pick that sign-in straight back up
+            cmSiteKeys('userData').forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+            cpAccount = null;
+            cpMsg('cpPlayMsg', '');
+            cpShow('signIn');
+        });
+
+        function cpSetWaiting(on) {
+            const btn = cpEl('cpPlay');
+            btn.textContent = on ? 'Cancel' : 'Play';
+            btn.classList.toggle('btn-primary', !on);
+            btn.classList.toggle('btn-ghost', on);
+            cpEl('cpQueue').hidden = !on;
+        }
+        function cpStopQueue() {
+            if (cpPoll) clearInterval(cpPoll);
+            cpPoll = null;
+            cpGen++;
+            cpSetWaiting(false);
+        }
+        function cmConnectError(j) {
+            switch (Number(j && j.code)) {
+                case 30002: return 'CloudMoon is crowded right now and isn’t starting games for free players. Try again later, or get a paid plan on CloudMoon.';
+                case 30003: return 'Today’s free CloudMoon time is used up. Get more time on CloudMoon, or come back tomorrow.';
+                case 30004: return 'CloudMoon needs 3 minutes between game launches. Try again in a moment.';
+                case 30001: return 'CloudMoon couldn’t start this game right now. Try again in a little while.';
+                case 10005: return 'This game needs a CloudMoon Pro plan.';
+                default: return ((j && j.message) || 'CloudMoon couldn’t start the game') + (j && j.code ? ' (' + j.code + ')' : '');
+            }
+        }
+        function cpPlay() {
+            if (cpPoll) { cpStopQueue(); cpMsg('cpPlayMsg', ''); return; }   // the button says Cancel while waiting
+            if (!cpAccount) { cpRefreshAccount(false); return; }
+            const p = cpAccount.phone;
+            cpMsg('cpPlayMsg', '');
+            if (!p || !p.android_id) {
+                cpMsg('cpPlayMsg', 'This CloudMoon account isn’t set up for playing yet. Open a game once on CloudMoon’s site, then try again.');
+                return;
+            }
+            if (!cmUnlimited(p) && !(Number(p.time_left_sec) > 0)) { cpMsg('cpPlayMsg', cmConnectError({ code: 30003 })); return; }
+            const game = cpGame, server = cmServer(), gen = ++cpGen;
+            let busy = false;
+            cpEl('cpQueueMain').textContent = 'Starting ' + game.title + '…';
+            cpEl('cpQueueSub').textContent = 'On CloudMoon’s ' + ((CM_SERVERS.find(s => s.id === server) || {}).name || '') + ' server';
+            cpPoll = setInterval(() => step(), 5000);   // CloudMoon's site asks again every 5 seconds while in line
+            cpSetWaiting(true);
+            async function step() {
+                if (busy || gen !== cpGen) return;
+                busy = true;
+                let j;
+                try {
+                    const lang = 'en', loc = ((navigator.language || '').split('-')[1] || '').toLowerCase();
+                    // true when CloudMoon's ads can show here; false (what CloudMoon's site sends when it detects an
+                    // ad blocker) when they can't.
+                    const adsShow = await cmAdsReachable();
+                    j = await cmApi('/phone/connect', {
+                        method: 'POST',
+                        body: { android_id: p.android_id, game_name: game.package_name, screen_res: '720x1280', server_id: Number(server),
+                            params: JSON.stringify({ language: lang, locale: loc }),
+                            ad_unblock: adsShow }
+                    });
+                } catch (err) {
+                    busy = false;
+                    if (gen !== cpGen) return;
+                    cpStopQueue();
+                    if (err.signedOut) { cpAccount = null; cpShow('signIn'); cpMsg('cpSignInMsg', err.message); }
+                    else cpMsg('cpPlayMsg', err.message);
+                    return;
+                }
+                busy = false;
+                if (gen !== cpGen) return;
+                const d = j.data || {};
+                if (j.code === 0 && d.android_instance_id && d.sid) { cpStopQueue(); cpLaunch(game, d); return; }
+                if (j.code === 0 && d.position && d.waiting_time) {
+                    cpEl('cpQueueMain').textContent = 'In line: number ' + d.position;
+                    cpEl('cpQueueSub').textContent = 'About ' + Math.max(1, Math.ceil(d.waiting_time / 60)) + ' min to go · Lumen keeps your place while this stays open';
+                    return;
+                }
+                cpStopQueue();
+                log('Cloud games: CloudMoon wouldn’t start ' + game.title + ' (code ' + j.code + (j.message ? ', “' + j.message + '”' : '') +
+                    (j.data && typeof j.data === 'object' ? ', fields: ' + Object.keys(j.data).join(' ') : '') + ')', 'warn');
+                cpMsg('cpPlayMsg', cmConnectError(j));
+                cpRefreshAccount(true);
+            }
+            step();
+        }
+        // The game window: CloudMoon's player page, full-window in Lumen (and restyled by skinCloudMoonPlayer).
+        function cpLaunch(game, d) {
+            const p = cpAccount && cpAccount.phone;
+            // CloudMoon's player only needs the session id now; the server can name a different player page (web_path).
+            const q = new URLSearchParams({ sid: d.sid, quality: 'SD' });
+            const path = (typeof d.web_path === 'string' && /^\/[\w\-./]*$/.test(d.web_path)) ? d.web_path : '/run-site/index.html';
+            log('Cloud games: starting ' + game.title + ' on CloudMoon', 'ok');
+            closeCloudModal();
+            cpPlaying = {
+                title: game.title,
+                sid: String(d.sid),
+                path: path.replace(/index\.html$/, ''),
+                paid: !!(p && (p.is_paid || p.is_subscription)),
+                unlimited: cmUnlimited(p),
+                endsAt: Date.now() + (Number(p && p.time_left_sec) || 0) * 1000,
+                checkedAt: Date.now()
+            };
+            openAsApp(CM_WEB + path + '?' + q.toString(), game.title, 'games');
+        }
+
+        // The game window. While a CloudMoon player is the tab in front: Lumen's title and time left in the top bar,
+        // and the player's own menus restyled to match Lumen.
+        var cpPlaying = null;
+        // Selectors are the live player's (a Svelte page). Its ad slots are left as they are (the ads load directly).
+        var CM_PLAYER_SKIN = [
+            'html,body{background:#050507!important}',
+            'body,button,input,select{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}',
+            '.loading{background:radial-gradient(120% 90% at 50% 0%,#1a1a24 0%,#09090d 55%,#050507 100%)!important}',
+            '.loading .step-msg,.loading-tips{color:rgba(255,255,255,.55)!important}',
+            '#floating-ball,.floating-return-button{background:rgba(20,20,28,.85)!important;border:1px solid rgba(255,255,255,.18)!important;box-shadow:0 8px 24px rgba(0,0,0,.5)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff!important}',
+            '.sidebar-overlay,.dialog-overlay,.dialog-backdrop,.guide-overlay,.key-capture-overlay{background:rgba(3,3,8,.6)!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}',
+            '.sidebar{background:rgba(14,14,20,.9)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-right:1px solid rgba(255,255,255,.12)!important;border-radius:0 20px 20px 0!important;box-shadow:12px 0 40px rgba(0,0,0,.5)!important;color:#fff!important}',
+            '.sidebar-header{border-color:rgba(255,255,255,.08)!important}',
+            '.sidebar-header-title,.setting-title,.sidebar-panel-title{color:#fff!important}',
+            '.setting-description,.section-sub-label{color:rgba(255,255,255,.55)!important}',
+            '.sidebar-panel-item,.settings-card{background:rgba(255,255,255,.04)!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:14px!important}',
+            '.sidebar-panel-item:hover{background:rgba(255,255,255,.08)!important}',
+            '.setting-row{border-color:rgba(255,255,255,.07)!important}',
+            '.sidebar-close-btn{background:rgba(255,255,255,.06)!important;border-radius:10px!important;color:rgba(255,255,255,.75)!important}',
+            '.sidebar-close-btn:hover{background:rgba(255,255,255,.12)!important;color:#fff!important}',
+            '.sidebar-editor-btn,.editor-btn,.reset-btn,.add-key-btn,.done-btn,.quality-segmented button,.text-input-option{background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:10px!important;color:#fff!important}',
+            '.sidebar-editor-btn:hover:not(.btn-disable),.reset-btn:hover,.add-key-btn:hover,.done-btn:hover{background:rgba(255,255,255,.14)!important}',
+            '.quality-segmented{background:rgba(0,0,0,.35)!important;border-radius:12px!important;border:1px solid rgba(255,255,255,.12)!important}',
+            '.quality-segmented button.active{background:#fff!important;color:#050507!important}',
+            '.control-select,.layout-btn select{background:rgba(0,0,0,.35)!important;color:#fff!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:10px!important}',
+            '.control-select option,.layout-btn select option{background:#121218;color:#fff}',
+            '.styled-range{accent-color:#fff}',
+            '.styled-range::-webkit-slider-runnable-track{background:rgba(255,255,255,.18)!important}',
+            '.styled-range::-webkit-slider-thumb{background:#fff!important;border:0!important}',
+            '.slider{background:rgba(255,255,255,.14)!important}',
+            '.slider::before{background:rgba(255,255,255,.75)!important}',
+            'input:checked+.slider{background:#fff!important}',
+            'input:checked+.slider::before{background:#050507!important}',
+            '.exit-btn{background:rgba(255,90,90,.12)!important;border:1px solid rgba(255,120,120,.35)!important;color:#ffb4b4!important;border-radius:12px!important}',
+            '.exit-btn:hover{background:rgba(255,90,90,.2)!important}',
+            '.dialog,.guide-card,.key-capture-box{background:#121218!important;color:#fff!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:20px!important;box-shadow:0 25px 60px rgba(0,0,0,.65)!important}',
+            '.dialog-header,.dialog-header *{color:#fff!important}',
+            '.dialog-body,.dialog-body *,.guide-text{color:rgba(255,255,255,.78)!important}',
+            '.dialog-button,.confirm{background:rgba(255,255,255,.08)!important;color:#fff!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:12px!important;box-shadow:none!important}',
+            '.dialog-button.primary,.confirm{background:#fff!important;color:#050507!important;border-color:#fff!important}',
+            '.toast{background:rgba(20,20,28,.92)!important;color:#fff!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:12px!important;backdrop-filter:blur(10px)}',
+            '.ping{background:rgba(8,8,12,.7)!important}',
+            '.keyboard-key{background:rgba(20,20,28,.55)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:8px!important}',
+            '.swal2-popup{background:#121218!important;color:#fff!important;border:1px solid rgba(255,255,255,.18);border-radius:20px!important}',
+            '.swal2-title{color:#fff!important}',
+            '.swal2-styled.swal2-confirm{background:#fff!important;color:#050507!important;border-radius:12px!important}'
+        ].join('\n');
+
+        function cpFormatLeft(ms) {
+            const s = Math.max(0, Math.round(ms / 1000));
+            const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+            return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+        }
+        async function cpCheckTime() {
+            const playing = cpPlaying;
+            playing.checkedAt = Date.now();
+            try {
+                const j = await cmApi('/phone/list');
+                const p = j.code === 0 && j.data && j.data.list && j.data.list[0];
+                if (p && cpPlaying === playing) {
+                    playing.endsAt = Date.now() + (Number(p.time_left_sec) || 0) * 1000;
+                    playing.paid = !!(p.is_paid || p.is_subscription);
+                    playing.unlimited = cmUnlimited(p);
+                    if (cpAccount) cpAccount.phone = p;
+                }
+            } catch (e) {}
+        }
+        function cmGameWindowTick(t, real) {
+            const badge = document.getElementById('appChromeBadge');
+            let u = null;
+            try { u = real && new URL(real); } catch (e) {}
+            const sid = u ? (u.searchParams.get('sid') || '') : '';
+            const isPlayer = !!(t && u && CM_HOST.test(real) && t.id === activeTabId && browserFrame.classList.contains('app-mode') &&
+                (/\/run-site\//.test(u.pathname) || (cpPlaying && sid && sid === cpPlaying.sid)));
+            if (!isPlayer) {
+                if (!badge.hidden) badge.hidden = true;
+                return;
+            }
+            let doc = null;
+            try { doc = t.iframe.contentDocument; } catch (e) {}
+            if (doc && doc.head && !doc.getElementById('lumen-cm-skin')) {
+                const st = doc.createElement('style');
+                st.id = 'lumen-cm-skin';
+                st.textContent = CM_PLAYER_SKIN;
+                doc.head.appendChild(st);
+            }
+            const mine = cpPlaying && sid && cpPlaying.sid === sid ? cpPlaying : null;
+            const titleEl = document.getElementById('appChromeTitle');
+            if (mine && titleEl.textContent !== mine.title) titleEl.textContent = mine.title;
+            if (!mine) { badge.hidden = true; return; }   // a game started from CloudMoon's own site
+            if (Date.now() - mine.checkedAt > 60000) cpCheckTime();   // CloudMoon's clock is the real one; recheck each minute
+            const left = mine.endsAt - Date.now();
+            badge.hidden = false;
+            const noLimit = mine.paid || mine.unlimited;
+            badge.textContent = mine.unlimited ? 'Unlimited time' : mine.paid ? 'Paid plan' : cpFormatLeft(left) + ' left';
+            badge.classList.toggle('low', !noLimit && left < 5 * 60000);
+        }
+
+        cpEl('cpPlay').addEventListener('click', cpPlay);
+        cpEl('cpClose').addEventListener('click', closeCloudModal);
+        cpEl('cloudPlayModal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCloudModal(); });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && cpEl('cloudPlayModal').classList.contains('open')) closeCloudModal();
+        });
+        // Sign up or sign in on CloudMoon's own site. As soon as its sign-in appears, Lumen closes the site,
+        // comes back to this game and starts it (cmWatchSiteSignIn).
+        var cpSiteReturn = null;
+        cpEl('cpUseSite').addEventListener('click', () => {
+            const g = cpGame;
+            if (!g) return;
+            const before = cmSiteSession();
+            cpSiteReturn = { game: g, oldToken: before ? before.token : null };
+            closeCloudModal();
+            log('Cloud games: waiting for a CloudMoon sign-in to come back to ' + g.title, 'info');
+            openAsApp(CM_WEB + '/', 'CloudMoon', 'games');
+        });
+        function cmWatchSiteSignIn() {
+            if (!cpSiteReturn) return;
+            cpSiteReturn.seenOpen = true;
+            const titleEl = document.getElementById('appChromeTitle');
+            const hint = 'Sign in to CloudMoon · Lumen brings you back to ' + cpSiteReturn.game.title;
+            if (browserFrame.classList.contains('app-mode') && titleEl.textContent !== hint) titleEl.textContent = hint;
+            const site = cmSiteSession();
+            if (!site || site.token === cpSiteReturn.oldToken) return;
+            const g = cpSiteReturn.game;
+            cpSiteReturn = null;
+            cmAdoptSiteSession();
+            log('Cloud games: signed in on CloudMoon, back to ' + g.title, 'ok');
+            closeBrowser();
+            setView('games');
+            openCloudGame(g, true);
+        }
+        cpEl('cpMoreTime').addEventListener('click', () => {
+            closeCloudModal();
+            openAsApp(CM_WEB + '/', 'CloudMoon', 'games');
+        });
+
+        // CloudMoon starts its player with window.open(.../run-site/index.html?...). Inside a Lumen tab, open the
+        // player in that same tab instead of a new browser window. Every CloudMoon tab gets this, however it was opened.
+        const CM_HOST = /^https:\/\/([a-z0-9-]+\.)*cloudmoonapp\.com\//i;
+        // CloudMoon's ad frames. Through the proxy, each one ran inside Lumen's own page and thread with its own
+        // copy of the proxy, and 30-odd of them froze Lumen and grew it past 1.5 GB. Lumen loads them directly
+        // instead (Scramjet/scramjet.js asks window.__lumenDirectFrame), so each runs in its own browser process,
+        // as on CloudMoon's site. The ads still show; only CloudMoon pages are affected.
+        const CM_AD_HOSTS = new RegExp('(^|\\.)(' + [
+            'googleadservices\\.com', '2mdn\\.net', 'adtrafficquality\\.google',
+            'html-load\\.cc', 'btloader\\.com', 'ad-delivery\\.net', 'doubleclick\\.net', 'googlesyndication\\.com',
+            'googletagservices\\.com', 'imasdk\\.googleapis\\.com', 'adnxs\\.com', 'adthrive\\.com', 'intentiq\\.com',
+            'id5-sync\\.com', 'id5-tech\\.io', 'rlcdn\\.com', 'crwdcntrl\\.net', 'amazon-adsystem\\.com', 'intergient\\.com',
+            'intergi\\.com', 'playwire\\.com', 'sascdn\\.com', 'smartadserver\\.com', 'media\\.net', 'turn\\.com',
+            'dotomi\\.com', 'brand-display\\.com', 'demdex\\.net', 'uncn\\.jp', '3lift\\.com', 'rubiconproject\\.com',
+            'agkn\\.com', 'gumgum\\.com', 'criteo\\.com', 'criteo\\.net', 'pubmatic\\.com', 'liadm\\.com', 'adsrvr\\.org',
+            '33across\\.com', 'onetag-sys\\.com', 'eyeota\\.net', 'openx\\.net', 'seedtag\\.com', 'richaudience\\.com',
+            'shrillypants\\.com', 'optable\\.co', 'everesttech\\.net', 'durationmedia\\.net', 'taboola\\.com', '4dex\\.io',
+            'acuityplatform\\.com', 'rqtrk\\.eu', 'adsafeprotected\\.com', 'moatads\\.com', 'doubleverify\\.com',
+            'ccgateway\\.net', 'dns-finder\\.com', 'ns1pcdn\\.net', 'compute-pipe\\.com', 'cedexis-test\\.akamaized\\.net',
+            '1e100cdn\\.net'
+        ].join('|') + ')$', 'i');
+        window.__lumenDirectFrame = function (url, pageUrl) {
+            try { return CM_HOST.test(pageUrl || '') && CM_AD_HOSTS.test(new URL(url).hostname); } catch (e) { return false; }
+        };
+        // Whether CloudMoon's ads can reach this browser, for ad_unblock when starting a game: the same test
+        // CloudMoon's site makes (its Google ad script loads), made directly since the ad frames load directly.
+        // An ad blocker or a school filter makes it fail, and then Lumen says so.
+        let cmAdsCheck = null;
+        function cmAdsReachable() {
+            if (!cmAdsCheck) {
+                cmAdsCheck = Promise.race([
+                    fetch('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false),
+                    new Promise(r => setTimeout(() => r(false), 5000))
+                ]);
+                setTimeout(() => { cmAdsCheck = null; }, 60000);
+            }
+            return cmAdsCheck;
+        }
+        function realUrlOf(href) {
+            try { return (window.LumenScramjet && window.LumenScramjet.decode(href)) || (window.LumenUV && window.LumenUV.decode(href)) || null; }
+            catch (e) { return null; }
+        }
+        function hookCloudMoonWindow(t) {
+            let w;
+            try { w = t.iframe.contentWindow; if (!w || w.__lumenCmOpen) return; } catch (e) { return; }
+            let real = null;
+            try { real = realUrlOf(w.location.href); } catch (e) {}
+            if (!real || !CM_HOST.test(real)) return;
+            const orig = w.open;
+            w.__lumenCmOpen = true;
+            const resolve = (url) => {
+                let target = String(url || '');
+                try { target = new URL(target, real).href; } catch (e) {}
+                return realUrlOf(target) || target;
+            };
+            const playHere = (target) => {
+                if (activeTabId !== t.id) switchTab(t.id);
+                window.__lumenNavMode = 'fromBar';   // this tab, not a new one
+                navigateWithEngine(target);
+            };
+            const isPlayer = (target) => CM_HOST.test(target) && /\/run-site\//.test(target);
+            w.open = function (url) {
+                const raw = String(url || '');
+                // CloudMoon now opens a blank window first, then points it at the player. Hand back a stand-in
+                // window: whatever it gets pointed at opens in this tab (the player) or a new tab (anything else).
+                if (!raw || raw === 'about:blank') {
+                    const go = (v) => { const target = resolve(v); if (isPlayer(target)) playHere(target); else orig.call(w, v, '_blank'); };
+                    // Built from the page's own Object: Scramjet rewrites `C.location` to a lookup that only objects
+                    // from the page's realm have, so a stand-in made here would crash CloudMoon's launch.
+                    const O = w.Object, noop = () => {};
+                    const loc = O.assign(new O(), { assign: go, replace: go });
+                    O.defineProperty(loc, 'href', { get: () => 'about:blank', set: go, enumerable: true });
+                    const stand = O.assign(new O(), { closed: false, opener: null, close: noop, focus: noop, blur: noop, postMessage: noop });
+                    O.defineProperty(stand, 'location', { get: () => loc, set: go, enumerable: true });
+                    return stand;
+                }
+                const target = resolve(raw);
+                if (isPlayer(target)) { playHere(target); return null; }
+                return orig.apply(this, arguments);
+            };
+        }
+        setInterval(() => {
+            if (!browserFrame.classList.contains('open')) {
+                document.getElementById('appChromeBadge').hidden = true;
+                if (cpSiteReturn && cpSiteReturn.seenOpen) cpSiteReturn = null;   // left CloudMoon's site without signing in
+                return;
+            }
+            tabs.forEach(hookCloudMoonWindow);
+            cmWatchSiteSignIn();
+            const t = getTab(activeTabId);
+            let real = null;
+            try { real = t && realUrlOf(t.iframe.contentWindow.location.href); } catch (e) {}
+            cmGameWindowTick(t, real);
+        }, 1000);
 
         /* ========== 8. LUMEN AI ========== */
         const LUMEN_AI_ENDPOINT = 'https://aewmxslhouuihfqdtzzb.supabase.co/functions/v1/lumen-ai';
@@ -17156,7 +18315,7 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
 <script>
 /* Cursor glow on the glass surfaces (mouse only; off in Low Detail Mode). */
 (function initGlassReveal() {
-    const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill';
+    const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill, #view-games .games-mode';
     const NEAR = 140; // px: how close the cursor must be for an edge to start lighting up
     let x = -1e4, y = -1e4, raf = 0;
     function paint() {

@@ -159,7 +159,38 @@
     var LibcurlClient = mod.LibcurlClient || mod.default;
     var transport = new LibcurlClient({ wisp: wisp });
     await timeout(transport.init(), 30000, 'libcurl init'); // loads libcurl WASM + sets the Wisp URL
+    joinSocketIoFragments(transport);
     return transport;
+  }
+
+  // libcurl.js hands each fragment of a fragmented WebSocket message to the page as a message of its own.
+  // Servers do split big messages (CloudMoon's game server splits the video offer), and a socket.io client
+  // then gets half a packet, can't parse it and drops the connection. For socket.io sockets, a text
+  // packet whose JSON doesn't parse yet is held back and joined with the next text fragment.
+  function socketIoComplete(s) {
+    if (!/^[04]/.test(s)) return true;                       // only handshakes (0) and messages (4) carry JSON
+    var body = s.charAt(0) === '0' ? s.slice(1) : s.slice(1).replace(/^\d(?:\d+-)?(?:\/[^,]*,)?\d*/, '');
+    if (!body) return true;
+    try { JSON.parse(body); return true; } catch (e) { return false; }
+  }
+  function joinSocketIoFragments(transport) {
+    var connect = transport.connect;
+    transport.connect = function (url, protocols, requestHeaders, onopen, onmessage, onclose, onerror) {
+      var u = String(url);
+      if (!/\/socket\.io\/|[?&]EIO=/.test(u)) return connect.apply(transport, arguments);
+      var held = '', heldAt = 0;
+      function deliver(m) {
+        if (typeof m !== 'string') { if (held) { onmessage(held); held = ''; } onmessage(m); return; }
+        held += m;
+        if (!heldAt) heldAt = Date.now();
+        // Give up joining after 5 MB or 10 s and pass on what's there, as before.
+        if (socketIoComplete(held) || held.length > 5e6 || Date.now() - heldAt > 10000) {
+          var whole = held; held = ''; heldAt = 0;
+          onmessage(whole);
+        }
+      }
+      return connect.call(transport, url, protocols, requestHeaders, onopen, deliver, onclose, onerror);
+    };
   }
 
   // YouTube answers the Oracle server (a datacenter IP) with "Sign in to confirm you're not a bot", but
