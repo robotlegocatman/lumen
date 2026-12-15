@@ -17342,7 +17342,7 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
 })();
 </script>
 <style id="lumen-ctx-menu-style">
-/* The right-click menu for pages in the browser and games (initLumenContextMenu). Its items are divs, not buttons,
+/* The right-click menu, on Lumen's own pages and in the browser and games (initLumenContextMenu). Its items are divs, not buttons,
    so the site-wide button rules don't touch them. */
 #lumenCtxMenu {
   position: fixed;
@@ -17404,10 +17404,11 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
 @media (prefers-reduced-motion: reduce) { #lumenCtxMenu, #lumenCtxMenu.open, #lumenCtxToast { transition-duration: 0.01s; } }
 </style>
 <script>
-/* A Chrome-style right-click menu for pages open in the browser and games (the frames in #browserViews):
+/* A Chrome-style right-click menu for all of Lumen: its own pages, and pages open in the browser and games (the
+   frames in #browserViews):
    Back, Forward, Reload; Open link / image in new tab, Copy link / image address; Undo, Redo, Cut, Copy, Paste,
    Select all; Search for the selected text; and Inspect, which opens Eruda (assets/eruda.js), a DevTools that runs
-   inside the page itself, for laptops where the browser's own DevTools are turned off. Ctrl+Shift+I opens it too.
+   inside the page itself, for laptops where the browser's own DevTools are turned off. F12 and Ctrl+Shift+I open it too.
    When the page handles right-click itself (most games, or a site that blocks it), the menu stays out of the way;
    Shift + right-click shows it anyway.
    Proxied pages and games are on Lumen's own origin, so the listeners are added from here. The DOM methods used come
@@ -17455,6 +17456,9 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         on(doc, 'load', e => { const t = e.target; if (t && t.localName === 'iframe') hookFrame(t); }, true);
         qsa(doc, 'iframe').forEach(hookFrame);
     }
+    // Lumen's own page (home, settings, chat, the browser's tab strip and address bar) gets the menu too.
+    on(window, 'contextmenu', onContext, false);
+    on(window, 'wheel', closeMenu, { capture: true, passive: true });
     const scan = () => views.querySelectorAll('iframe').forEach(hookFrame);
     new MutationObserver(scan).observe(views, { childList: true });
     // A page that's still loading swaps its document before the load event, so look again now and then.
@@ -17667,18 +17671,27 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         e.stopPropagation();
     }
 
-    // Ctrl+Shift+I (Cmd+Shift+I on a Mac) opens and closes Inspect for the page that has focus, like Chrome's
-    // DevTools. Pressed on Lumen's own page (the address bar, say) while a tab or game is open, it inspects that.
-    // The page gets the keys before the browser does, so this works where the browser's own DevTools are off.
-    const isInspectKey = e => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey &&
-        (e.code === 'KeyI' || String(e.key).toLowerCase() === 'i');
+    // F12 and Ctrl+Shift+I (Cmd+Shift+I on a Mac) open and close Inspect for the page that has focus, like Chrome's
+    // DevTools. On Lumen's own page: closes Lumen's panel if it's open; otherwise inspects the open tab or game
+    // (so it works from the address bar), or Lumen itself when no site is open.
+    // The page gets these keys before the browser does, so this works where the browser's own DevTools are off.
+    const isInspectKey = e => !e.altKey && (
+        (e.key === 'F12' && !e.ctrlKey && !e.metaKey && !e.shiftKey) ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === 'KeyI' || String(e.key).toLowerCase() === 'i')));
+    const erudaShowing = w => {
+        try { const er = w.__lumenEruda; return !!(er && er._devTools && er._devTools._isShow); } catch (x) { return false; }
+    };
     function inspectShortcut(e) {
         let win = e.currentTarget;
         if (win === document || win === window) {
-            if (!browserFrameEl.classList.contains('open')) return;   // Lumen's home and menus: leave the key alone
-            const ifr = views.querySelector('iframe.active');
-            if (!ifr) return;
-            try { win = frameWin.call(ifr); } catch (er) { return; }
+            win = window;
+            if (!erudaShowing(window) && browserFrameEl.classList.contains('open')) {
+                const ifr = views.querySelector('iframe.active');
+                try {
+                    const w = ifr && frameWin.call(ifr);
+                    if (w && w.location.href !== 'about:blank') win = w;   // a blank new tab: inspect Lumen instead
+                } catch (er) {}
+            }
         }
         let doc;
         try { doc = win && win.document; } catch (er) { return; }
@@ -17686,9 +17699,8 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         e.preventDefault();
         e.stopPropagation();
         closeMenu();
-        const er = win.__lumenEruda;
-        if (er && er._devTools && er._devTools._isShow) {   // already showing: close it
-            try { er.hide(); } catch (x) {}
+        if (erudaShowing(win)) {   // already showing: close it
+            try { win.__lumenEruda.hide(); } catch (x) {}
             return;
         }
         inspect({ win, doc, el: null }).catch(err => toast(String(err && err.message || err)));
