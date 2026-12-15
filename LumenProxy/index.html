@@ -17888,6 +17888,8 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
             try {
                 er.init({ useShadowDom: true, autoScale: true, defaults: { theme: 'Dark', displaySize: 45, transparency: 0.97 } });
             } catch (e) { toast('Inspect couldn’t start (' + e.message + ').'); return; }
+            // No floating gear button: the panel opens from the right-click menu, F12 or Ctrl+Shift+I.
+            try { if (er._entryBtn) er._entryBtn.hide(); } catch (e) {}
             win.__lumenEruda = er;
         }
         try { er.show(); if (c.el) er.show('elements'); } catch (e) {}
