@@ -2188,7 +2188,7 @@
 
         .settings-tabs {
             display: flex;
-            gap: 6px;
+            gap: 5px;
             flex-wrap: wrap;
             margin-bottom: 16px;
         }
@@ -2198,7 +2198,9 @@
             background: rgba(255, 255, 255, 0.04);
             color: var(--muted);
             border-radius: 10px;
-            padding: 7px 12px;
+            padding: 7px 9px;
+            flex: 1 1 auto;
+            white-space: nowrap;
             font: inherit;
             font-size: 0.8rem;
             font-weight: 600;
@@ -2296,6 +2298,29 @@
         .wisp-option .radio { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); position: relative; }
         .wisp-option.selected .radio { border-color: #ffffff; }
         .wisp-option.selected .radio::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: #ffffff; }
+
+        /* Settings > Customize */
+        .cz-group { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+        .cz-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+        .cz-swatch {
+            position: relative; width: 30px; height: 30px; border-radius: 50%; padding: 0; cursor: pointer;
+            border: 2px solid rgba(255, 255, 255, 0.14); background: var(--sw, #fff);
+            box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25); transition: transform 0.15s var(--spring), border-color 0.15s;
+        }
+        .cz-swatch:hover { transform: scale(1.08); }
+        .cz-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(0, 0, 0, 0.25); }
+        .form-group label.cz-swatch { display: inline-block; margin: 0; }
+        .cz-custom { background: conic-gradient(#f87171, #facc15, #4ade80, #22d3ee, #60a5fa, #a78bfa, #f472b6, #f87171); overflow: hidden; }
+        .cz-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+        .cz-custom span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; color: #111; pointer-events: none; }
+        .form-group label.cz-range-label { display: flex; justify-content: space-between; align-items: baseline; }
+        .cz-val { font-weight: 500; color: var(--muted); font-size: 0.78rem; }
+        .cz-range { width: 100%; margin: 2px 0 0; accent-color: var(--lumen-accent, #ffffff); cursor: pointer; }
+        .cz-ends { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted-2); margin-top: 2px; }
+        .cz-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .cz-foot .form-hint { margin: 0; }
+        .cz-foot .btn { flex: 0 0 auto; height: 36px; padding: 0 14px; }
+        #wallpaper::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--lumen-wp-dim, transparent); }
 
         .wallpaper-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
         .wallpaper-opt {
@@ -5375,6 +5400,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             <div class="settings-tabs" id="settingsTabs">
                 <button type="button" class="settings-tab active" data-tab="engine">Engine</button>
                 <button type="button" class="settings-tab" data-tab="wallpaper">Wallpapers</button>
+                <button type="button" class="settings-tab" data-tab="customize">Customize</button>
                 <button type="button" class="settings-tab" data-tab="cloaking">Cloaking</button>
                 <button type="button" class="settings-tab" data-tab="other">Other</button>
             </div>
@@ -5435,6 +5461,53 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <input type="file" id="wallpaperFile" accept="image/*">
                     </div>
                     <input type="text" id="wallpaperCustom" placeholder="Or paste image URL" spellcheck="false" autocomplete="off" style="margin-top:10px">
+                </div>
+            </div>
+
+            <div class="settings-panel" id="tab-customize">
+                <div class="form-group">
+                    <label>Theme</label>
+                    <div class="engine-cards">
+                        <button type="button" class="engine-card cz-theme" data-theme="dark">
+                            <div class="engine-name">Dark</div>
+                            <div class="engine-desc">Lumen's usual look</div>
+                        </button>
+                        <button type="button" class="engine-card cz-theme" data-theme="light">
+                            <div class="engine-name">Light</div>
+                            <div class="engine-desc">Light panels, dark text</div>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group cz-group">
+                    <label>Accent color</label>
+                    <div class="cz-swatches" id="czSwatches">
+                        <label class="cz-swatch cz-custom" title="Pick any color"><input type="color" id="czAccentPick" value="#60a5fa"><span>+</span></label>
+                    </div>
+                    <p class="form-hint">Buttons, the selected tab and switches. Lumen's own accent is white (black in Light).</p>
+                </div>
+                <div class="form-group cz-group">
+                    <label class="cz-range-label" for="czGlass"><span>Glass opacity</span><span class="cz-val" id="czGlassVal"></span></label>
+                    <input type="range" class="cz-range" id="czGlass" min="0" max="100" step="1">
+                    <div class="cz-ends"><span>See-through</span><span>Solid</span></div>
+                </div>
+                <div class="form-group cz-group">
+                    <label class="cz-range-label" for="czBlur"><span>Glass blur</span><span class="cz-val" id="czBlurVal"></span></label>
+                    <input type="range" class="cz-range" id="czBlur" min="0" max="100" step="1">
+                    <div class="cz-ends"><span>None</span><span>Strong</span></div>
+                </div>
+                <div class="form-group cz-group">
+                    <label class="cz-range-label" for="czRadius"><span>Corner rounding</span><span class="cz-val" id="czRadiusVal"></span></label>
+                    <input type="range" class="cz-range" id="czRadius" min="0" max="100" step="1">
+                    <div class="cz-ends"><span>Square</span><span>Round</span></div>
+                </div>
+                <div class="form-group cz-group">
+                    <label class="cz-range-label" for="czDim"><span>Wallpaper dim</span><span class="cz-val" id="czDimVal"></span></label>
+                    <input type="range" class="cz-range" id="czDim" min="0" max="80" step="1">
+                    <div class="cz-ends"><span>Off</span><span>Strong</span></div>
+                </div>
+                <div class="form-group cz-group cz-foot">
+                    <p class="form-hint" id="czSaveHint">Changes apply right away.</p>
+                    <button type="button" class="btn btn-ghost" id="czReset">Reset look</button>
                 </div>
             </div>
 
@@ -6298,7 +6371,7 @@ function getLoadingDurationMs() { return 0; }
         function setEngine(name) {
             name = name === 'scramjet' ? 'scramjet' : 'uv';
             try { localStorage.setItem(ENGINE_KEY, name); } catch (e) {}
-            document.querySelectorAll('.engine-card').forEach(c => {
+            document.querySelectorAll('.engine-card[data-engine]').forEach(c => {
                 c.classList.toggle('active', c.dataset.engine === name);
             });
             const st = document.getElementById('engineStatus');
@@ -6717,9 +6790,279 @@ function getLoadingDurationMs() { return 0; }
             });
         });
 
-        document.querySelectorAll('.engine-card').forEach(card => {
+        document.querySelectorAll('.engine-card[data-engine]').forEach(card => {
             card.addEventListener('click', () => setEngine(card.dataset.engine));
         });
+
+        // Settings > Customize: theme, accent color, glass opacity and blur, corner rounding, wallpaper dim.
+        // Saved in localStorage 'lumen_appearance' (so the browser sync carries it too) and, when signed in, with the
+        // Lumen account (/~chat/prefs, section "appearance"), which loads it on any browser that signs in.
+        // Lumen's CSS writes its colors, glass and corners straight into a few thousand rules, so the look is changed
+        // by one pass over the page's own style rules. Each value it changes is kept as it was and worked out again
+        // from that each time, so going back to the defaults puts every rule back exactly.
+        const LumenAppearance = (function () {
+            const KEY = 'lumen_appearance';
+            const DEF = { theme: 'dark', accent: '', glass: 50, blur: 50, radius: 50, dim: 0 };
+            const ACCENTS = ['', '#60a5fa', '#a78bfa', '#f472b6', '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
+            const GLASS_VARS = new Set(['--surface', '--search-bg', '--rail-bg']);   // the glass colors kept in variables
+            const clampN = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d; };
+            function clean(o) {
+                o = o && typeof o === 'object' ? o : {};
+                return {
+                    theme: o.theme === 'light' ? 'light' : 'dark',
+                    accent: /^#[0-9a-f]{6}$/i.test(o.accent || '') ? o.accent.toLowerCase() : '',
+                    glass: clampN(o.glass, 0, 100, DEF.glass), blur: clampN(o.blur, 0, 100, DEF.blur),
+                    radius: clampN(o.radius, 0, 100, DEF.radius), dim: clampN(o.dim, 0, 80, DEF.dim),
+                    at: Number(o.at) || 0      // when it was last changed, so the newer of this browser's and the account's wins
+                };
+            }
+            let cur = clean((() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } })());
+            const isDefault = () => Object.keys(DEF).every(k => cur[k] === DEF[k]);
+            const light = () => cur.theme === 'light';
+
+            // ---- colors ----
+            const TOKEN = /url\([^)]*\)|#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|rgba?\([^()]*\)|\b(?:white|black)\b/gi;
+            function parse(m) {
+                m = m.toLowerCase();
+                if (m === 'white') return [255, 255, 255, 1];
+                if (m === 'black') return [0, 0, 0, 1];
+                if (m[0] === '#') {
+                    let h = m.slice(1);
+                    if (h.length <= 4) h = h.split('').map(c => c + c).join('');
+                    const n = i => parseInt(h.slice(i, i + 2), 16);
+                    return [n(0), n(2), n(4), h.length === 8 ? n(6) / 255 : 1];
+                }
+                const p = m.slice(m.indexOf('(') + 1, -1).split(/[\s,/]+/).filter(Boolean);
+                if (p.length < 3) return null;
+                const ch = s => s.endsWith('%') ? parseFloat(s) * 2.55 : parseFloat(s);
+                const c = [ch(p[0]), ch(p[1]), ch(p[2]), p[3] == null ? 1 : (p[3].endsWith('%') ? parseFloat(p[3]) / 100 : parseFloat(p[3]))];
+                return c.every(Number.isFinite) ? c : null;
+            }
+            const fmt = c => {
+                const [r, g, b] = c.slice(0, 3).map(v => Math.round(Math.min(255, Math.max(0, v))));
+                const a = Math.round(Math.min(1, Math.max(0, c[3])) * 1000) / 1000;
+                return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+            };
+            // Light theme: greys, dark colors and near-white turn over (dark panels become light, light text dark);
+            // other colors keep their hue and only get darker when very light, so they still read on white.
+            function toLight(c) {
+                const R = c[0] / 255, G = c[1] / 255, B = c[2] / 255;
+                const mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, d = mx - mn;
+                const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+                let h = 0;
+                if (d) { h = mx === R ? ((G - B) / d) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4; h *= 60; if (h < 0) h += 360; }
+                const L = (s < 0.28 || l < 0.32 || l > 0.94) ? 1 - l : (l > 0.62 ? l - 0.22 : l);
+                const k = (1 - Math.abs(2 * L - 1)) * s, x = k * (1 - Math.abs((h / 60) % 2 - 1)), m0 = L - k / 2;
+                const [r1, g1, b1] = h < 60 ? [k, x, 0] : h < 120 ? [x, k, 0] : h < 180 ? [0, k, x] : h < 240 ? [0, x, k] : h < 300 ? [x, 0, k] : [k, 0, x];
+                return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255, c[3]];
+            }
+            // Glass: less opaque scales the alpha down. More opaque moves toward the color the glass shows over Lumen's
+            // panel color, made solid, so a faint white tint turns into a solid dark panel (light in Light), not white.
+            function glassColor(c) {
+                const m = cur.glass / 50;
+                if (m <= 1) return [c[0], c[1], c[2], c[3] * m];
+                const t = m - 1, base = light() ? [238, 238, 234] : [17, 17, 21];
+                const seen = [0, 1, 2].map(i => base[i] * (1 - c[3]) + c[i] * c[3]);
+                return [0, 1, 2].map(i => c[i] + (seen[i] - c[i]) * t).concat(c[3] + (1 - c[3]) * t);
+            }
+
+            const isRadius = p => p.endsWith('radius');
+            const isBlur = p => p === 'backdrop-filter' || p === '-webkit-backdrop-filter';
+            const isColor = p => p.startsWith('--') || /color$|^background-image$|^box-shadow$|^text-shadow$|^fill$|^stroke$/.test(p);
+            function compute(p, v, glass) {
+                if (isBlur(p)) return cur.blur === 50 ? v : v.replace(/blur\(\s*([\d.]+)px\s*\)/g, (m, n) => `blur(${Math.round(n * cur.blur / 50 * 10) / 10}px)`);
+                if (isRadius(p)) return cur.radius === 50 ? v : v.replace(/(^|[\s(,])([\d.]+)px/g, (m, pre, n) => n >= 40 ? m : pre + Math.round(n * cur.radius / 50 * 10) / 10 + 'px');
+                const scale = glass && cur.glass !== 50 && (p === 'background-color' || p === 'background-image' || p.startsWith('--'));
+                if (!light() && !scale) return v;
+                return v.replace(TOKEN, m => {
+                    if (m[0] === 'u' || m[0] === 'U') return m;
+                    let c = parse(m);
+                    if (!c) return m;
+                    if (light()) c = toLight(c);
+                    if (scale) c = glassColor(c);
+                    return fmt(c);
+                });
+            }
+
+            // ---- the pass over the page's style rules ----
+            const SNAP = new WeakMap();   // rule -> { glass, props: [[name, original value, priority]] }
+            function snapshot(rule) {
+                const st = rule.style, props = [];
+                const bf = st.getPropertyValue('backdrop-filter') || st.getPropertyValue('-webkit-backdrop-filter') || '';
+                for (let i = 0; i < st.length; i++) {
+                    const p = st[i], v = st.getPropertyValue(p);
+                    if (!v || p.startsWith('--lumen-')) continue;
+                    TOKEN.lastIndex = 0;
+                    if ((isBlur(p) && /blur\(/.test(v)) || (isRadius(p) && /\dpx/.test(v)) || (isColor(p) && /#|rgb|\bwhite\b|\bblack\b/i.test(v))) {
+                        props.push([p, v, st.getPropertyPriority(p)]);
+                    }
+                }
+                return { glass: /blur\(/.test(bf), props };
+            }
+            function* stylesOf(list) {
+                for (const r of list) {
+                    if (r.style) yield r;
+                    if (r.cssRules) yield* stylesOf(r.cssRules);
+                }
+            }
+            function applyRules() {
+                const on = !isDefault();
+                for (const sheet of document.styleSheets) {
+                    if (sheet.ownerNode && sheet.ownerNode.id === 'lumenCzAccent') continue;
+                    let list;
+                    try { list = sheet.cssRules; } catch (e) { continue; }   // another site's stylesheet
+                    for (const rule of stylesOf(list)) {
+                        let snap = SNAP.get(rule);
+                        if (!snap) { if (!on) continue; snap = snapshot(rule); SNAP.set(rule, snap); }
+                        for (const [p, v, pr] of snap.props) {
+                            const nv = on ? compute(p, v, snap.glass || GLASS_VARS.has(p)) : v;
+                            if (rule.style.getPropertyValue(p) !== nv) rule.style.setProperty(p, nv, pr);
+                        }
+                    }
+                }
+            }
+            // Colors the page sets on <html> as it runs (the wallpaper's panel colors): worked out the same way.
+            const rootOrig = {}, rootWrote = {};
+            function applyRoot() {
+                const st = document.documentElement.style;
+                for (let i = 0; i < st.length; i++) {
+                    const p = st[i];
+                    if (!p.startsWith('--') || p.startsWith('--lumen-')) continue;
+                    const v = st.getPropertyValue(p);
+                    if (rootWrote[p] !== v) rootOrig[p] = v;
+                    const nv = isDefault() ? rootOrig[p] : compute(p, rootOrig[p], GLASS_VARS.has(p));
+                    rootWrote[p] = nv;
+                    if (nv !== v) st.setProperty(p, nv);
+                }
+            }
+            function applyAccent() {
+                const root = document.documentElement;
+                let el = document.getElementById('lumenCzAccent');
+                if (!el) { el = document.createElement('style'); el.id = 'lumenCzAccent'; document.head.appendChild(el); }
+                const a = cur.accent;
+                root.style.setProperty('--lumen-accent', a || (light() ? '#111114' : '#ffffff'));
+                root.style.setProperty('--lumen-wp-dim', cur.dim ? (light() ? `rgba(255, 255, 255, ${cur.dim / 100})` : `rgba(0, 0, 0, ${cur.dim / 100})`) : 'transparent');
+                root.style.colorScheme = light() ? 'light' : '';
+                if (!a) { el.textContent = ''; return; }
+                const [r, g, b] = parse(a);
+                const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+                const fg = lum > 0.6 ? '#0a0a0c' : '#ffffff', rgba = x => `rgba(${r}, ${g}, ${b}, ${x})`;
+                // html:root plus an id where Lumen styles a button by id (#view-home), to come out above its own !important rules.
+                el.textContent = `
+                    html:root body .btn-primary, html:root body .lh-search-go, html:root body #view-home .lh-search-go { background: ${a} !important; color: ${fg} !important; box-shadow: 0 6px 20px ${rgba(0.32)} !important; }
+                    html:root body .settings-tab.active { background: ${rgba(0.18)} !important; border-color: ${rgba(0.55)} !important; }
+                    html:root body .engine-card.active { border-color: ${a} !important; background: ${rgba(0.12)} !important; }
+                    html:root body .settings-switch-row input:checked + .settings-switch { background: ${a} !important; }
+                    html:root body .wisp-option.selected .radio { border-color: ${a} !important; }
+                    html:root body .wisp-option.selected .radio::after { background: ${a} !important; }
+                    input[type=range], input[type=checkbox], input[type=radio], progress { accent-color: ${a}; }
+                    ::selection { background: ${rgba(0.35)}; }
+                    :focus-visible { outline-color: ${a}; }`;
+            }
+            let queued = false;
+            function apply() {
+                if (queued) return;
+                queued = true;
+                requestAnimationFrame(() => { queued = false; applyAccent(); applyRules(); applyRoot(); });
+            }
+            function applyNow() { queued = false; applyAccent(); applyRules(); applyRoot(); }
+
+            // Style sheets added later (the page adds some as it runs) get the same treatment.
+            new MutationObserver(list => {
+                if (isDefault()) return;
+                for (const m of list) {
+                    if (m.type === 'attributes') { if (m.target === document.documentElement) applyRoot(); continue; }
+                    for (const n of m.addedNodes) if (n.nodeName === 'STYLE' || n.nodeName === 'LINK' || (n.querySelector && n.querySelector('style'))) { apply(); return; }
+                }
+            }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+
+            // ---- the Customize tab ----
+            const $ = id => document.getElementById(id);
+            const sw = $('czSwatches'), pick = $('czAccentPick');
+            ACCENTS.forEach(c => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'cz-swatch';
+                b.dataset.accent = c;
+                b.title = c ? c : 'Lumen default';
+                b.style.setProperty('--sw', c || 'linear-gradient(135deg, #ffffff 50%, #111114 50%)');
+                if (!c) b.style.background = 'linear-gradient(135deg, #ffffff 50%, #111114 50%)';
+                b.addEventListener('click', () => set({ accent: c }));
+                sw.insertBefore(b, sw.lastElementChild);
+            });
+            pick.addEventListener('input', () => set({ accent: pick.value }));
+            document.querySelectorAll('.cz-theme').forEach(c => c.addEventListener('click', () => set({ theme: c.dataset.theme })));
+            const ranges = { glass: 'czGlass', blur: 'czBlur', radius: 'czRadius', dim: 'czDim' };
+            const label = (k, v) => k === 'dim' ? (v ? v + '%' : 'Off') : (v === 50 ? 'Default' : (v > 50 ? '+' : '−') + Math.abs(v - 50) * 2 + '%');
+            Object.entries(ranges).forEach(([k, id]) => $(id).addEventListener('input', e => set({ [k]: Number(e.target.value) })));
+            $('czReset').addEventListener('click', () => set({ ...DEF }));
+            function paint() {
+                document.querySelectorAll('.cz-theme').forEach(c => c.classList.toggle('active', c.dataset.theme === cur.theme));
+                sw.querySelectorAll('.cz-swatch').forEach(s => s.classList.toggle('selected',
+                    s.classList.contains('cz-custom') ? !!cur.accent && !ACCENTS.includes(cur.accent) : s.dataset.accent === cur.accent));
+                if (cur.accent) pick.value = cur.accent;
+                Object.entries(ranges).forEach(([k, id]) => { if (Number($(id).value) !== cur[k]) $(id).value = cur[k]; $(id + 'Val').textContent = label(k, cur[k]); });
+            }
+
+            // ---- saving: this browser, and the account ----
+            let pushTimer = null;
+            function set(change) {
+                cur = clean({ ...cur, ...change, at: Date.now() });
+                try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
+                apply();
+                paint();
+                clearTimeout(pushTimer);
+                pushTimer = setTimeout(push, 800);
+            }
+            function hint(text) { const h = $('czSaveHint'); if (h) h.textContent = text; }
+            function account() {
+                try {
+                    const s = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null');
+                    return s && s.token ? { base: LUMEN_CHAT_BASE, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.token } } : null;
+                } catch (e) { return null; }
+            }
+            async function push() {
+                const acc = account();
+                if (!acc) { hint('Saved on this browser. Sign in to keep it with your account.'); return; }
+                try {
+                    const r = await fetch(acc.base + 'prefs', { method: 'POST', headers: acc.headers, body: JSON.stringify({ set: { appearance: cur } }) });
+                    hint(r.ok ? 'Saved to your account. It loads wherever you sign in.' : 'Saved on this browser. Couldn’t reach your account just now.');
+                } catch (e) { hint('Saved on this browser. Couldn’t reach your account just now.'); }
+            }
+            // On load and at every sign-in: the account's look wins if it's newer; if the account has none yet, this
+            // browser's look (when it's been changed) goes up to it.
+            async function pull() {
+                const acc = account();
+                if (!acc) { hint('Saved on this browser. Sign in to keep it with your account.'); return; }
+                try {
+                    const r = await fetch(acc.base + 'prefs', { headers: acc.headers });
+                    if (!r.ok) { hint('Saved on this browser. Couldn’t reach your account just now.'); return; }
+                    const saved = ((await r.json()) || {}).prefs || {};
+                    if (saved.appearance && clean(saved.appearance).at >= cur.at) {
+                        cur = clean(saved.appearance);
+                        try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
+                        apply();
+                        paint();
+                    } else if (cur.at && (!saved.appearance || cur.at > clean(saved.appearance).at)) {
+                        push();
+                        return;
+                    }
+                    hint('Saved to your account. It loads wherever you sign in.');
+                } catch (e) { hint('Saved on this browser. Couldn’t reach your account just now.'); }
+            }
+
+            if (!isDefault()) applyNow();
+            paint();
+            const later = () => {
+                if (!isDefault()) apply();
+                pull();
+                window.addEventListener('lumen-session', () => setTimeout(pull, 300));
+            };
+            if (document.readyState === 'complete') setTimeout(later, 0); else window.addEventListener('load', later);
+            // The browser sync can bring a newer look from another Lumen link.
+            window.addEventListener('storage', e => { if (e.key === KEY) { cur = clean(JSON.parse(e.newValue || 'null')); apply(); paint(); } });
+            return { get: () => ({ ...cur }), set, apply };
+        })();
 
         // Settings > Cloaking: pick a site; the title can be edited. Saved in localStorage 'lumen_cloak'.
         (function initCloakingSettings() {
@@ -19003,6 +19346,121 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         try { tabWindow(c).location.reload(); } catch (e) {}
     }
 
+    // Editing in Inspect. Eruda's Elements panel can only look, so this adds to its toolbar:
+    //  - a pencil (or double-click a node in the tree): edit the selected node, its text, or an element's HTML like
+    //    Chrome's "Edit as HTML" (Ctrl+Enter saves, Esc cancels);
+    //  - "Aa": type straight into the page (design mode), click again to stop.
+    // Edits change only this copy of the page and are gone when it reloads.
+    function addEditing(win, doc, er) {
+        const tool = er.get('elements');
+        if (!tool || !tool._$el || !tool._$control) return;
+        const panel = tool._$el.get(0), control = tool._$control.get(0);
+        const treeBox = tool._$domViewer && tool._$domViewer.get(0);
+        if (!panel || !control) return;
+        const mk = (tag, css, text) => {
+            const n = createEl(doc, tag);
+            if (css) n.style.cssText = css;
+            if (text != null) setText.call(n, text);
+            return n;
+        };
+        const notify = msg => { try { tool._container.notify(msg, { icon: 'info' }); } catch (e) { toast(msg); } };
+        // Eruda places its toolbar icons absolutely (select on the left, copy and delete on the right), so these go
+        // right after the select icon, the same size.
+        const iconW = (control.firstElementChild && control.firstElementChild.offsetWidth) || 36;
+        if (getComputedStyle(control).position === 'static') control.style.position = 'relative';
+        const btnCss = 'position:absolute;top:0;bottom:0;width:' + iconW + 'px;display:flex;align-items:center;' +
+            'justify-content:center;cursor:pointer;font:700 12px/1 system-ui,sans-serif;color:inherit;user-select:none';
+
+        let box = null;
+        const closeEditor = () => { if (box) { box.remove(); box = null; } };
+        function openEditor() {
+            const node = tool._curNode;
+            const isText = !!node && (node.nodeType === 3 || node.nodeType === 8);
+            if (!node || !(isText || node.nodeType === 1)) { notify('Pick an element first'); return; }
+            if (node === doc.documentElement) { notify('Pick something inside the page, not the whole page'); return; }
+            closeEditor();
+            if (getComputedStyle(panel).position === 'static') panel.style.position = 'relative';
+            const before = isText ? node.nodeValue : node.outerHTML;
+            box = mk('div', 'position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;gap:8px;padding:10px;' +
+                'box-sizing:border-box;background:#1e1e1e;color:#ddd;font:12px/1.4 system-ui,sans-serif');
+            const head = mk('div', 'font-weight:700;font-size:13px', isText ? 'Edit text' : 'Edit as HTML');
+            const ta = mk('textarea', 'flex:1;min-height:60px;resize:none;box-sizing:border-box;background:#111;color:#eee;' +
+                'border:1px solid #444;border-radius:4px;padding:8px;font:12px/1.5 ui-monospace,Consolas,monospace;outline:none;' +
+                'white-space:pre-wrap');
+            ta.spellcheck = false;
+            ta.value = before;
+            const row = mk('div', 'display:flex;align-items:center;gap:8px');
+            const hint = mk('span', 'flex:1;opacity:.6', 'Ctrl+Enter saves, Esc cancels. Edits last until the page reloads.');
+            const bCss = 'border:0;border-radius:4px;padding:6px 12px;font:600 12px system-ui,sans-serif;cursor:pointer;';
+            const cancel = mk('button', bCss + 'background:#333;color:#ddd', 'Cancel');
+            const save = mk('button', bCss + 'background:#2196f3;color:#fff', 'Save');
+            cancel.type = save.type = 'button';
+            function apply() {
+                const v = ta.value;
+                try {
+                    if (v !== before) {
+                        if (isText) node.nodeValue = v;
+                        else {
+                            const parent = node.parentNode, prev = node.previousSibling;
+                            node.outerHTML = v;
+                            const now = prev ? prev.nextSibling : parent && parent.firstChild;
+                            // The tree picks up the change a moment later; select the new node after that.
+                            if (now && typeof tool.select === 'function') setTimeout(() => { try { tool.select(now); } catch (e) {} }, 60);
+                        }
+                    }
+                    closeEditor();
+                } catch (e) { notify('Couldn’t save: ' + (e && e.message || e)); }
+            }
+            on(cancel, 'click', closeEditor);
+            on(save, 'click', apply);
+            on(ta, 'keydown', e => {
+                e.stopPropagation();
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); }
+                else if (e.key === 'Escape') { e.preventDefault(); closeEditor(); }
+            });
+            row.append(hint, cancel, save);
+            box.append(head, ta, row);
+            panel.appendChild(box);
+            ta.focus();
+        }
+
+        const pencil = mk('span', btnCss);
+        pencil.title = 'Edit the selected element (or double-click it in the tree)';
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '14');
+        svg.setAttribute('height', '14');
+        const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z');
+        path.setAttribute('fill', 'currentColor');
+        svg.appendChild(path);
+        pencil.appendChild(svg);
+        on(pencil, 'click', openEditor);
+
+        const typeBtn = mk('span', btnCss, 'Aa');
+        const paint = () => {
+            const live = doc.designMode === 'on';
+            typeBtn.style.color = live ? '#2196f3' : 'inherit';
+            typeBtn.title = live ? 'Stop typing on the page' : 'Type straight into the page: click any text on the site and edit it';
+        };
+        on(typeBtn, 'click', () => {
+            const live = doc.designMode !== 'on';
+            try { doc.designMode = live ? 'on' : 'off'; } catch (e) {}
+            paint();
+            notify(live ? 'Click any text on the page and type. Click Aa again to stop.' : 'Stopped editing the page');
+        });
+        paint();
+        pencil.style.left = iconW + 'px';
+        typeBtn.style.left = (iconW * 2) + 'px';
+        control.append(pencil, typeBtn);
+
+        if (treeBox) on(treeBox, 'dblclick', e => {
+            const t = e.target;
+            if (t && t.closest && t.closest('[class*="toggle"]')) return;   // the expand arrow
+            setTimeout(openEditor, 0);
+        });
+    }
+
     // Inspect: loads Eruda into the page that was right-clicked (once per page) and selects the clicked element.
     let erudaCode = null;
     function loadEruda() {
@@ -19050,6 +19508,7 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
             // No floating gear button: the panel opens from the right-click menu, F12 or Ctrl+Shift+I.
             try { if (er._entryBtn) er._entryBtn.hide(); } catch (e) {}
             win.__lumenEruda = er;
+            try { addEditing(win, doc, er); } catch (e) {}
         }
         try { er.show(); if (c.el) er.show('elements'); } catch (e) {}
         try {
