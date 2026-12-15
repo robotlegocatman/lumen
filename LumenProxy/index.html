@@ -17407,7 +17407,7 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
 /* A Chrome-style right-click menu for pages open in the browser and games (the frames in #browserViews):
    Back, Forward, Reload; Open link / image in new tab, Copy link / image address; Undo, Redo, Cut, Copy, Paste,
    Select all; Search for the selected text; and Inspect, which opens Eruda (assets/eruda.js), a DevTools that runs
-   inside the page itself, for laptops where the browser's own DevTools are turned off.
+   inside the page itself, for laptops where the browser's own DevTools are turned off. Ctrl+Shift+I opens it too.
    When the page handles right-click itself (most games, or a site that blocks it), the menu stays out of the way;
    Shift + right-click shows it anyway.
    Proxied pages and games are on Lumen's own origin, so the listeners are added from here. The DOM methods used come
@@ -17651,6 +17651,7 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         shown.forEach((s, j) => s.el.classList.toggle('kb', j === i));
     }
     function onKey(e) {
+        if (isInspectKey(e)) { inspectShortcut(e); return; }
         if (!menu.classList.contains('open')) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             if (shown.length) setKb(e.key === 'ArrowDown' ? (kb + 1) % shown.length : (kb <= 0 ? shown.length - 1 : kb - 1));
@@ -17664,6 +17665,33 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         }
         e.preventDefault();
         e.stopPropagation();
+    }
+
+    // Ctrl+Shift+I (Cmd+Shift+I on a Mac) opens and closes Inspect for the page that has focus, like Chrome's
+    // DevTools. Pressed on Lumen's own page (the address bar, say) while a tab or game is open, it inspects that.
+    // The page gets the keys before the browser does, so this works where the browser's own DevTools are off.
+    const isInspectKey = e => (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey &&
+        (e.code === 'KeyI' || String(e.key).toLowerCase() === 'i');
+    function inspectShortcut(e) {
+        let win = e.currentTarget;
+        if (win === document || win === window) {
+            if (!browserFrameEl.classList.contains('open')) return;   // Lumen's home and menus: leave the key alone
+            const ifr = views.querySelector('iframe.active');
+            if (!ifr) return;
+            try { win = frameWin.call(ifr); } catch (er) { return; }
+        }
+        let doc;
+        try { doc = win && win.document; } catch (er) { return; }
+        if (!doc) return;
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu();
+        const er = win.__lumenEruda;
+        if (er && er._devTools && er._devTools._isShow) {   // already showing: close it
+            try { er.hide(); } catch (x) {}
+            return;
+        }
+        inspect({ win, doc, el: null }).catch(err => toast(String(err && err.message || err)));
     }
     document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenu(); }, true);
     document.addEventListener('keydown', onKey, true);
@@ -17850,7 +17878,7 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
             } catch (e) { toast('Inspect couldn’t start (' + e.message + ').'); return; }
             win.__lumenEruda = er;
         }
-        try { er.show(); er.show('elements'); } catch (e) {}
+        try { er.show(); if (c.el) er.show('elements'); } catch (e) {}
         try {
             const elements = er.get('elements');
             if (elements && c.el && typeof elements.select === 'function') elements.select(c.el);
