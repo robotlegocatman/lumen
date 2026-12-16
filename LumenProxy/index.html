@@ -2248,6 +2248,8 @@
         .form-hint { margin-top: 6px; font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
 
         .engine-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .engine-cards.cz-themes { grid-template-columns: repeat(3, 1fr); }
+        @media (max-width: 520px) { .engine-cards.cz-themes { grid-template-columns: 1fr; } }
         .engine-card {
             text-align: left;
             padding: 14px;
@@ -5480,7 +5482,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             <div class="settings-panel" id="tab-customize">
                 <div class="form-group">
                     <label>Theme</label>
-                    <div class="engine-cards">
+                    <div class="engine-cards cz-themes">
                         <button type="button" class="engine-card cz-theme" data-theme="dark">
                             <div class="engine-name">Dark</div>
                             <div class="engine-desc">Lumen's usual look</div>
@@ -5488,6 +5490,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <button type="button" class="engine-card cz-theme" data-theme="light">
                             <div class="engine-name">Light</div>
                             <div class="engine-desc">Light panels, dark text</div>
+                        </button>
+                        <button type="button" class="engine-card cz-theme" data-theme="jet">
+                            <div class="engine-name">Jet Black</div>
+                            <div class="engine-desc">Pure black, for OLED screens</div>
                         </button>
                     </div>
                 </div>
@@ -5551,6 +5557,14 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <span class="settings-switch" aria-hidden="true"></span>
                     </label>
                     <p class="form-hint">When someone starts a call: join with video or voice only, or decline. Calls in DMs always ring; calls in servers ring when notifications are on Everything.</p>
+                </div>
+                <div class="form-group" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+                    <label class="settings-switch-row" for="lnSound">
+                        <span>Notification sounds</span>
+                        <input type="checkbox" id="lnSound">
+                        <span class="settings-switch" aria-hidden="true"></span>
+                    </label>
+                    <p class="form-hint">A short chime when a message pops up, and a ringtone while a call is ringing.</p>
                 </div>
                 <div class="form-group ln-test-row" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
                     <button type="button" class="btn btn-ghost" id="lnTest">Show a test notification</button>
@@ -5847,7 +5861,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
 
                     // Red and green glows and stars only in the Christmas season (or lumen_season_override = christmas).
                     const xmas = document.documentElement.classList.contains('lumen-xmas-season');
-                    if (xmas) {
+                    if (xmas && !document.documentElement.classList.contains('lumen-jet')) {
                         // Light theme (Settings > Customize): fainter, and fading to clear of the same color, since a
                         // canvas fading to clear black passes through grey, which shows as a dirty haze on a light page.
                         const lt = document.documentElement.style.colorScheme === 'light';
@@ -6884,7 +6898,7 @@ function getLoadingDurationMs() { return 0; }
             function clean(o) {
                 o = o && typeof o === 'object' ? o : {};
                 return {
-                    theme: o.theme === 'light' ? 'light' : 'dark',
+                    theme: o.theme === 'light' || o.theme === 'jet' ? o.theme : 'dark',
                     accent: /^#[0-9a-f]{6}$/i.test(o.accent || '') ? o.accent.toLowerCase() : '',
                     glass: clampN(o.glass, 0, 100, DEF.glass), blur: clampN(o.blur, 0, 100, DEF.blur),
                     radius: clampN(o.radius, 0, 100, DEF.radius), dim: clampN(o.dim, 0, 80, DEF.dim),
@@ -6894,6 +6908,7 @@ function getLoadingDurationMs() { return 0; }
             let cur = clean((() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } })());
             const isDefault = () => Object.keys(DEF).every(k => cur[k] === DEF[k]);
             const light = () => cur.theme === 'light';
+            const jet = () => cur.theme === 'jet';
 
             // ---- colors ----
             const TOKEN = /url\([^)]*\)|#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|rgba?\([^()]*\)|\b(?:white|black)\b/gi;
@@ -6964,6 +6979,21 @@ function getLoadingDurationMs() { return 0; }
                 if (grey) return l > 0.5 ? rgb(h, s, 0.09 + (1 - l) * 0.85, a) : rgb(h, s, 0.97 - l * 0.6, a);
                 return rgb(h, s, l > 0.62 ? l - 0.24 : l < 0.32 ? 1 - l : l, a);
             }
+            // Jet Black: Dark, with every background pure black (#000000): the page, the wallpaper, dark panels and faint
+            // glass tints. Text, lines and shadows stay as in Dark, so panels still show by their edges. Stronger white
+            // tints (hover, selected, inputs) stay a little visible, and solid colors (buttons, badges) are kept.
+            function toBlack(c, kind) {
+                if (kind !== 'bg' && kind !== 'bgimg') return c;
+                const [, s, l] = hsl(c), a = c[3];
+                if (s < 0.28 || l < 0.12) {
+                    if (l <= 0.5) return [0, 0, 0, a];
+                    if (a >= 1) return c;
+                    return a < 0.07 ? [0, 0, 0, 0] : [c[0], c[1], c[2], a * 0.75];
+                }
+                if (l < 0.32) return [0, 0, 0, a];               // deep colored panels
+                if (a < 1 && kind === 'bgimg') return [c[0], c[1], c[2], 0];   // colored glows in gradients
+                return c;
+            }
             function kindOf(p) {
                 if (p === 'text-shadow' || p === 'filter') return 'tshadow';
                 if (/shadow/.test(p)) return 'shadow';
@@ -6977,7 +7007,7 @@ function getLoadingDurationMs() { return 0; }
             function glassColor(c) {
                 const m = cur.glass / 50;
                 if (m <= 1) return [c[0], c[1], c[2], c[3] * m];
-                const t = m - 1, base = light() ? [246, 246, 249] : [17, 17, 21];
+                const t = m - 1, base = light() ? [246, 246, 249] : jet() ? [0, 0, 0] : [17, 17, 21];
                 const seen = [0, 1, 2].map(i => base[i] * (1 - c[3]) + c[i] * c[3]);
                 return [0, 1, 2].map(i => c[i] + (seen[i] - c[i]) * t).concat(c[3] + (1 - c[3]) * t);
             }
@@ -6989,13 +7019,14 @@ function getLoadingDurationMs() { return 0; }
                 if (isBlur(p)) return cur.blur === 50 ? v : v.replace(/blur\(\s*([\d.]+)px\s*\)/g, (m, n) => `blur(${Math.round(n * cur.blur / 50 * 10) / 10}px)`);
                 if (isRadius(p)) return cur.radius === 50 ? v : v.replace(/(^|[\s(,])([\d.]+)px/g, (m, pre, n) => n >= 40 ? m : pre + Math.round(n * cur.radius / 50 * 10) / 10 + 'px');
                 const scale = glass && cur.glass !== 50 && (p === 'background-color' || p === 'background-image' || p.startsWith('--'));
-                if (!light() && !scale) return v;
+                if (!light() && !jet() && !scale) return v;
                 const kind = textClip && /^background/.test(p) ? 'text' : kindOf(p);   // gradient-filled text is text
                 return v.replace(TOKEN, m => {
                     if (m[0] === 'u' || m[0] === 'U') return m;
                     let c = parse(m);
                     if (!c) return m;
                     if (light()) c = toLight(c, kind);
+                    else if (jet()) c = toBlack(c, kind);
                     if (scale) c = glassColor(c);
                     return fmt(c);
                 });
@@ -7061,7 +7092,14 @@ function getLoadingDurationMs() { return 0; }
                 root.style.setProperty('--lumen-accent', a || (light() ? '#111114' : '#ffffff'));
                 root.style.setProperty('--lumen-wp-dim', cur.dim ? (light() ? `rgba(255, 255, 255, ${cur.dim / 100})` : `rgba(0, 0, 0, ${cur.dim / 100})`) : 'transparent');
                 root.style.colorScheme = light() ? 'light' : '';
-                if (!a) { el.textContent = ''; return; }
+                root.classList.toggle('lumen-jet', jet());
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) { if (!meta.dataset.dark) meta.dataset.dark = meta.content; meta.content = jet() ? '#000000' : light() ? '#f6f6f9' : meta.dataset.dark; }
+                // Jet Black: no wallpaper picture or colored glow behind anything, just black.
+                const jetCss = jet() ? `
+                    html.lumen-jet, html.lumen-jet body, html.lumen-jet body #wallpaper { background: #000 !important; background-image: none !important; animation: none !important; }
+                    html.lumen-jet body #wallpaper::after { display: none !important; }` : '';
+                if (!a) { el.textContent = jetCss; return; }
                 const [r, g, b] = parse(a);
                 const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
                 const fg = lum > 0.6 ? '#0a0a0c' : '#ffffff', rgba = x => `rgba(${r}, ${g}, ${b}, ${x})`;
@@ -7075,7 +7113,7 @@ function getLoadingDurationMs() { return 0; }
                     html:root body .wisp-option.selected .radio::after { background: ${a} !important; }
                     input[type=range], input[type=checkbox], input[type=radio], progress { accent-color: ${a}; }
                     ::selection { background: ${rgba(0.35)}; }
-                    :focus-visible { outline-color: ${a}; }`;
+                    :focus-visible { outline-color: ${a}; }` + jetCss;
             }
             let queued = false;
             function apply() {
@@ -14654,10 +14692,11 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 let o = null;
                 try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
                 o = o && typeof o === 'object' ? o : {};
-                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false };
+                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false, sound: o.sound !== false };
             }
             function setPrefs(p) {
-                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls })); } catch (e) {}
+                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls, sound: p.sound !== false })); } catch (e) {}
+                if (p.sound === false) stopRing();
                 paintSettings();
                 connect();
             }
@@ -14697,6 +14736,71 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     timer = setTimeout(connect, Math.min(60000, 1000 * 2 ** retry++));
                 };
             }
+
+            // Sounds ---------------------------------------------------------------------------------------------
+            // Made with Web Audio, so there's nothing to download. Browsers only let a page play sound after you've
+            // clicked or typed in it once (a click inside a game or site in Lumen counts), so it's unlocked then.
+            let actx = null, out = null, lastChime = 0;
+            function audio() {
+                if (!actx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return null;
+                    try { actx = new AC(); out = actx.createGain(); out.gain.value = 0.9; out.connect(actx.destination); } catch (e) { actx = null; return null; }
+                }
+                if (actx.state === 'suspended') actx.resume().catch(() => {});
+                return actx;
+            }
+            const UNLOCK = ['pointerdown', 'keydown', 'touchstart'];
+            function unlock() {
+                const a = audio();
+                if (a && a.state !== 'suspended') UNLOCK.forEach(ev => window.removeEventListener(ev, unlock, true));
+            }
+            UNLOCK.forEach(ev => window.addEventListener(ev, unlock, true));
+            function tone(a, freq, at, dur, vol) {
+                const o = a.createOscillator(), g = a.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(freq, at);
+                g.gain.setValueAtTime(0.0001, at);
+                g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+                o.connect(g); g.connect(out);
+                o.start(at); o.stop(at + dur + 0.03);
+            }
+            const canPlay = () => { if (!prefs().sound) return false; const a = actx || audio(); return !!a && a.state === 'running'; };
+            // A message: two soft rising notes. At most one every 1.2s, so a burst of messages doesn't stack up.
+            function chime() {
+                const now = performance.now();
+                if (now - lastChime < 1200 || !canPlay()) return;
+                lastChime = now;
+                const t0 = actx.currentTime + 0.01;
+                tone(actx, 880, t0, 0.22, 0.16);
+                tone(actx, 1318.5, t0 + 0.11, 0.32, 0.14);
+            }
+            // A call: a two-tone ring every 2.6s while a call pop-up is up and you haven't answered it.
+            let ringer = null, ringOnce = false;
+            const ringing = new Set();
+            function ringBurst() {
+                if (!canPlay()) return;
+                const t0 = actx.currentTime + 0.01;
+                [0, 0.36].forEach(d => {
+                    tone(actx, 784, t0 + d, 0.3, 0.12);
+                    tone(actx, 988, t0 + d, 0.3, 0.09);
+                });
+                tone(actx, 1175, t0 + 0.72, 0.34, 0.1);
+            }
+            function ringTick() {
+                for (const t of ringing) if (t._gone || !t.isConnected) ringing.delete(t);
+                const live = Array.from(ringing).filter(t => !t.classList.contains('ln-busy'));
+                if (!live.length) { stopRing(); return; }
+                ringBurst();
+            }
+            function startRing(t, once) {
+                if (!prefs().sound) return;
+                if (once) { ringBurst(); return; }
+                ringing.add(t);
+                if (!ringer) { ringBurst(); ringer = setInterval(ringTick, 2600); }
+            }
+            function stopRing() { clearInterval(ringer); ringer = null; ringing.clear(); }
 
             // Where you are ---------------------------------------------------------------------------------------
             function inChat() {
@@ -14940,6 +15044,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 };
                 acts.append(button('ln-reply', ICON.reply, 'Reply', () => open('reply')), button('ln-react', ICON.smile, 'React', () => open('react')));
                 t.append(acts, panel);
+                chime();
             }
 
             // Calls -----------------------------------------------------------------------------------------------
@@ -14968,6 +15073,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 voice.title = 'Join with your microphone only';
                 acts.append(vid, voice, button('ln-no', ICON.hang, 'Decline', () => { if (row.party_id) declined.add(row.party_id); dismiss(t); }));
                 t.appendChild(acts);
+                startRing(t, preview(row));   // the test call rings once
             }
             function endCall(partyId) {
                 if (!host) return;
@@ -15026,12 +15132,16 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 document.querySelectorAll('#tab-chat .ln-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === p.mode));
                 const calls = document.getElementById('lnCalls');
                 if (calls) calls.checked = p.calls;
+                const snd = document.getElementById('lnSound');
+                if (snd) snd.checked = p.sound;
                 const hint = document.getElementById('lnSignedOut');
                 if (hint) hint.hidden = signedIn;
             }
             document.querySelectorAll('#tab-chat .ln-mode').forEach(b => b.addEventListener('click', () => setPrefs({ ...prefs(), mode: b.dataset.mode })));
             const callsBox = document.getElementById('lnCalls');
             if (callsBox) callsBox.addEventListener('change', () => setPrefs({ ...prefs(), calls: callsBox.checked }));
+            const soundBox = document.getElementById('lnSound');
+            if (soundBox) soundBox.addEventListener('change', () => { setPrefs({ ...prefs(), sound: soundBox.checked }); if (soundBox.checked) { lastChime = 0; chime(); } });
             const testBtn = document.getElementById('lnTest');
             if (testBtn) testBtn.addEventListener('click', () => {
                 const me = lumen().user() || {};
@@ -15039,8 +15149,9 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     role: me.role || 'member', _eq: (typeof getEquippedCosmetics === 'function' && getEquippedCosmetics()) || {},
                     type: 'text', content: 'This is how a message looks when you’re not in Chat. 👋', mentions: [], attachments: [] };
                 const where = { channel: 'general', name: 'general', server: null };
-                if (prefs().calls) showCall({ ...row, type: 'party', party_id: '' }, where);
+                lastChime = 0;
                 showMessage(row, where);
+                if (prefs().calls) setTimeout(() => showCall({ ...row, type: 'party', party_id: '' }, where), 900);
             });
             paintSettings();
 
@@ -15048,7 +15159,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             window.addEventListener('online', () => { if (!ws) { clearTimeout(timer); connect(); } });
             setTimeout(connect, 2500);
 
-            return { connect, prefs, setPrefs, showMessage, showCall, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1 }) };
+            return { connect, prefs, setPrefs, showMessage, showCall, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1, audio: actx ? actx.state : 'none', ringing: !!ringer }) };
         })();
         window.LumenNotify = LumenNotify;
 
