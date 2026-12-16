@@ -5413,6 +5413,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <button type="button" class="settings-tab active" data-tab="engine">Engine</button>
                 <button type="button" class="settings-tab" data-tab="wallpaper">Wallpapers</button>
                 <button type="button" class="settings-tab" data-tab="customize">Customize</button>
+                <button type="button" class="settings-tab" data-tab="chat">Chat</button>
                 <button type="button" class="settings-tab" data-tab="cloaking">Cloaking</button>
                 <button type="button" class="settings-tab" data-tab="other">Other</button>
             </div>
@@ -5520,6 +5521,40 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <div class="form-group cz-group cz-foot">
                     <p class="form-hint" id="czSaveHint">Changes apply right away.</p>
                     <button type="button" class="btn btn-ghost" id="czReset">Reset look</button>
+                </div>
+            </div>
+
+            <!-- Settings > Chat: notifications while you're not in Chat (LumenNotify). Saved in localStorage 'lumen_notify'. -->
+            <div class="settings-panel" id="tab-chat">
+                <div class="form-group">
+                    <label>Notifications</label>
+                    <p class="form-hint" style="margin-bottom:10px">Messages pop up in the top right while you're browsing, playing a game or anywhere outside Chat, with Reply and React.</p>
+                    <div class="engine-cards ln-modes">
+                        <button type="button" class="engine-card ln-mode" data-mode="all">
+                            <div class="engine-name">Everything</div>
+                            <div class="engine-desc">Every message in your servers and DMs</div>
+                        </button>
+                        <button type="button" class="engine-card ln-mode" data-mode="mentions">
+                            <div class="engine-name">Only mentions</div>
+                            <div class="engine-desc">@you, @everyone, replies to you and DMs</div>
+                        </button>
+                        <button type="button" class="engine-card ln-mode" data-mode="off">
+                            <div class="engine-name">Off</div>
+                            <div class="engine-desc">No message pop-ups</div>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+                    <label class="settings-switch-row" for="lnCalls">
+                        <span>Call notifications</span>
+                        <input type="checkbox" id="lnCalls">
+                        <span class="settings-switch" aria-hidden="true"></span>
+                    </label>
+                    <p class="form-hint">When someone starts a call: join with video or voice only, or decline. Calls in DMs always ring; calls in servers ring when notifications are on Everything.</p>
+                </div>
+                <div class="form-group ln-test-row" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+                    <button type="button" class="btn btn-ghost" id="lnTest">Show a test notification</button>
+                    <p class="form-hint" id="lnSignedOut" hidden>Sign in to Lumen to get notifications.</p>
                 </div>
             </div>
 
@@ -14418,6 +14453,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 subscribeToChatRoom();
                 if (call) document.getElementById('chatStartPartyBtn')?.click();
             }
+            window.__lumenOpenDm = openDm;   // chat notifications open a DM from here
 
             function render() {
                 if (!reqList || !dmList) return;
@@ -14589,6 +14625,502 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 }
             } catch (e) {}
             if (typeof updateWispUI === 'function') updateWispUI();
+        })();
+
+
+        // ---- Chat notifications (Settings > Chat) ----
+        // Anywhere but Chat (browsing, a game, another page), new messages pop up in the top right with the sender's
+        // name, picture and cosmetics, and Reply and React buttons; calls ring with Join (video or voice only) and Decline.
+        // Each signed-in page keeps one "notify" socket to the chat server (ticket {notify}); the server sends only
+        // messages from rooms you can open. Settings: localStorage 'lumen_notify' = {mode: all|mentions|off, calls}.
+        // The popups sit in a popover, so they show above fullscreen games and pages too.
+        const LumenNotify = (function () {
+            const KEY = 'lumen_notify';
+            const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🎉', '👀'];
+            const MSG_MS = 9000, CALL_MS = 45000, MAX_MSGS = 4;
+            const svg = (body, w) => '<svg width="' + (w || 15) + '" height="' + (w || 15) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+            const ICON = {
+                reply: svg('<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>'),
+                smile: svg('<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>'),
+                send: svg('<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>'),
+                video: svg('<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>'),
+                mic: svg('<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>'),
+                open: svg('<polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+                hang: svg('<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/>'),
+                x: svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', 14)
+            };
+
+            function prefs() {
+                let o = null;
+                try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+                o = o && typeof o === 'object' ? o : {};
+                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false };
+            }
+            function setPrefs(p) {
+                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls })); } catch (e) {}
+                paintSettings();
+                connect();
+            }
+            const lumen = () => getSupabase().lumen;
+
+            // The socket -----------------------------------------------------------------------------------------
+            let ws = null, wsMode = '', wsUser = '', retry = 0, timer = null, pinger = null, gen = 0;
+            function close() {
+                gen++;
+                clearTimeout(timer); clearInterval(pinger);
+                if (ws) { const old = ws; ws = null; try { old.close(); } catch (e) {} }
+                wsMode = wsUser = '';
+            }
+            async function connect() {
+                const p = prefs(), me = lumen().user();
+                const want = !me ? '' : p.mode === 'all' ? 'all' : (p.mode === 'mentions' || p.calls) ? 'mentions' : '';
+                if (want && ws && wsMode === want && wsUser === me.id) return;
+                close();
+                if (!want) return;
+                const my = gen;
+                const r = await lumen().call('ticket', { method: 'POST', body: { notify: want } });
+                if (my !== gen) return;
+                if (r.error) { if (lumen().user()) timer = setTimeout(connect, Math.min(60000, 3000 * ++retry)); return; }
+                let sock;
+                try { sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'ws?ticket=' + encodeURIComponent(r.data.ticket)); } catch (e) { return; }
+                ws = sock; wsMode = want; wsUser = me.id;
+                sock.onopen = () => { retry = 0; pinger = setInterval(() => { try { sock.send('ping'); } catch (e) {} }, 25000); };
+                sock.onmessage = e => {
+                    if (ws !== sock || e.data === 'pong') return;
+                    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+                    onEvent(m);
+                };
+                sock.onclose = () => {
+                    if (ws !== sock) return;
+                    clearInterval(pinger);
+                    ws = null; wsMode = wsUser = '';
+                    timer = setTimeout(connect, Math.min(60000, 1000 * 2 ** retry++));
+                };
+            }
+
+            // Where you are ---------------------------------------------------------------------------------------
+            function inChat() {
+                if (document.visibilityState !== 'visible') return false;
+                const view = document.getElementById('view-chat');
+                return !!(view && view.classList.contains('active')) && !browserFrame.classList.contains('open');
+            }
+            const viewing = channel => inChat() && typeof currentChatRoom === 'string' && currentChatRoom === channel;
+            const declined = new Set();
+
+            function onEvent(m) {
+                if (m.event === 'SIGNED_OUT') { close(); lumen().call('me'); return; }
+                if (m.event === 'NOTIFY_END') { endCall(m.party_id); return; }
+                if (m.event !== 'NOTIFY' || !m.message) return;
+                const msg = m.message, where = m.where || {}, p = prefs(), me = lumen().user();
+                if (!me || msg.user_id === me.id) return;
+                if (msg.type === 'party') {
+                    if (!p.calls || !msg.party_id || declined.has(msg.party_id) || activePartyId === msg.party_id || viewing(where.channel)) return;
+                    showCall(msg, where);
+                    return;
+                }
+                if (msg.type !== 'text' || p.mode === 'off' || (p.mode === 'mentions' && !m.direct) || inChat()) return;
+                showMessage(msg, where);
+            }
+
+            // Opens a room in Chat: a DM, or a channel in Lumen's server or a custom one.
+            async function openWhere(where, row) {
+                try { setView('chat'); } catch (e) {}
+                if (!sbUser && typeof initSupabaseChat === 'function') { try { await initSupabaseChat(); } catch (e) {} }
+                if (/^dm_/.test(where.channel || '')) {
+                    if (window.__lumenOpenDm) await window.__lumenOpenDm({ id: row.user_id, username: row.username, display_name: row.display_name, avatar: row.avatar });
+                    return;
+                }
+                const cs = window.__lumenCustomServers;
+                if (cs && cs.switchTo) cs.switchTo(where.server ? where.server.id : 'official');
+                await new Promise(res => setTimeout(res, 150));
+                const btn = Array.from(document.querySelectorAll('#chatChannelList .chat-channel-btn[data-channel]')).find(b => b.dataset.channel === where.channel);
+                if (btn) btn.click();
+                else if (!where.server && typeof openChatChannel === 'function') await openChatChannel(where.channel);
+            }
+
+            // The popups ------------------------------------------------------------------------------------------
+            let host = null;
+            function box() {
+                if (host && host.isConnected) return host;
+                host = document.createElement('div');
+                host.id = 'lumenNotify';
+                host.setAttribute('popover', 'manual');
+                host.setAttribute('role', 'region');
+                host.setAttribute('aria-label', 'Notifications');
+                host.setAttribute('aria-live', 'polite');
+                document.body.appendChild(host);
+                return host;
+            }
+            // In the top layer the last one shown is on top, so it shows again after a game or page goes fullscreen.
+            function raise(force) {
+                const h = box();
+                if (!h.showPopover) return;
+                try {
+                    if (!h.children.length) { if (h.matches(':popover-open')) h.hidePopover(); return; }
+                    if (h.matches(':popover-open')) { if (!force || h.contains(document.activeElement)) return; h.hidePopover(); }
+                    h.showPopover();
+                } catch (e) {}
+            }
+            document.addEventListener('fullscreenchange', () => { if (host && host.children.length) raise(true); });
+
+            const timed = new Set();
+            let ticker = null, lastTick = 0;
+            function tick() {
+                const now = performance.now(), dt = now - lastTick;
+                lastTick = now;
+                for (const t of timed) {
+                    const paused = document.visibilityState !== 'visible' || t.matches(':hover') || t.contains(document.activeElement) || t.classList.contains('ln-busy');
+                    if (!paused) t._left -= dt;
+                    if (t._left <= 0) dismiss(t);
+                }
+                if (!timed.size) { clearInterval(ticker); ticker = null; }
+            }
+            function dismiss(t) {
+                if (!t || t._gone) return;
+                t._gone = true;
+                timed.delete(t);
+                if (t._onGone) t._onGone();
+                t.classList.add('ln-out');
+                setTimeout(() => { t.remove(); raise(); }, 180);
+            }
+            function toast(kind, life) {
+                const t = document.createElement('div');
+                t.className = 'ln-toast ' + kind;
+                const x = document.createElement('button');
+                x.type = 'button'; x.className = 'ln-close'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
+                x.innerHTML = ICON.x;
+                x.addEventListener('click', e => { e.stopPropagation(); dismiss(t); });
+                t.appendChild(x);
+                const h = box();
+                const pill = h.querySelector('.ln-incall');
+                if (kind === 'ln-incall' || !pill) h.prepend(t); else pill.after(t);
+                const msgs = Array.from(h.querySelectorAll('.ln-msg')).filter(x => !x._gone);
+                for (let i = MAX_MSGS; i < msgs.length; i++) dismiss(msgs[i]);
+                if (life) {
+                    t._left = life;
+                    timed.add(t);
+                    if (!ticker) { lastTick = performance.now(); ticker = setInterval(tick, 250); }
+                }
+                raise(true);
+                return t;
+            }
+
+            // The sender: picture (with its accessory and effect), name (color, font), role badge and tag.
+            function sender(row) {
+                const byId = id => (id && SHOP_CATALOG.find(i => i.id === id)) || null;
+                const c = row.cosmetics || {};
+                const eq = row._eq || { accessory: byId(c.accessory), effect: byId(c.effect), tag: byId(c.tag), color: byId(c.color), font: byId(c.font) };
+                const name = shownName(row);
+                const pic = document.createElement('div');
+                pic.className = 'lumen-pfp-wrap sm ln-pic';
+                if (eq.accessory) {
+                    const acc = document.createElement('span');
+                    acc.className = 'lumen-pfp-acc';
+                    acc.innerHTML = eq.accessory.svg || '';
+                    pic.appendChild(acc);
+                }
+                const av = document.createElement('div');
+                av.className = 'chat-msg-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '');
+                applyChatAvatar(av, row.avatar || lookupCachedAvatar(row.user_id, name), name);
+                pic.appendChild(av);
+                const who = document.createElement('div');
+                who.className = 'ln-who';
+                const cls = 'ln-name' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
+                who.innerHTML = `<span class="${cls}">${escapeHtml(name)}</span>`
+                    + chatRoleBadge(isLumenOwnerName(name) ? 'owner' : row.role, name)
+                    + (eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '');
+                return { pic, who, name };
+            }
+            function whereText(where) {
+                if (/^dm_/.test(where.channel || '')) return 'Direct message';
+                return '#' + (where.name || 'chat') + ' · ' + (where.server ? where.server.name : 'Lumen');
+            }
+            function head(t, row, sub) {
+                const { pic, who, name } = sender(row);
+                const h = document.createElement('div');
+                h.className = 'ln-head';
+                const main = document.createElement('div');
+                main.className = 'ln-main';
+                const w = document.createElement('div');
+                w.className = 'ln-where';
+                w.textContent = sub;
+                main.append(who, w);
+                h.append(pic, main);
+                t.appendChild(h);
+                return { h, main, name };
+            }
+            function button(cls, html, label, fn) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'ln-btn ' + cls;
+                b.innerHTML = html + '<span>' + escapeHtml(label) + '</span>';
+                b.addEventListener('click', e => { e.stopPropagation(); fn(b); });
+                return b;
+            }
+            function note(t, text, isError) {
+                let n = t.querySelector('.ln-note');
+                if (!n) { n = document.createElement('div'); n.className = 'ln-note'; t.appendChild(n); }
+                n.classList.toggle('err', !!isError);
+                n.textContent = text;
+            }
+            const preview = row => !row.id;
+            const PREVIEW_NOTE = 'This is a test, so nothing was sent.';
+
+            function showMessage(row, where) {
+                const t = toast('ln-msg', MSG_MS);
+                const me = lumen().user();
+                const mentioned = row.reply && me && row.reply.user_id === me.id ? 'Replied to you'
+                    : row.everyone ? 'Mentioned @everyone' : (me && (row.mentions || []).some(m => m && m.id === me.id)) ? 'Mentioned you' : '';
+                const { h, main, name } = head(t, row, (mentioned ? mentioned + ' · ' : '') + whereText(where));
+                const text = document.createElement('div');
+                text.className = 'ln-text';
+                const files = Array.isArray(row.attachments) ? row.attachments.length : 0;
+                if (row.content) chatFillText(text, row.content, row);
+                if (files) text.append((row.content ? '  ' : '') + '📎 ' + (files === 1 ? 'Sent a file' : 'Sent ' + files + ' files'));
+                main.appendChild(text);
+                h.title = 'Open in Chat';
+                h.addEventListener('click', () => { if (!preview(row)) openWhere(where, row); dismiss(t); });
+
+                const acts = document.createElement('div');
+                acts.className = 'ln-actions';
+                const panel = document.createElement('div');
+                const done = (text) => {
+                    note(t, text);
+                    t.classList.remove('ln-busy');
+                    panel.remove(); acts.remove();
+                    setTimeout(() => dismiss(t), 1300);
+                };
+                const open = (which) => {
+                    const same = panel.dataset.kind === which;
+                    panel.innerHTML = ''; panel.className = ''; panel.dataset.kind = '';
+                    acts.querySelectorAll('.ln-btn').forEach(b => b.classList.remove('on'));
+                    t.classList.toggle('ln-busy', !same);
+                    if (same) return;
+                    panel.dataset.kind = which;
+                    acts.querySelector('.ln-' + which).classList.add('on');
+                    if (which === 'reply') {
+                        panel.className = 'ln-replybox';
+                        const inp = document.createElement('input');
+                        inp.type = 'text'; inp.maxLength = 1000; inp.placeholder = 'Reply to ' + name + '…'; inp.autocomplete = 'off';
+                        const go = document.createElement('button');
+                        go.type = 'button'; go.className = 'ln-send'; go.title = 'Send'; go.setAttribute('aria-label', 'Send'); go.innerHTML = ICON.send;
+                        const send = async () => {
+                            const content = inp.value.trim();
+                            if (!content || go.disabled) return;
+                            if (preview(row)) { done(PREVIEW_NOTE); return; }
+                            go.disabled = inp.disabled = true;
+                            const r = await lumen().call('messages', { method: 'POST', body: { channel: where.channel, content, type: 'text', reply_to: row.id } });
+                            if (r.error) { go.disabled = inp.disabled = false; note(t, r.error.message, true); inp.focus(); return; }
+                            done('Reply sent.');
+                        };
+                        inp.addEventListener('keydown', e => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') { e.preventDefault(); send(); }
+                            else if (e.key === 'Escape') open('reply');
+                        });
+                        go.addEventListener('click', e => { e.stopPropagation(); send(); });
+                        panel.append(inp, go);
+                        setTimeout(() => inp.focus(), 0);
+                    } else {
+                        panel.className = 'ln-emojis';
+                        QUICK.forEach(emo => {
+                            const b = document.createElement('button');
+                            b.type = 'button'; b.textContent = emo; b.title = 'React ' + emo;
+                            b.addEventListener('click', async e => {
+                                e.stopPropagation();
+                                if (preview(row)) { done(PREVIEW_NOTE); return; }
+                                panel.querySelectorAll('button').forEach(x => { x.disabled = true; });
+                                const r = await lumen().call('messages/react', { method: 'POST', body: { id: row.id, emoji: emo } });
+                                if (r.error) { panel.querySelectorAll('button').forEach(x => { x.disabled = false; }); note(t, r.error.message, true); return; }
+                                done('You reacted ' + emo);
+                            });
+                            panel.appendChild(b);
+                        });
+                    }
+                };
+                acts.append(button('ln-reply', ICON.reply, 'Reply', () => open('reply')), button('ln-react', ICON.smile, 'React', () => open('react')));
+                t.append(acts, panel);
+            }
+
+            // Calls -----------------------------------------------------------------------------------------------
+            function showCall(row, where) {
+                if (row.party_id && Array.from(box().querySelectorAll('.ln-call')).some(x => x.dataset.party === row.party_id && !x._gone)) return;
+                const t = toast('ln-call', CALL_MS);
+                t.dataset.party = row.party_id || '';
+                const dm = /^dm_/.test(where.channel || '');
+                const { h } = head(t, row, dm ? 'is calling you' : 'started a call in ' + whereText(where));
+                h.title = 'Open in Chat';
+                h.addEventListener('click', () => { if (!preview(row)) openWhere(where, row); });
+                const acts = document.createElement('div');
+                acts.className = 'ln-actions';
+                const join = video => async () => {
+                    if (preview(row)) { note(t, 'This is a test call, so there’s nothing to join.'); return; }
+                    acts.querySelectorAll('.ln-btn').forEach(b => { b.disabled = true; });
+                    t.classList.add('ln-busy');
+                    note(t, 'Joining…');
+                    const ok = await joinCall(row, where, video);
+                    if (ok) dismiss(t);
+                    else { t.classList.remove('ln-busy'); note(t, 'Couldn’t join: the call may have ended.', true); setTimeout(() => dismiss(t), 3000); }
+                };
+                const vid = button('ln-go', ICON.video, 'Video', join(true));
+                const voice = button('ln-go', ICON.mic, 'Voice only', join(false));
+                vid.title = 'Join with your camera and microphone';
+                voice.title = 'Join with your microphone only';
+                acts.append(vid, voice, button('ln-no', ICON.hang, 'Decline', () => { if (row.party_id) declined.add(row.party_id); dismiss(t); }));
+                t.appendChild(acts);
+            }
+            function endCall(partyId) {
+                if (!host) return;
+                host.querySelectorAll('.ln-call').forEach(t => { if (t.dataset.party === partyId && !t.classList.contains('ln-busy')) dismiss(t); });
+            }
+            // Joins the call. Video: opens Chat to the call and turns the camera on. Voice only: stays where you are,
+            // with a small "In a call" bar (mute, open, leave).
+            async function joinCall(row, where, video) {
+                if (!sbUser && typeof initSupabaseChat === 'function') { try { await initSupabaseChat(); } catch (e) {} }
+                if (!sbUser) return false;
+                if (video) await openWhere(where, row);
+                await joinPartyCall(row.party_id, shownName(row) + "'s Party", row.user_id);
+                if (activePartyId !== row.party_id) return false;
+                if (video && !partyCamOn) partyCamBtn.click();
+                if (!video) showInCall(row, where);
+                return true;
+            }
+            function showInCall(row, where) {
+                const old = host && host.querySelector('.ln-incall');
+                if (old) dismiss(old);
+                const t = toast('ln-incall', 0);
+                t.querySelector('.ln-close').remove();
+                const top = document.createElement('div');
+                top.className = 'ln-incall-top';
+                const live = document.createElement('span');
+                live.className = 'ln-live';
+                const label = document.createElement('div');
+                label.className = 'ln-incall-label';
+                const b = document.createElement('b');
+                b.textContent = 'In a call';
+                const sub = document.createElement('span');
+                sub.textContent = /^dm_/.test(where.channel || '') ? 'with ' + shownName(row) : whereText(where);
+                label.append(b, sub);
+                top.append(live, label);
+                const acts = document.createElement('div');
+                acts.className = 'ln-actions';
+                const mute = button('ln-mute', ICON.mic, 'Mute', () => { partyMuteBtn.click(); paint(); });
+                acts.append(mute,
+                    button('', ICON.open, 'Open', () => openWhere(where, row)),
+                    button('ln-no', ICON.hang, 'Leave', () => { leavePartyCall(); dismiss(t); }));
+                t.append(top, acts);
+                function paint() {
+                    if (activePartyId !== row.party_id) { dismiss(t); return; }
+                    t.hidden = inChat();
+                    mute.querySelector('span').textContent = partyMuted ? 'Unmute' : 'Mute';
+                    mute.classList.toggle('on', !!partyMuted);
+                }
+                const watch = setInterval(paint, 700);
+                t._onGone = () => clearInterval(watch);
+                paint();
+            }
+
+            // Settings > Chat ------------------------------------------------------------------------------------
+            function paintSettings() {
+                const p = prefs(), signedIn = !!lumen().user();
+                document.querySelectorAll('#tab-chat .ln-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === p.mode));
+                const calls = document.getElementById('lnCalls');
+                if (calls) calls.checked = p.calls;
+                const hint = document.getElementById('lnSignedOut');
+                if (hint) hint.hidden = signedIn;
+            }
+            document.querySelectorAll('#tab-chat .ln-mode').forEach(b => b.addEventListener('click', () => setPrefs({ ...prefs(), mode: b.dataset.mode })));
+            const callsBox = document.getElementById('lnCalls');
+            if (callsBox) callsBox.addEventListener('change', () => setPrefs({ ...prefs(), calls: callsBox.checked }));
+            const testBtn = document.getElementById('lnTest');
+            if (testBtn) testBtn.addEventListener('click', () => {
+                const me = lumen().user() || {};
+                const row = { id: 0, user_id: me.id || '', username: me.username || 'you', display_name: me.displayName || null, avatar: me.avatar || null,
+                    role: me.role || 'member', _eq: (typeof getEquippedCosmetics === 'function' && getEquippedCosmetics()) || {},
+                    type: 'text', content: 'This is how a message looks when you’re not in Chat. 👋', mentions: [], attachments: [] };
+                const where = { channel: 'general', name: 'general', server: null };
+                if (prefs().calls) showCall({ ...row, type: 'party', party_id: '' }, where);
+                showMessage(row, where);
+            });
+            paintSettings();
+
+            window.addEventListener('lumen-session', () => { paintSettings(); setTimeout(connect, 300); });
+            window.addEventListener('online', () => { if (!ws) { clearTimeout(timer); connect(); } });
+            setTimeout(connect, 2500);
+
+            return { connect, prefs, setPrefs, showMessage, showCall, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1 }) };
+        })();
+        window.LumenNotify = LumenNotify;
+
+        (function notifyStyles() {
+            const st = document.createElement('style');
+            st.id = 'lumenNotifyStyles';
+            st.textContent = `
+                #lumenNotify { position: fixed; inset: 14px 14px auto auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible;
+                    width: 356px; max-width: calc(100vw - 28px); height: auto; max-height: calc(100vh - 28px); display: flex; flex-direction: column;
+                    gap: 10px; z-index: 2147483000; pointer-events: none; color: #e4e4e7; font-family: inherit; }
+                #lumenNotify:empty { display: none; }
+                .ln-toast { pointer-events: auto; position: relative; padding: 12px 12px 11px; border-radius: 14px; background: rgba(22, 22, 26, 0.95);
+                    border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); backdrop-filter: blur(18px);
+                    -webkit-backdrop-filter: blur(18px); font-size: 0.9rem; text-align: left; animation: lnIn 0.22s ease-out; }
+                .ln-toast[hidden] { display: none; }
+                .ln-toast.ln-out { animation: lnOut 0.18s ease-in forwards; }
+                @keyframes lnIn { from { opacity: 0; transform: translateX(28px); } }
+                @keyframes lnOut { to { opacity: 0; transform: translateX(28px); } }
+                .ln-close { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+                    background: transparent; color: #a1a1aa; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+                .ln-close:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+                .ln-head { display: flex; gap: 11px; align-items: flex-start; cursor: pointer; padding-right: 22px; }
+                .ln-pic { flex: 0 0 40px; width: 40px; position: relative; }
+                .ln-pic .chat-msg-avatar { width: 40px; height: 40px; font-size: 1rem; background-size: cover; background-position: center; }
+                .ln-main { flex: 1; min-width: 0; }
+                .ln-who { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; line-height: 1.3; }
+                .ln-name { font-size: 0.95rem; font-weight: 700; color: #fafafa; }
+                .ln-where { margin-top: 2px; font-size: 0.74rem; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .ln-text { margin-top: 6px; color: #dbdee1; line-height: 1.42; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4;
+                    -webkit-box-orient: vertical; overflow: hidden; }
+                .ln-actions { display: flex; gap: 6px; margin-top: 11px; }
+                .ln-btn { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12);
+                    background: rgba(255, 255, 255, 0.06); color: #e4e4e7; font-family: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1;
+                    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+                .ln-btn:hover, .ln-btn.on { background: rgba(255, 255, 255, 0.13); color: #fff; }
+                .ln-btn:disabled { opacity: 0.55; cursor: default; }
+                .ln-btn.ln-go { background: #16a34a; border-color: #16a34a; color: #fff; }
+                .ln-btn.ln-go:hover { background: #15803d; }
+                .ln-btn.ln-no { background: #dc2626; border-color: #dc2626; color: #fff; }
+                .ln-btn.ln-no:hover { background: #b91c1c; }
+                .ln-replybox { display: flex; gap: 6px; margin-top: 8px; }
+                .ln-replybox input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.16);
+                    background: rgba(0, 0, 0, 0.32); color: #f4f4f5; font: inherit; font-size: 0.86rem; outline: none; }
+                .ln-replybox input:focus { border-color: rgba(255, 255, 255, 0.38); }
+                .ln-send { flex: 0 0 34px; height: 34px; border-radius: 9px; border: 0; background: #fafafa; color: #111; cursor: pointer;
+                    display: inline-flex; align-items: center; justify-content: center; }
+                .ln-send:disabled { opacity: 0.5; }
+                .ln-emojis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 8px; }
+                .ln-emojis button { height: 34px; padding: 0; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.06); font-size: 1.1rem;
+                    line-height: 1; cursor: pointer; transition: transform 0.1s; }
+                .ln-emojis button:hover { background: rgba(255, 255, 255, 0.14); transform: scale(1.12); }
+                .ln-note { margin-top: 7px; font-size: 0.76rem; color: #a1a1aa; }
+                .ln-note.err { color: #f87171; }
+                .ln-call { border-color: rgba(34, 197, 94, 0.45); }
+                .ln-call .ln-pic::after { content: ''; position: absolute; left: 0; bottom: 0; width: 40px; height: 40px; border-radius: 50%;
+                    pointer-events: none; animation: lnRing 1.3s ease-out infinite; }
+                @keyframes lnRing { from { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65); } to { box-shadow: 0 0 0 12px rgba(34, 197, 94, 0); } }
+                .ln-incall { padding: 10px 12px; }
+                .ln-incall-top { display: flex; align-items: center; gap: 10px; }
+                .ln-live { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25); flex: 0 0 auto; }
+                .ln-incall-label { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+                .ln-incall-label b { font-size: 0.9rem; color: #fafafa; }
+                .ln-incall-label span { font-size: 0.74rem; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .ln-incall .ln-actions { margin-top: 9px; }
+                .ln-incall .ln-btn.on { background: #dc2626; border-color: #dc2626; color: #fff; }
+                #tab-chat .ln-modes { grid-template-columns: repeat(3, 1fr); }
+                #settingsModal .modal { max-width: 500px; }
+                #settingsModal .settings-tab { padding: 7px 8px; }
+                #tab-chat .ln-test-row { display: flex; align-items: center; gap: 12px; }
+                @media (max-width: 520px) { #tab-chat .ln-modes { grid-template-columns: 1fr; } }
+            `;
+            document.head.appendChild(st);
         })();
 
         log('Lumen Starfield UI initialized.', 'ok');
