@@ -1599,6 +1599,18 @@
             padding: 4px 2px;
         }
         .cp-link:hover { color: #fff; text-decoration: underline; }
+        .cp-link.cp-inline { padding: 0; font-size: inherit; color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+        .cp-steps { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: cpstep; display: flex; flex-direction: column; gap: 14px; }
+        .cp-steps li { counter-increment: cpstep; position: relative; padding-left: 36px; font-size: 0.88rem; line-height: 1.45; }
+        .cp-steps li::before {
+            content: counter(cpstep); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 700;
+            background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .cp-step-sub { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 0.8rem; }
+        .cp-step-btn { padding: 7px 14px; font-size: 0.82rem; }
+        .cp-muted { color: var(--muted); }
+        .cp-linkline { margin: -8px 0 16px; padding: 0 4px; font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .cp-label { font-size: 0.84rem; font-weight: 600; color: #d4d2e3; margin-bottom: 8px; }
         .cp-servers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
         .cp-queue {
@@ -5648,13 +5660,33 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <label for="cpPassword">CloudMoon password</label>
                     <input type="password" id="cpPassword" autocomplete="current-password">
                 </div>
-                <p class="form-hint">New to CloudMoon, or you use Google or Apple? Sign up or sign in on CloudMoon&rsquo;s site and Lumen brings you straight back here and starts the game. Your password goes straight to CloudMoon; Lumen doesn&rsquo;t keep it.</p>
+                <p class="form-hint">Your password goes straight to CloudMoon; Lumen doesn&rsquo;t keep it. Use Google or Apple on CloudMoon? <button type="button" class="cp-link cp-inline" id="cpUseSite">Sign in on CloudMoon&rsquo;s site</button> and Lumen brings you straight back.</p>
                 <div class="cp-msg" id="cpSignInMsg" role="alert"></div>
                 <div class="modal-actions cp-actions">
-                    <button type="button" class="btn btn-ghost" id="cpUseSite">Sign up on CloudMoon</button>
+                    <button type="button" class="btn btn-ghost" id="cpNewAccount">Create an account</button>
                     <button type="submit" class="btn btn-primary" id="cpSignInBtn">Sign in</button>
                 </div>
             </form>
+
+            <!-- Making a CloudMoon account: CloudMoon only makes accounts with Google or Apple, on its own site. -->
+            <div class="cp-pane" id="cpGuide" hidden>
+                <p class="cp-lead">CloudMoon makes accounts with Google or Apple. It takes about a minute:</p>
+                <ol class="cp-steps">
+                    <li>
+                        <div class="cp-step-main">Open CloudMoon and sign up with <b>Google</b> or <b>Apple</b>.</div>
+                        <div class="cp-step-sub">
+                            <button type="button" class="btn btn-primary cp-step-btn" id="cpGuideOpen">Open CloudMoon</button>
+                        </div>
+                    </li>
+                    <li>
+                        <div class="cp-step-main">Lumen brings you straight back here, signed in, and starts your game.</div>
+                        <div class="cp-step-sub cp-muted">Signed in to Lumen? Your CloudMoon sign-in is kept with your Lumen account, so you only do this once.</div>
+                    </li>
+                </ol>
+                <div class="modal-actions cp-actions">
+                    <button type="button" class="btn btn-ghost" id="cpGuideBack">Back</button>
+                </div>
+            </div>
 
             <div class="cp-pane" id="cpReady" hidden>
                 <div class="cp-account">
@@ -5664,6 +5696,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <div class="cp-time" id="cpTime"></div>
                     </div>
                     <button type="button" class="cp-link" id="cpSignOut">Sign out</button>
+                </div>
+                <div class="cp-linkline" id="cpLinkLine" hidden>
+                    <span id="cpLinkText"></span>
+                    <button type="button" class="cp-link cp-inline" id="cpLinkBtn"></button>
                 </div>
                 <div class="cp-label" id="cpServerLabel">Server</div>
                 <div class="cp-servers" id="cpServers" role="radiogroup" aria-labelledby="cpServerLabel"></div>
@@ -5777,19 +5813,23 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     // Red and green glows and stars only in the Christmas season (or lumen_season_override = christmas).
                     const xmas = document.documentElement.classList.contains('lumen-xmas-season');
                     if (xmas) {
+                        // Light theme (Settings > Customize): fainter, and fading to clear of the same color, since a
+                        // canvas fading to clear black passes through grey, which shows as a dirty haze on a light page.
+                        const lt = document.documentElement.style.colorScheme === 'light';
+                        const ga = lt ? 0.1 : 0.22, redEnd = lt ? 'rgba(220, 38, 38, 0)' : 'rgba(0, 0, 0, 0)', greenEnd = lt ? 'rgba(22, 163, 74, 0)' : 'rgba(0, 0, 0, 0)';
                         const rx = w * (0.25 + Math.sin(t * 0.7) * 0.12);
                         const ry = h * (0.32 + Math.cos(t * 0.5) * 0.08);
                         const redGlow = ctx.createRadialGradient(rx, ry, 0, rx, ry, Math.max(w, h) * 0.52);
-                        redGlow.addColorStop(0, 'rgba(220, 38, 38, 0.22)');
-                        redGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        redGlow.addColorStop(0, 'rgba(220, 38, 38, ' + ga + ')');
+                        redGlow.addColorStop(1, redEnd);
                         ctx.fillStyle = redGlow;
                         ctx.fillRect(0, 0, w, h);
 
                         const gx = w * (0.76 + Math.cos(t * 0.65) * 0.12);
                         const gy = h * (0.38 + Math.sin(t * 0.55) * 0.08);
                         const greenGlow = ctx.createRadialGradient(gx, gy, 0, gx, gy, Math.max(w, h) * 0.52);
-                        greenGlow.addColorStop(0, 'rgba(22, 163, 74, 0.22)');
-                        greenGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        greenGlow.addColorStop(0, 'rgba(22, 163, 74, ' + ga + ')');
+                        greenGlow.addColorStop(1, greenEnd);
                         ctx.fillStyle = greenGlow;
                         ctx.fillRect(0, 0, w, h);
                     }
@@ -6843,42 +6883,84 @@ function getLoadingDurationMs() { return 0; }
                 const a = Math.round(Math.min(1, Math.max(0, c[3])) * 1000) / 1000;
                 return a >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
             };
-            // Light theme: greys, dark colors and near-white turn over (dark panels become light, light text dark);
-            // other colors keep their hue and only get darker when very light, so they still read on white.
-            function toLight(c) {
+            // Light theme. Each color is turned by what it's for (kind, from the property, see kindOf):
+            //  text:   light text becomes near-black, greys turn over; colors keep their hue, darkened if very light.
+            //  bg:     faint white glass tints become frosted white glass; dark panels become soft light greys;
+            //          solid white (Lumen's white buttons) becomes near-black; see-through colored glows are toned down.
+            //  border: faint white lines become faint dark lines.
+            //  shadow: shadows stay dark but softer; white glows stay white; colored glows are toned down.
+            const hsl = c => {
                 const R = c[0] / 255, G = c[1] / 255, B = c[2] / 255;
                 const mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, d = mx - mn;
                 const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
                 let h = 0;
                 if (d) { h = mx === R ? ((G - B) / d) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4; h *= 60; if (h < 0) h += 360; }
-                const L = (s < 0.28 || l < 0.32 || l > 0.94) ? 1 - l : (l > 0.62 ? l - 0.22 : l);
+                return [h, s, l];
+            };
+            const rgb = (h, s, L, a) => {
+                L = Math.min(1, Math.max(0, L)); s = Math.min(1, Math.max(0, s));
                 const k = (1 - Math.abs(2 * L - 1)) * s, x = k * (1 - Math.abs((h / 60) % 2 - 1)), m0 = L - k / 2;
                 const [r1, g1, b1] = h < 60 ? [k, x, 0] : h < 120 ? [x, k, 0] : h < 180 ? [0, k, x] : h < 240 ? [0, x, k] : h < 300 ? [x, 0, k] : [k, 0, x];
-                return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255, c[3]];
+                return [(r1 + m0) * 255, (g1 + m0) * 255, (b1 + m0) * 255, a];
+            };
+            const INK = [22, 22, 28];
+            function toLight(c, kind) {
+                const [h, s, l] = hsl(c), a = c[3];
+                const grey = s < 0.28 || l < 0.12 || l > 0.94;
+                if (kind === 'shadow' || kind === 'tshadow') {
+                    const f = kind === 'tshadow' ? 0.15 : 0.4;   // a dark haze around text looks dirty on white
+                    if (grey) return l > 0.5 ? c : [0, 0, 0, a * f];   // white glows and edge highlights stay white
+                    return [c[0], c[1], c[2], a * f];
+                }
+                if (kind === 'border') {
+                    if (grey) return l > 0.5 ? [0, 0, 0, Math.min(0.16, a * 1.1)] : rgb(h, s, 1 - l * 0.5, a);
+                    return rgb(h, s, l > 0.62 ? l - 0.2 : l, a);
+                }
+                if (kind === 'bg' || kind === 'bgimg') {
+                    if (grey) {
+                        if (l > 0.5) return a < 1 ? [255, 255, 255, Math.min(0.88, 0.42 + a * 2.6)] : INK.concat(a);
+                        return rgb(h, s * 0.5, 1 - l * 0.55, a);   // dark panels: soft light greys
+                    }
+                    const L = l < 0.32 ? 1 - l * 0.4 : l;   // deep colored panels become pale tints of their color
+                    // see-through color: gradients (big glows, like the season wallpaper's) fade most, or they wash the page
+                    return rgb(h, s * (l < 0.32 ? 0.55 : 1), L, a < 1 ? a * (kind === 'bgimg' ? 0.16 : 0.45) : a);
+                }
+                // text (and anything else)
+                if (grey) return l > 0.5 ? rgb(h, s, 0.09 + (1 - l) * 0.85, a) : rgb(h, s, 0.97 - l * 0.6, a);
+                return rgb(h, s, l > 0.62 ? l - 0.24 : l < 0.32 ? 1 - l : l, a);
+            }
+            function kindOf(p) {
+                if (p === 'text-shadow' || p === 'filter') return 'tshadow';
+                if (/shadow/.test(p)) return 'shadow';
+                if (/border|outline|column-rule|^--.*(line|ring|stroke|edge|divider)/.test(p)) return 'border';
+                if (/^background-image$|^background$/.test(p)) return 'bgimg';
+                if (/^background|^--.*(bg|surface|panel|card|glass|rail|fill|backdrop|overlay|tint|base)/.test(p)) return 'bg';
+                return 'text';
             }
             // Glass: less opaque scales the alpha down. More opaque moves toward the color the glass shows over Lumen's
             // panel color, made solid, so a faint white tint turns into a solid dark panel (light in Light), not white.
             function glassColor(c) {
                 const m = cur.glass / 50;
                 if (m <= 1) return [c[0], c[1], c[2], c[3] * m];
-                const t = m - 1, base = light() ? [238, 238, 234] : [17, 17, 21];
+                const t = m - 1, base = light() ? [246, 246, 249] : [17, 17, 21];
                 const seen = [0, 1, 2].map(i => base[i] * (1 - c[3]) + c[i] * c[3]);
                 return [0, 1, 2].map(i => c[i] + (seen[i] - c[i]) * t).concat(c[3] + (1 - c[3]) * t);
             }
 
             const isRadius = p => p.endsWith('radius');
             const isBlur = p => p === 'backdrop-filter' || p === '-webkit-backdrop-filter';
-            const isColor = p => p.startsWith('--') || /color$|^background-image$|^box-shadow$|^text-shadow$|^fill$|^stroke$/.test(p);
-            function compute(p, v, glass) {
+            const isColor = p => p.startsWith('--') || /color$|^background-image$|^box-shadow$|^text-shadow$|^filter$|^fill$|^stroke$/.test(p);
+            function compute(p, v, glass, textClip) {
                 if (isBlur(p)) return cur.blur === 50 ? v : v.replace(/blur\(\s*([\d.]+)px\s*\)/g, (m, n) => `blur(${Math.round(n * cur.blur / 50 * 10) / 10}px)`);
                 if (isRadius(p)) return cur.radius === 50 ? v : v.replace(/(^|[\s(,])([\d.]+)px/g, (m, pre, n) => n >= 40 ? m : pre + Math.round(n * cur.radius / 50 * 10) / 10 + 'px');
                 const scale = glass && cur.glass !== 50 && (p === 'background-color' || p === 'background-image' || p.startsWith('--'));
                 if (!light() && !scale) return v;
+                const kind = textClip && /^background/.test(p) ? 'text' : kindOf(p);   // gradient-filled text is text
                 return v.replace(TOKEN, m => {
                     if (m[0] === 'u' || m[0] === 'U') return m;
                     let c = parse(m);
                     if (!c) return m;
-                    if (light()) c = toLight(c);
+                    if (light()) c = toLight(c, kind);
                     if (scale) c = glassColor(c);
                     return fmt(c);
                 });
@@ -6897,7 +6979,8 @@ function getLoadingDurationMs() { return 0; }
                         props.push([p, v, st.getPropertyPriority(p)]);
                     }
                 }
-                return { glass: /blur\(/.test(bf), props };
+                const clip = st.getPropertyValue('-webkit-background-clip') || st.getPropertyValue('background-clip') || '';
+                return { glass: /blur\(/.test(bf), textClip: /text/.test(clip), props };
             }
             function* stylesOf(list) {
                 for (const r of list) {
@@ -6915,7 +6998,7 @@ function getLoadingDurationMs() { return 0; }
                         let snap = SNAP.get(rule);
                         if (!snap) { if (!on) continue; snap = snapshot(rule); SNAP.set(rule, snap); }
                         for (const [p, v, pr] of snap.props) {
-                            const nv = on ? compute(p, v, snap.glass || GLASS_VARS.has(p)) : v;
+                            const nv = on ? compute(p, v, snap.glass || GLASS_VARS.has(p), snap.textClip) : v;
                             if (rule.style.getPropertyValue(p) !== nv) rule.style.setProperty(p, nv, pr);
                         }
                     }
@@ -8426,9 +8509,117 @@ function getLoadingDurationMs() { return 0; }
         function cmSession() {
             try { const s = JSON.parse(localStorage.getItem(CM_SESSION_KEY) || 'null'); return s && s.token ? s : null; } catch (e) { return null; }
         }
-        function cmSetSession(s) {
-            try { if (s) localStorage.setItem(CM_SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(CM_SESSION_KEY); } catch (e) {}
+        // link: the sign-in came from the Lumen account (cmLinkRestore), so it isn't sent back up, and it's dropped from
+        // this browser when that Lumen account signs out. Any other new sign-in is kept with the Lumen account.
+        function cmSetSession(s, link) {
+            const v = s ? { userId: s.userId || '', token: String(s.token) } : null;
+            if (v && link) v.link = link;
+            try { if (v) localStorage.setItem(CM_SESSION_KEY, JSON.stringify(v)); else localStorage.removeItem(CM_SESSION_KEY); } catch (e) {}
+            if (v && !link) cmLinkSave(v);
         }
+
+        // The CloudMoon sign-in kept with the Lumen account ("cloudmoon" in the account's settings, /~chat/prefs), so
+        // signing in to Lumen on any browser signs in to CloudMoon too. Only CloudMoon's sign-in token is kept, never a
+        // password. { off: true } there means it was unlinked: CloudMoon then stays on each browser only.
+        function cmLumenUser() {
+            try {
+                const s = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null');
+                if (!s || !s.token) return null;
+                const u = s.user || {};
+                return { id: String(u.id || u.user_id || u.username || ''), base: LUMEN_CHAT_BASE,
+                    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.token } };
+            } catch (e) { return null; }
+        }
+        var cmLink = null;   // what the account holds: null = not loaded yet; {} none; { off: true }; { userId, token, at }
+        async function cmLinkGet() {
+            const me = cmLumenUser();
+            if (!me) { cmLink = null; return null; }
+            const r = await fetch(me.base + 'prefs', { headers: me.headers, cache: 'no-store' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const v = ((((await r.json()) || {}).prefs) || {}).cloudmoon;
+            cmLink = v && typeof v === 'object' ? v : {};
+            return cmLink;
+        }
+        async function cmLinkPut(v) {
+            const me = cmLumenUser();
+            if (!me) return false;
+            const r = await fetch(me.base + 'prefs', { method: 'POST', headers: me.headers, body: JSON.stringify({ set: { cloudmoon: v } }) });
+            if (r.ok) cmLink = v || {};
+            return r.ok;
+        }
+        async function cmLinkSave(s) {   // a new CloudMoon sign-in on this browser: keep it with the account, unless unlinked
+            try {
+                if (!cmLumenUser()) return;
+                const cur = await cmLinkGet();
+                if (!cur || cur.off || cur.token === s.token) return;
+                await cmLinkPut({ userId: s.userId || '', token: s.token, at: Date.now() });
+            } catch (e) {} finally { cmPaintLink(); }
+        }
+        async function cmLinkDrop(token) {   // a sign-in that ended: take it off the account too, if it's the one kept there
+            try { const cur = await cmLinkGet(); if (cur && cur.token && cur.token === token) await cmLinkPut(null); } catch (e) {}
+        }
+        // Signed in to Lumen but not to CloudMoon on this browser: use the one kept with the account. If this browser
+        // was signed in to CloudMoon before the account kept one, keep this one with it now.
+        var cmLinkBusy = null;
+        function cmLinkRestore() {
+            if (cmLinkBusy) return cmLinkBusy;
+            const run = (async () => {
+                try {
+                    const me = cmLumenUser();
+                    if (!me) return false;
+                    const cur = await cmLinkGet();
+                    const mine = cmSession();
+                    if (cur && !cur.off && cur.token && !mine) {
+                        cmSetSession({ userId: cur.userId, token: cur.token }, me.id || 'lumen');
+                        cpAccount = null;
+                        return true;
+                    }
+                    if (cur && !cur.off && !cur.token && mine) await cmLinkSave(mine);
+                    return false;
+                } catch (e) { return false; }
+            })();
+            // cleared once it settles (not inside it: signed out of Lumen, it settles before cmLinkBusy is even set)
+            cmLinkBusy = run.finally(() => { if (cmLinkBusy === busy) cmLinkBusy = null; cmPaintLink(); });
+            const busy = cmLinkBusy;
+            return busy;
+        }
+        // The line under the account in the play window: whether CloudMoon is kept with the Lumen account.
+        function cmPaintLink() {
+            const line = document.getElementById('cpLinkLine');
+            if (!line) return;
+            const mine = cmSession();
+            if (!cmLumenUser() || !mine || !cmLink) { line.hidden = true; return; }
+            const kept = !cmLink.off && cmLink.token === mine.token;
+            document.getElementById('cpLinkText').textContent = kept
+                ? 'Kept with your Lumen account: it signs in wherever you use Lumen.'
+                : 'Only on this browser.';
+            document.getElementById('cpLinkBtn').textContent = kept ? 'Unlink' : 'Keep it with my Lumen account';
+            line.hidden = false;
+        }
+        document.getElementById('cpLinkBtn').addEventListener('click', async () => {
+            const mine = cmSession();
+            if (!mine || !cmLink) return;
+            const kept = !cmLink.off && cmLink.token === mine.token;
+            const btn = document.getElementById('cpLinkBtn');
+            btn.disabled = true;
+            try {
+                const ok = await cmLinkPut(kept ? { off: true } : { userId: mine.userId || '', token: mine.token, at: Date.now() });
+                if (!ok) cpMsg('cpPlayMsg', 'Couldn’t reach your Lumen account just now. Try again in a moment.');
+            } catch (e) { cpMsg('cpPlayMsg', 'Couldn’t reach your Lumen account just now. Try again in a moment.'); }
+            btn.disabled = false;
+            cmPaintLink();
+        });
+        // Lumen sign-in and sign-out: signing out (or switching accounts) drops a CloudMoon sign-in that came from the
+        // account; signing in brings the account's.
+        window.addEventListener('lumen-session', () => {
+            cmLink = null;
+            const me = cmLumenUser();
+            const mine = cmSession();
+            if (mine && mine.link && (!me || (me.id || 'lumen') !== mine.link)) { cmSetSession(null); cpAccount = null; }
+            if (me) setTimeout(cmLinkRestore, 300); else cmPaintLink();
+        });
+        if (document.readyState === 'complete') setTimeout(cmLinkRestore, 1500);
+        else window.addEventListener('load', () => setTimeout(cmLinkRestore, 1500));
         function cmDeviceId() {
             let id = null;
             // Use the same device as CloudMoon's own site (opened in Lumen): a sign-in made there belongs to that device.
@@ -8465,6 +8656,7 @@ function getLoadingDurationMs() { return 0; }
             const j = await res.json();
             if (j && String(j.code) === '40001' && !opts.guest) {   // the sign-in expired
                 cmSetSession(null);
+                if (s) cmLinkDrop(s.token);   // and off the Lumen account, if it's the one kept there
                 const site = typeof cmSiteSession === 'function' && cmSiteSession();
                 if (site && s && site.token === s.token) {   // the same one CloudMoon's site saved: drop it there too
                     cmSiteKeys('userData').forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
@@ -8648,6 +8840,7 @@ function getLoadingDurationMs() { return 0; }
         function cpShow(which, loadingText) {
             cpEl('cpLoading').hidden = which !== 'loading';
             cpEl('cpSignIn').hidden = which !== 'signIn';
+            cpEl('cpGuide').hidden = which !== 'guide';
             cpEl('cpReady').hidden = which !== 'ready';
             if (which === 'loading') cpEl('cpLoadingText').textContent = loadingText || 'Checking your CloudMoon account…';
             if (which === 'signIn') setTimeout(() => (cpEl('cpEmail').value ? cpEl('cpPassword') : cpEl('cpEmail')).focus(), 60);
@@ -8723,7 +8916,17 @@ function getLoadingDurationMs() { return 0; }
             const modal = cpEl('cloudPlayModal');
             modal.classList.remove('closing');
             modal.classList.add('open');
-            if (!cmSession()) { cpAccount = null; cpShow('signIn'); return; }
+            if (!cmSession()) {
+                cpAccount = null;
+                if (!cmLumenUser()) { cpShow('signIn'); return; }
+                // signed in to Lumen: its account may keep a CloudMoon sign-in
+                cpShow('loading', 'Checking your Lumen account for CloudMoon…');
+                cmLinkRestore().then(() => {
+                    if (cpGame !== g || !modal.classList.contains('open')) return;
+                    if (cmSession()) cpRefreshAccount(false); else cpShow('signIn');
+                });
+                return;
+            }
             if (cpAccount) { cpRenderAccount(); cpShow('ready'); cpRefreshAccount(true); return; }
             cpRefreshAccount(false);
         }
@@ -8817,13 +9020,15 @@ function getLoadingDurationMs() { return 0; }
                 box.appendChild(b);
             });
             cpSetWaiting(!!cpPoll);
+            cmPaintLink();
+            if (!cmLink && cmLumenUser() && cmSession()) cmLinkGet().then(cmPaintLink, () => {});
         }
 
         function cmLoginError(j) {
             switch (Number(j && j.code)) {
-                case 40030: return 'This CloudMoon account doesn’t have a password yet. Sign in with Google on CloudMoon’s site, click your picture, and set one.';
+                case 40030: return 'This CloudMoon account doesn’t have a password yet. Click “Create an account” for how to set one.';
                 case 40031: return 'That password isn’t right.';
-                case 40032: return 'There’s no CloudMoon account for that email. Sign up with Google on CloudMoon’s site first, then set a password there.';
+                case 40032: return 'There’s no CloudMoon account for that email yet. Click “Create an account” to make one.';
                 default: return ((j && j.message) || 'CloudMoon didn’t sign you in') + (j && j.code != null ? ' (' + j.code + ')' : '');
             }
         }
@@ -8851,7 +9056,9 @@ function getLoadingDurationMs() { return 0; }
         });
         cpEl('cpSignOut').addEventListener('click', () => {
             cpStopQueue();
+            const was = cmSession();
             cmSetSession(null);
+            if (was) cmLinkDrop(was.token);   // or the Lumen account would sign it straight back in
             // also sign out of CloudMoon's site inside Lumen, or the next game would pick that sign-in straight back up
             cmSiteKeys('userData').forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
             cpAccount = null;
@@ -9074,6 +9281,11 @@ function getLoadingDurationMs() { return 0; }
             log('Cloud games: waiting for a CloudMoon sign-in to come back to ' + g.title, 'info');
             openAsApp(CM_WEB + '/', 'CloudMoon', 'games');
         });
+        // Making an account (#cpGuide): CloudMoon only makes accounts with Google or Apple, on its own site.
+        cpEl('cpNewAccount').addEventListener('click', () => { cpMsg('cpSignInMsg', ''); cpShow('guide'); });
+        // Opens CloudMoon's site inside Lumen; once it has signed in, Lumen comes back to the game (cmWatchSiteSignIn).
+        cpEl('cpGuideOpen').addEventListener('click', () => cpEl('cpUseSite').click());
+        cpEl('cpGuideBack').addEventListener('click', () => cpShow('signIn'));
         function cmWatchSiteSignIn() {
             if (!cpSiteReturn) return;
             cpSiteReturn.seenOpen = true;
