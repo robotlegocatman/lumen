@@ -323,11 +323,16 @@
     try {
       var existing = await navigator.serviceWorker.getRegistration(SW_SCOPE);
       if (existing && existing.active && existing.active.state === 'activated' && existing.active.scriptURL === SW_URL) {
+        // Workers registered before updateViaCache was set: change it in the background (the worker keeps running).
+        if (existing.updateViaCache !== 'all') navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE, updateViaCache: 'all' }).catch(function () {});
         return existing;
       }
     } catch (e) {}
 
-    var reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
+    // updateViaCache 'all': after every page opened in the proxy the browser checks sj-sw.js for a newer copy. With
+    // this it can answer from its cache (the router lets browsers keep sj-sw.js for an hour) instead of asking the
+    // server each time. A browser still asks the server if it hasn't for a day.
+    var reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE, updateViaCache: 'all' });
     var until = Date.now() + 20000;
     while (!(reg.active && reg.active.state === 'activated') && Date.now() < until) {
       await new Promise(function (r) { setTimeout(r, 5); });

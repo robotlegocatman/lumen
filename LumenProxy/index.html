@@ -25,7 +25,11 @@
         var BASE = dev ? 'http://' + host + ':8799/~sync/' : location.origin + '/~sync/';
         var OTHERS = dev ? ['http://' + (host === 'localhost' ? '127.0.0.1' : 'localhost') + ':8799/~sync/']
             : SITES.filter(function (d) { return d !== site; }).map(function (d) { return 'https://sync.' + d + '/~sync/'; });
-        var SYNCED = /^(lumen_|staticProxy_)[\w.\-]{1,80}$/, MAX = 1024 * 1024, META = 'lsync_meta', CHECK_MS = 3600 * 1000;
+        // How often to look for this browser's copies on our other domains (one request to each of the five): daily
+        // once that works here (third-party cookies allowed, or the trip round the domains made); until then every
+        // 15 minutes, not on every page load (Lumen in an about:blank tab, or in a frame, can't make the trip).
+        // A copy started on another domain later finds this one itself, from its own first page.
+        var SYNCED = /^(lumen_|staticProxy_)[\w.\-]{1,80}$/, MAX = 1024 * 1024, META = 'lsync_meta', CHECK_MS = 24 * 3600 * 1000, RETRY_MS = 15 * 60 * 1000;
         var ls;
         try { ls = window.localStorage; if (!ls || !window.fetch) return; } catch (e) { return; }
         var proto = Storage.prototype, getItem = proto.getItem, setItem = proto.setItem, removeItem = proto.removeItem, keyAt = proto.key;
@@ -139,7 +143,7 @@
         function joinUp() {
             if (HOP) return HOP.length ? link(HOP) : Promise.resolve(false);
             // At most hourly, once this browser is known to allow third-party cookies or has made the trip here.
-            if (!OTHERS.length || (Date.now() - meta.checked < CHECK_MS && (meta.tp || meta.hopped))) return Promise.resolve(false);
+            if (!OTHERS.length || Date.now() - meta.checked < ((meta.tp || meta.hopped) ? CHECK_MS : RETRY_MS)) return Promise.resolve(false);
             meta.checked = Date.now();
             save();
             return Promise.all(OTHERS.map(function (b) { return post(b, 'ticket', {}); })).then(function (list) {
@@ -6897,6 +6901,30 @@ function getLoadingDurationMs() { return 0; }
         // Lumen's CSS writes its colors, glass and corners straight into a few thousand rules, so the look is changed
         // by one pass over the page's own style rules. Each value it changes is kept as it was and worked out again
         // from that each time, so going back to the defaults puts every rule back exactly.
+        // GET /~chat/prefs, shared: Customize and the CloudMoon link both read the account's settings as the page
+        // starts; one request answers both (and as the page starts, that one comes with the chat's /~chat/boot).
+        // Saving them calls lumenPrefsGet.forget(), so the next read asks again.
+        const lumenPrefsGet = (function () {
+            let kept = null;   // { auth, at, p }
+            const none = { ok: false, status: 0, data: null };
+            function get(base, headers) {
+                const auth = (headers && headers.authorization) || '';
+                if (kept && kept.auth === auth && Date.now() - kept.at < 5000) return kept.p;
+                let p;
+                if (base === LUMEN_CHAT_BASE && typeof getSupabase === 'function' && getSupabase().lumen) {
+                    p = getSupabase().lumen.call('prefs').then(r => r.error ? none : { ok: true, status: 200, data: r.data });
+                } else {
+                    p = fetch(base + 'prefs', { headers, cache: 'no-store' })
+                        .then(async r => ({ ok: r.ok, status: r.status, data: r.ok ? await r.json().catch(() => null) : null }));
+                }
+                p = p.catch(() => none);
+                kept = { auth, at: Date.now(), p };
+                return p;
+            }
+            get.forget = () => { kept = null; };
+            return get;
+        })();
+
         const LumenAppearance = (function () {
             const KEY = 'lumen_appearance';
             const DEF = { theme: 'dark', accent: '', glass: 50, blur: 50, radius: 50, dim: 0 };
@@ -7189,6 +7217,7 @@ function getLoadingDurationMs() { return 0; }
                 const acc = account();
                 if (!acc) { hint('Saved on this browser. Sign in to keep it with your account.'); return; }
                 try {
+                    lumenPrefsGet.forget();
                     const r = await fetch(acc.base + 'prefs', { method: 'POST', headers: acc.headers, body: JSON.stringify({ set: { appearance: cur } }) });
                     hint(r.ok ? 'Saved to your account. It loads wherever you sign in.' : 'Saved on this browser. Couldn’t reach your account just now.');
                 } catch (e) { hint('Saved on this browser. Couldn’t reach your account just now.'); }
@@ -7199,9 +7228,9 @@ function getLoadingDurationMs() { return 0; }
                 const acc = account();
                 if (!acc) { hint('Saved on this browser. Sign in to keep it with your account.'); return; }
                 try {
-                    const r = await fetch(acc.base + 'prefs', { headers: acc.headers });
+                    const r = await lumenPrefsGet(acc.base, acc.headers);
                     if (!r.ok) { hint('Saved on this browser. Couldn’t reach your account just now.'); return; }
-                    const saved = ((await r.json()) || {}).prefs || {};
+                    const saved = (r.data || {}).prefs || {};
                     if (saved.appearance && clean(saved.appearance).at >= cur.at) {
                         cur = clean(saved.appearance);
                         try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
@@ -8615,15 +8644,16 @@ function getLoadingDurationMs() { return 0; }
         async function cmLinkGet() {
             const me = cmLumenUser();
             if (!me) { cmLink = null; return null; }
-            const r = await fetch(me.base + 'prefs', { headers: me.headers, cache: 'no-store' });
+            const r = await lumenPrefsGet(me.base, me.headers);
             if (!r.ok) throw new Error('HTTP ' + r.status);
-            const v = ((((await r.json()) || {}).prefs) || {}).cloudmoon;
+            const v = (((r.data || {}).prefs) || {}).cloudmoon;
             cmLink = v && typeof v === 'object' ? v : {};
             return cmLink;
         }
         async function cmLinkPut(v) {
             const me = cmLumenUser();
             if (!me) return false;
+            lumenPrefsGet.forget();
             const r = await fetch(me.base + 'prefs', { method: 'POST', headers: me.headers, body: JSON.stringify({ set: { cloudmoon: v } }) });
             if (r.ok) cmLink = v || {};
             return r.ok;
@@ -10411,7 +10441,25 @@ function getLoadingDurationMs() { return 0; }
                 }
             }
 
+            // As a page starts, different parts of it ask for me, prefs, wallet, servers, friends and mentions. The
+            // first ask for any of them fetches all six in one request (/~chat/boot); each is then answered from it
+            // once, within 20 seconds. Later asks go to the server as usual. If boot fails, they go as usual too.
+            const BOOTED = ['me', 'prefs', 'wallet', 'servers', 'friends', 'mentions'];
+            let boot = null;   // { token, at, used, p }
+            function fromBoot(path) {
+                if (!BOOTED.includes(path) || !session || !session.token) return null;
+                if (!boot) {
+                    const token = session.token;
+                    boot = { token, at: Date.now(), used: new Set(), p: fetch(LUMEN_CHAT_BASE + 'boot', { headers: { authorization: 'Bearer ' + token } })
+                        .then(r => r.ok ? r.json() : null).catch(() => null) };
+                }
+                if (boot.token !== session.token || boot.used.has(path) || Date.now() - boot.at > 20000) return null;
+                boot.used.add(path);
+                return boot.p.then(d => d && d[path] ? { data: d[path] } : null);
+            }
+
             async function api(path, { method = 'GET', body } = {}) {
+                if (method === 'GET') { const b = fromBoot(path); if (b) { const r = await b; if (r) return r; } }
                 const headers = { 'content-type': 'application/json' };
                 if (session && session.token) headers.authorization = 'Bearer ' + session.token;
                 let res, data = null;
