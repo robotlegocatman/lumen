@@ -5566,6 +5566,14 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     </label>
                     <p class="form-hint">A short chime when a message pops up, and a ringtone while a call is ringing.</p>
                 </div>
+                <div class="form-group" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+                    <label class="settings-switch-row" for="lnDesktop">
+                        <span>Desktop notifications</span>
+                        <input type="checkbox" id="lnDesktop">
+                        <span class="settings-switch" aria-hidden="true"></span>
+                    </label>
+                    <p class="form-hint" id="lnDesktopHint"></p>
+                </div>
                 <div class="form-group ln-test-row" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
                     <button type="button" class="btn btn-ghost" id="lnTest">Show a test notification</button>
                     <p class="form-hint" id="lnSignedOut" hidden>Sign in to Lumen to get notifications.</p>
@@ -14692,10 +14700,10 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 let o = null;
                 try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
                 o = o && typeof o === 'object' ? o : {};
-                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false, sound: o.sound !== false };
+                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false, sound: o.sound !== false, desktop: o.desktop === true };
             }
             function setPrefs(p) {
-                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls, sound: p.sound !== false })); } catch (e) {}
+                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls, sound: p.sound !== false, desktop: !!p.desktop })); } catch (e) {}
                 if (p.sound === false) stopRing();
                 paintSettings();
                 connect();
@@ -14802,6 +14810,50 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             }
             function stopRing() { clearInterval(ringer); ringer = null; ringing.clear(); }
 
+            // Desktop notifications --------------------------------------------------------------------------------
+            // The browser's own notifications (Windows, macOS, ChromeOS, Linux), for when Lumen's tab is in the
+            // background or another window is in front. A game or site open inside Lumen counts as being here.
+            const DESK_HINT = 'Messages and calls also pop up in Windows (or your computer’s) notifications while Lumen’s tab is in the background or another window is in front. Your browser asks you to allow it the first time.';
+            const deskSupported = () => 'Notification' in window;
+            const deskOk = () => prefs().desktop && deskSupported() && Notification.permission === 'granted';
+            const away = () => document.visibilityState !== 'visible' || !document.hasFocus();
+            function picOf(row) {
+                const a = row.avatar || lookupCachedAvatar(row.user_id, shownName(row));
+                return typeof a === 'string' && /^(https?:|data:image\/)/.test(a) ? a : undefined;
+            }
+            function desk(title, opts, onClick) {
+                if (!deskOk()) return null;
+                try {
+                    const n = new Notification(title, { silent: canPlay(), ...opts });   // silent when Lumen plays its own sound
+                    n.onclick = () => {
+                        try { window.focus(); if (window.top !== window) window.top.focus(); } catch (e) {}
+                        n.close();
+                        if (onClick) onClick();
+                    };
+                    return n;
+                } catch (e) { return null; }   // e.g. phones, where only a service worker may show them
+            }
+            function deskMessage(row, where) {
+                const div = document.createElement('div');
+                if (row.content) chatFillText(div, row.content, row);
+                let body = div.textContent.trim();
+                const files = Array.isArray(row.attachments) ? row.attachments.length : 0;
+                if (files) body += (body ? '  ' : '') + '📎 ' + (files === 1 ? 'Sent a file' : 'Sent ' + files + ' files');
+                if (body.length > 180) body = body.slice(0, 177) + '…';
+                const dm = /^dm_/.test(where.channel || '');
+                return desk(shownName(row) + (dm ? '' : ' · ' + whereText(where)), { body, icon: picOf(row), tag: 'lumen-msg-' + (where.channel || ''), renotify: true },
+                    () => { if (!preview(row)) openWhere(where, row); });
+            }
+            function deskCall(row, where, t) {
+                const dm = /^dm_/.test(where.channel || '');
+                const n = desk(shownName(row) + (dm ? ' is calling you' : ' started a call'), {
+                    body: (dm ? '' : whereText(where) + '\n') + 'Open Lumen to join with video or voice only, or decline.',
+                    icon: picOf(row), tag: 'lumen-call-' + (row.party_id || 'test'), renotify: true, requireInteraction: true
+                });
+                if (n && t) { const prev = t._onGone; t._onGone = () => { if (prev) prev(); n.close(); }; }   // answered, declined or ended
+                return n;
+            }
+
             // Where you are ---------------------------------------------------------------------------------------
             function inChat() {
                 if (document.visibilityState !== 'visible') return false;
@@ -14818,12 +14870,17 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 const msg = m.message, where = m.where || {}, p = prefs(), me = lumen().user();
                 if (!me || msg.user_id === me.id) return;
                 if (msg.type === 'party') {
-                    if (!p.calls || !msg.party_id || declined.has(msg.party_id) || activePartyId === msg.party_id || viewing(where.channel)) return;
-                    showCall(msg, where);
+                    if (!p.calls || !msg.party_id || declined.has(msg.party_id) || activePartyId === msg.party_id || (viewing(where.channel) && !away())) return;
+                    const t = showCall(msg, where);
+                    if (t && deskOk() && away()) deskCall(msg, where, t);
                     return;
                 }
-                if (msg.type !== 'text' || p.mode === 'off' || (p.mode === 'mentions' && !m.direct) || inChat()) return;
-                showMessage(msg, where);
+                if (msg.type !== 'text' || p.mode === 'off' || (p.mode === 'mentions' && !m.direct)) return;
+                const toDesk = deskOk() && away();
+                if (!inChat()) showMessage(msg, where);
+                else if (toDesk && !viewing(where.channel)) chime();
+                else if (!toDesk) return;
+                if (toDesk) deskMessage(msg, where);
             }
 
             // Opens a room in Chat: a DM, or a channel in Lumen's server or a custom one.
@@ -15074,6 +15131,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 acts.append(vid, voice, button('ln-no', ICON.hang, 'Decline', () => { if (row.party_id) declined.add(row.party_id); dismiss(t); }));
                 t.appendChild(acts);
                 startRing(t, preview(row));   // the test call rings once
+                return t;
             }
             function endCall(partyId) {
                 if (!host) return;
@@ -15134,12 +15192,33 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (calls) calls.checked = p.calls;
                 const snd = document.getElementById('lnSound');
                 if (snd) snd.checked = p.sound;
+                const dk = document.getElementById('lnDesktop'), dh = document.getElementById('lnDesktopHint');
+                if (dk) {
+                    const perm = deskSupported() ? Notification.permission : 'unsupported';
+                    dk.disabled = perm === 'unsupported';
+                    dk.checked = p.desktop && perm === 'granted';
+                    if (dh) dh.textContent = perm === 'unsupported' ? 'This browser can’t show desktop notifications.'
+                        : perm === 'denied' ? 'Your browser is blocking notifications from this site. Allow them in the site settings (the icon just left of the web address), then turn this on.'
+                        : DESK_HINT;
+                }
                 const hint = document.getElementById('lnSignedOut');
                 if (hint) hint.hidden = signedIn;
             }
             document.querySelectorAll('#tab-chat .ln-mode').forEach(b => b.addEventListener('click', () => setPrefs({ ...prefs(), mode: b.dataset.mode })));
             const callsBox = document.getElementById('lnCalls');
             if (callsBox) callsBox.addEventListener('change', () => setPrefs({ ...prefs(), calls: callsBox.checked }));
+            const deskBox = document.getElementById('lnDesktop');
+            if (deskBox) deskBox.addEventListener('change', async () => {
+                if (!deskBox.checked || !deskSupported()) { setPrefs({ ...prefs(), desktop: false }); return; }
+                let perm = Notification.permission;
+                if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch (e) {} }
+                setPrefs({ ...prefs(), desktop: perm === 'granted' });
+                if (perm === 'granted') desk('Desktop notifications are on', { body: 'Messages and calls will show up here while Lumen is in the background.', tag: 'lumen-on' });
+            });
+            // Allowed or blocked from the browser's site settings while Lumen is open.
+            if (deskSupported() && navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'notifications' }).then(st => { st.onchange = paintSettings; }).catch(() => {});
+            }
             const soundBox = document.getElementById('lnSound');
             if (soundBox) soundBox.addEventListener('change', () => { setPrefs({ ...prefs(), sound: soundBox.checked }); if (soundBox.checked) { lastChime = 0; chime(); } });
             const testBtn = document.getElementById('lnTest');
@@ -15151,6 +15230,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 const where = { channel: 'general', name: 'general', server: null };
                 lastChime = 0;
                 showMessage(row, where);
+                deskMessage(row, where);
                 if (prefs().calls) setTimeout(() => showCall({ ...row, type: 'party', party_id: '' }, where), 900);
             });
             paintSettings();
@@ -15159,7 +15239,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             window.addEventListener('online', () => { if (!ws) { clearTimeout(timer); connect(); } });
             setTimeout(connect, 2500);
 
-            return { connect, prefs, setPrefs, showMessage, showCall, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1, audio: actx ? actx.state : 'none', ringing: !!ringer }) };
+            return { connect, prefs, setPrefs, showMessage, showCall, _onEvent: onEvent, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1, audio: actx ? actx.state : 'none', ringing: !!ringer, desktop: deskOk(), away: away() }) };
         })();
         window.LumenNotify = LumenNotify;
 
