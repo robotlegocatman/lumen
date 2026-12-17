@@ -5579,6 +5579,12 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         <span class="settings-switch" aria-hidden="true"></span>
                     </label>
                     <p class="form-hint" id="lnDesktopHint"></p>
+                    <label class="settings-switch-row" for="lnPush" style="margin-top:14px">
+                        <span>Even when Lumen is closed</span>
+                        <input type="checkbox" id="lnPush">
+                        <span class="settings-switch" aria-hidden="true"></span>
+                    </label>
+                    <p class="form-hint" id="lnPushHint"></p>
                 </div>
                 <div class="form-group ln-test-row" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
                     <button type="button" class="btn btn-ghost" id="lnTest">Show a test notification</button>
@@ -14750,13 +14756,14 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 let o = null;
                 try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
                 o = o && typeof o === 'object' ? o : {};
-                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false, sound: o.sound !== false, desktop: o.desktop === true };
+                return { mode: ['all', 'mentions', 'off'].includes(o.mode) ? o.mode : 'mentions', calls: o.calls !== false, sound: o.sound !== false, desktop: o.desktop === true, push: o.push === true };
             }
             function setPrefs(p) {
-                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls, sound: p.sound !== false, desktop: !!p.desktop })); } catch (e) {}
+                try { localStorage.setItem(KEY, JSON.stringify({ mode: p.mode, calls: !!p.calls, sound: p.sound !== false, desktop: !!p.desktop, push: !!p.push })); } catch (e) {}
                 if (p.sound === false) stopRing();
                 paintSettings();
                 connect();
+                pushSync();
             }
             const lumen = () => getSupabase().lumen;
 
@@ -14903,6 +14910,86 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (n && t) { const prev = t._onGone; t._onGone = () => { if (prev) prev(); n.close(); }; }   // answered, declined or ended
                 return n;
             }
+
+            // When Lumen is closed (Web Push) ------------------------------------------------------------------------
+            // With Desktop notifications on, this browser can also get them while none of your Lumen pages is open
+            // (the browser still running): push-sw.js shows them. The chat server sends them only when no Lumen page
+            // of yours has its notify socket open, so they never come twice. One browser holds one subscription per
+            // account: the domain it was last turned on from (lumen_push_at, synced between our domains); the others
+            // drop theirs. lnpush_sent (this domain only) is what the server last got, so it's sent again only when
+            // something changes, or once a week.
+            const PUSH_SCOPE = '/LumenProxy/push/', PUSH_AT = 'lumen_push_at', PUSH_DEV = 'lumen_push_dev', PUSH_SENT = 'lnpush_sent', PUSH_KEY = 'lnpush_key';
+            const pushSupported = () => deskSupported() && 'serviceWorker' in navigator && 'PushManager' in window && window.isSecureContext && window.top === window;
+            const pushHere = () => { try { return localStorage.getItem(PUSH_AT) === location.origin; } catch (e) { return false; } };
+            const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
+            let pushChain = Promise.resolve();
+            function pushSync() {
+                if (!pushSupported()) return pushChain;
+                return pushChain = pushChain.then(pushSyncNow).catch(() => {});
+            }
+            async function pushReg(make) {
+                const old = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
+                if (old && old.scope === location.origin + PUSH_SCOPE) return old;   // (otherwise that's Scramjet's, for /LumenProxy/)
+                if (!make) return null;
+                const reg = await navigator.serviceWorker.register('/LumenProxy/push-sw.js', { scope: PUSH_SCOPE });
+                if (!reg.active) {
+                    const w = reg.installing || reg.waiting;
+                    await new Promise(res => {
+                        if (!w) return res();
+                        w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); });
+                        setTimeout(res, 10000);
+                    });
+                }
+                return reg;
+            }
+            async function pushSyncNow() {
+                const p = prefs(), me = lumen().user();
+                const want = p.desktop && p.push && Notification.permission === 'granted' && !!me && pushHere();
+                const reg = await pushReg(want);
+                const had = reg && await reg.pushManager.getSubscription();
+                if (!want) {
+                    if (had) {
+                        // turned off (or signed out) here: tell the server, unless another domain took over for this browser
+                        if (me && pushHere()) await lumen().call('push/unsubscribe', { method: 'POST', body: { endpoint: had.endpoint } });
+                        await had.unsubscribe().catch(() => {});
+                    }
+                    localStorage.removeItem(PUSH_SENT);
+                    return;
+                }
+                let key = localStorage.getItem(PUSH_KEY);
+                if (!key) {
+                    const r = await lumen().call('push/key');
+                    if (r.error || !r.data || !r.data.key) return;
+                    key = r.data.key;
+                    localStorage.setItem(PUSH_KEY, key);
+                }
+                let sub = had;
+                if (sub && sub.options && sub.options.applicationServerKey && b64u(sub.options.applicationServerKey) !== key) { await sub.unsubscribe().catch(() => {}); sub = null; }
+                if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+                let dev = localStorage.getItem(PUSH_DEV);
+                if (!/^[\w-]{8,64}$/.test(dev || '')) { dev = b64u(crypto.getRandomValues(new Uint8Array(18))); localStorage.setItem(PUSH_DEV, dev); }
+                const what = JSON.stringify([sub.endpoint, me.id, p.mode, p.calls, dev]);
+                let last = {};
+                try { last = JSON.parse(localStorage.getItem(PUSH_SENT) || '{}') || {}; } catch (e) {}
+                if (last.what === what && Date.now() - (last.at || 0) < 7 * 86400e3) return;
+                const r = await lumen().call('push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), dev, mode: p.mode, calls: p.calls } });
+                if (!r.error) localStorage.setItem(PUSH_SENT, JSON.stringify({ what, at: Date.now() }));
+            }
+            // A click on one: push-sw.js opens /LumenProxy/?ln-open=..., or tells an open Lumen window.
+            function openFromPush(o) {
+                if (!o || typeof o !== 'object' || !o.w || typeof o.w.channel !== 'string') return;
+                openWhere(o.w, o.r && typeof o.r === 'object' ? o.r : {});
+            }
+            if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.lumenOpen) openFromPush(e.data.lumenOpen); });
+            (function () {
+                const q = new URLSearchParams(location.search).get('ln-open');
+                if (!q) return;
+                try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {}
+                let o = null;
+                try { o = JSON.parse(q); } catch (e) {}
+                setTimeout(() => openFromPush(o), 1200);
+            })();
 
             // Where you are ---------------------------------------------------------------------------------------
             function inChat() {
@@ -15251,6 +15338,18 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                         : perm === 'denied' ? 'Your browser is blocking notifications from this site. Allow them in the site settings (the icon just left of the web address), then turn this on.'
                         : DESK_HINT;
                 }
+                const pb = document.getElementById('lnPush'), ph = document.getElementById('lnPushHint');
+                if (pb) {
+                    const deskOn = p.desktop && deskSupported() && Notification.permission === 'granted';
+                    let at = '';
+                    try { at = localStorage.getItem(PUSH_AT) || ''; } catch (e) {}
+                    pb.disabled = !pushSupported() || !deskOn;
+                    pb.checked = deskOn && p.push && pushHere();
+                    if (ph) ph.textContent = !pushSupported() ? 'This browser can’t get notifications while Lumen is closed.'
+                        : !deskOn ? 'Turn on Desktop notifications first.'
+                        : p.push && at && !pushHere() ? 'On for ' + at.replace(/^https?:\/\//, '') + ' in this browser. Turn it on here to get them from this address instead.'
+                        : 'Messages and calls still show up while no Lumen tab is open, as long as your browser is running. Clicking one opens Lumen.';
+                }
                 const hint = document.getElementById('lnSignedOut');
                 if (hint) hint.hidden = signedIn;
             }
@@ -15269,6 +15368,11 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             if (deskSupported() && navigator.permissions && navigator.permissions.query) {
                 navigator.permissions.query({ name: 'notifications' }).then(st => { st.onchange = paintSettings; }).catch(() => {});
             }
+            const pushBox = document.getElementById('lnPush');
+            if (pushBox) pushBox.addEventListener('change', () => {
+                if (pushBox.checked) { try { localStorage.setItem(PUSH_AT, location.origin); } catch (e) {} }
+                setPrefs({ ...prefs(), push: pushBox.checked });
+            });
             const soundBox = document.getElementById('lnSound');
             if (soundBox) soundBox.addEventListener('change', () => { setPrefs({ ...prefs(), sound: soundBox.checked }); if (soundBox.checked) { lastChime = 0; chime(); } });
             const testBtn = document.getElementById('lnTest');
@@ -15285,11 +15389,12 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             });
             paintSettings();
 
-            window.addEventListener('lumen-session', () => { paintSettings(); setTimeout(connect, 300); });
+            window.addEventListener('lumen-session', () => { try { localStorage.removeItem(PUSH_SENT); } catch (e) {} paintSettings(); setTimeout(connect, 300); setTimeout(pushSync, 1500); });
+            setTimeout(pushSync, 6000);
             window.addEventListener('online', () => { if (!ws) { clearTimeout(timer); connect(); } });
             setTimeout(connect, 2500);
 
-            return { connect, prefs, setPrefs, showMessage, showCall, _onEvent: onEvent, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1, audio: actx ? actx.state : 'none', ringing: !!ringer, desktop: deskOk(), away: away() }) };
+            return { connect, prefs, setPrefs, showMessage, showCall, pushSync, _onEvent: onEvent, state: () => ({ mode: wsMode, user: wsUser, open: !!ws && ws.readyState === 1, audio: actx ? actx.state : 'none', ringing: !!ringer, desktop: deskOk(), away: away() }) };
         })();
         window.LumenNotify = LumenNotify;
 
