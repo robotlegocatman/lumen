@@ -15,10 +15,10 @@
        had already read something older). The server side and how domains find each other: router/src/sync.js in
        robotlegocatman/singlefile. */
     (function () {
-        var SITES = ['poop.skin', 'moderncentral.net', 'unitreview.website', 'spellingdrills.site', 'notecardhub.space', 'graphingnotes.online'];
+        var SITES = ['poop.skin', 'moderncentral.net', 'unitreview.website', 'spellingdrills.site', 'notecardhub.space', 'graphingnotes.online', 'lumenproxy.app', 'lumenproxy.me', 'lumenproxy.tech'];
         var host = location.hostname.toLowerCase(), dev = /^(localhost|127\.0\.0\.1)$/.test(host);
         var site = SITES.filter(function (d) { return host === d || host.slice(-d.length - 1) === '.' + d; })[0];
-        // A CloudFront link (dxxxx.cloudfront.net, in front of our router) keeps its own copy and finds all six domains.
+        // A CloudFront link (dxxxx.cloudfront.net, in front of our router) keeps its own copy and finds all our domains.
         var cloudfront = /^[a-z0-9]+\.cloudfront\.net$/.test(host);
         if ((!site && !dev && !cloudfront) || /^(ah|chowclicker)\.moderncentral\.net$/.test(host)) return;
         // Testing on this computer: localhost and 127.0.0.1 act as two domains, each with the router on port 8799.
@@ -10378,7 +10378,7 @@ function getLoadingDurationMs() { return 0; }
         // Also someone else's domain pointed at our router (the router marks those pages with <meta name="lumen-host">).
         const LUMEN_ON_MIRROR = /\.(hf\.space|deno\.(net|dev)|cloudfront\.net)$/i.test(location.hostname)
             || !!document.querySelector('meta[name="lumen-host"][content="byod"]');
-        const LUMEN_CHAT_BASE = (LUMEN_ON_MIRROR || /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online)$/i.test(location.hostname)
+        const LUMEN_CHAT_BASE = (LUMEN_ON_MIRROR || /(^|\.)(poop\.skin|moderncentral\.net|unitreview\.website|spellingdrills\.site|notecardhub\.space|graphingnotes\.online|lumenproxy\.(app|me|tech))$/i.test(location.hostname)
             && !/^(ah|chowclicker)\.moderncentral\.net$/i.test(location.hostname))
             ? location.origin + '/~chat/'
             : /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8799/~chat/' : 'https://trymy.poop.skin/~chat/';
