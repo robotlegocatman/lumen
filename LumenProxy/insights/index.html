@@ -31,7 +31,8 @@
   .back:hover { color: var(--text); }
   h1 { font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
   h2 { font-size: 17px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  h2 small { color: var(--faint); font-weight: 500; font-size: 13px; }
+  h3.sub { font-size: 14px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  h2 small, h3.sub small { color: var(--faint); font-weight: 500; font-size: 13px; }
   .who { color: var(--muted); font-size: 14px; min-height: 21px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .gate { align-items: flex-start; }
@@ -216,6 +217,28 @@
     </div>
     <div class="meter" id="r2Meter" role="meter" aria-valuemin="0" aria-label="R2 storage used of the free 10 GB"><i id="r2Fill" style="width:0"></i></div>
     <p class="note" id="r2Note"></p>
+  </section>
+
+  <!-- Lumen AI, the chatbot on Lumen's AI page (the "ai" part of GET /~chat/insights/chat; router/src/ai.js) -->
+  <section class="card" id="aiStats" hidden aria-labelledby="aiStatsTitle">
+    <h2 id="aiStatsTitle">Lumen AI <small id="aiStatsSub"></small></h2>
+    <div class="tiles top">
+      <div>
+        <div class="hero-label">Workers AI neurons today</div>
+        <div class="hero" id="aiNeurons">–</div>
+        <div class="hero-of" id="aiNeuronsOf"></div>
+      </div>
+      <div><div class="tile-label">Answers today</div><div class="tile-value" id="aiAnswers">–</div><div class="tile-sub" id="aiAnswersSub"></div></div>
+      <div><div class="tile-label">People today</div><div class="tile-value" id="aiPeople">–</div><div class="tile-sub" id="aiPeopleSub"></div></div>
+      <div><div class="tile-label">Free answers reset in</div><div class="tile-value" id="aiReset">–</div><div class="tile-sub" id="aiResetAt"></div></div>
+    </div>
+    <div class="meter" id="aiMeter" role="meter" aria-valuemin="0" aria-valuemax="10000" aria-label="Workers AI neurons used of the free 10,000 a day"><i id="aiFill" style="width:0"></i></div>
+    <p class="note" id="aiNote"></p>
+    <h3 class="sub">Last 14 days <small>answers per day (UTC)</small></h3>
+    <div id="aiDaysChart"></div>
+    <details><summary>Numbers as a table</summary><table id="aiDaysTable"></table></details>
+    <h3 class="sub">Asked the most today</h3>
+    <div class="bars" id="aiTop"></div>
   </section>
 
   <!-- Visitors, from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js) -->
@@ -520,8 +543,53 @@
     $('chatStats').hidden = false;
   }
 
+  // Lumen AI: neurons are the whole account's Workers AI use (Cloudflare's numbers, a few minutes behind); answers
+  // and people are counted by the chat server as they happen.
+  function renderAi(a) {
+    if (!a) return;
+    var t = a.days[a.days.length - 1], n = a.neurons, avg = t.answers && n ? n.today / t.answers : 0;
+    $('aiStatsSub').textContent = a.model.replace(/^@cf\//, '') + ' · ' + a.perDay + ' answers per account a day';
+    $('aiAnswers').textContent = fmt(t.answers);
+    $('aiAnswersSub').textContent = avg ? 'about ' + (avg < 100 ? avg.toFixed(1) : fmt(Math.round(avg))) + ' neurons each' : 'since 00:00 UTC';
+    $('aiPeople').textContent = fmt(t.people);
+    $('aiPeopleSub').textContent = t.people ? (t.answers / t.people).toFixed(1) + ' answers each on average' : 'signed-in accounts';
+    var ms = Math.max(0, a.resetAt - Date.now());
+    $('aiReset').textContent = Math.floor(ms / 3600e3) + 'h ' + Math.floor(ms % 3600e3 / 60e3) + 'm';
+    $('aiResetAt').textContent = 'at ' + new Date(a.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' your time';
+    var meter = $('aiMeter'), note = $('aiNote');
+    if (n) {
+      var pct = n.today / n.free;
+      $('aiNeurons').textContent = fmt(n.today);
+      $('aiNeuronsOf').textContent = 'of ' + fmt(n.free) + ' free (' + (pct * 100).toFixed(pct < .1 ? 1 : 0) + '%)';
+      meter.hidden = false;
+      meter.className = 'meter' + (pct >= .9 ? ' critical' : pct >= .7 ? ' warning' : '');
+      meter.setAttribute('aria-valuenow', n.today);
+      $('aiFill').style.width = Math.min(100, pct * 100) + '%';
+      var left = avg ? Math.max(0, Math.floor((n.free - n.today) / avg)) : 0;
+      note.textContent = 'When the free 10,000 neurons run out, Lumen AI stops answering for everyone until the reset.'
+        + (left ? ' At today’s average, about ' + fmt(left) + ' more answer' + (left === 1 ? '' : 's') + ' fit today.' : '') + ' Cloudflare’s neuron count runs a few minutes behind.';
+    } else {
+      $('aiNeurons').textContent = '–';
+      $('aiNeuronsOf').textContent = 'Cloudflare’s numbers couldn’t be read';
+      meter.hidden = true;
+      note.textContent = 'The neuron count needs the CF_ANALYTICS_TOKEN secret to be able to read Account Analytics. Answers and people still count.';
+    }
+    columns($('aiDaysChart'), a.days.map(function (d) {
+      var dt = new Date(d.day + 'T00:00:00Z');
+      return { v: d.answers, short: dt.toLocaleDateString([], { month: 'numeric', day: 'numeric', timeZone: 'UTC' }),
+        long: dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' · ' + fmt(d.people) + ' people' };
+    }), { unit: 'answers', tick: function (i, len) { return i % 2 === (len - 1) % 2; } });
+    var nByDay = {};
+    (n ? n.days : []).forEach(function (d) { nByDay[d.day] = d.neurons; });
+    table($('aiDaysTable'), ['Day (UTC)', 'Answers', 'People', 'Neurons'], a.days.slice().reverse().map(function (d) {
+      return [d.day, fmt(d.answers), fmt(d.people), nByDay[d.day] != null ? fmt(nByDay[d.day]) : (n ? '0' : '–')];
+    }));
+    bars($('aiTop'), a.top.map(function (u) { return { name: u.name, requests: u.answers }; }), false, 'answers', 'No one has asked anything yet today.');
+    $('aiStats').hidden = false;
+  }
+
   function loadChat() {
-    return api('insights/chat').then(renderChat).catch(function (e) {
+    return api('insights/chat').then(function (c) { renderChat(c); renderAi(c.ai); }).catch(function (e) {
       $('chatStats').hidden = false;
       $('r2Note').textContent = e.message;
       $('r2Note').className = 'error';
