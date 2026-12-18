@@ -5954,8 +5954,14 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             resize();
             window.addEventListener('resize', resize);
 
+            // Slow computers (.lumen-lite, see initAutoLite): only every other frame is drawn, and everything moves
+            // twice as far each time, so the snow falls at the same speed with half the work.
+            let skipFrame = false;
             function draw() {
-                t += 0.013;
+                const lite = document.body.classList.contains('lumen-lite');
+                if (lite && (skipFrame = !skipFrame)) { requestAnimationFrame(draw); return; }
+                const k = lite ? 2 : 1, ease = 1 - Math.pow(0.85, k), damp = Math.pow(0.91, k);
+                t += 0.013 * k;
                 fitWorld();
                 if (fitCanvas()) {
                     ctx.clearRect(0, 0, w, h);
@@ -5990,9 +5996,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
 
                     for (let i = 0; i < flakes.length; i++) {
                         const s = flakes[i];
-                        s.y += s.speed;
-                        s.x += Math.sin(t * s.swayFreq + s.twinkle) * s.swayAmp;
-                        s.twinkle += 0.03;
+                        s.y += s.speed * k;
+                        s.x += Math.sin(t * s.swayFreq + s.twinkle) * s.swayAmp * k;
+                        s.twinkle += 0.03 * k;
                         if (s.y > H + 16) {
                             s.y = -14;
                             s.x = Math.random() * W;
@@ -6004,15 +6010,15 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                             const radius = 145;
                             if (dist < radius && dist > 0.01) {
                                 const force = (1 - dist / radius) * 14;
-                                s.dx += (((s.x - ptr.x) / dist) * force - s.dx) * 0.15;
-                                s.dy += (((s.y - ptr.y) / dist) * force - s.dy) * 0.15;
+                                s.dx += (((s.x - ptr.x) / dist) * force - s.dx) * ease;
+                                s.dy += (((s.y - ptr.y) / dist) * force - s.dy) * ease;
                             } else {
-                                s.dx *= 0.91;
-                                s.dy *= 0.91;
+                                s.dx *= damp;
+                                s.dy *= damp;
                             }
                         } else {
-                            s.dx *= 0.91;
-                            s.dy *= 0.91;
+                            s.dx *= damp;
+                            s.dy *= damp;
                         }
 
                         const fx = s.x - ox + s.dx;
@@ -20027,8 +20033,12 @@ body:has(#view-home.active) #lumenHello { top: auto !important; bottom: 16px !im
 
 /* 4. Glass surfaces light up around the cursor (initGlassReveal adds .glass-reveal and sets --gx/--gy/--gnear):
       the edge brightens as the cursor comes near, and a soft glow follows it across the surface while over it. */
+@property --gx { syntax: '<length>'; inherits: false; initial-value: -999px; }
+@property --gy { syntax: '<length>'; inherits: false; initial-value: -999px; }
+@property --gnear { syntax: '<number>'; inherits: false; initial-value: 0; }
 .glass-reveal::before,
 .glass-reveal::after {
+  --gx: inherit; --gy: inherit; --gnear: inherit; /* only the glow layers take the surface's values */
   content: '';
   position: absolute;
   inset: -1px;
@@ -20054,29 +20064,51 @@ body:has(#view-home.active) #lumenHello { top: auto !important; bottom: 16px !im
   transition: opacity 0.2s ease;
 }
 body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { display: none; }
+
+/* 5. Slow computers (initAutoLite adds .lumen-lite when frames keep running late): the glass stays, but the
+      extras that cost something on every frame stop: the cursor glow, the drifting Christmas wallpaper (it
+      repaints the whole screen, and every glass surface re-blurs what's behind it) and the logo bar's pulse. */
+body.lumen-lite .glass-reveal::before, body.lumen-lite .glass-reveal::after { display: none; }
+body.lumen-lite #wallpaper, body.lumen-lite .lh-logo-bar { animation-play-state: paused !important; }
 </style>
 <script>
 /* Cursor glow on the glass surfaces (mouse only; off in Low Detail Mode). */
 (function initGlassReveal() {
     const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill, #view-games .games-mode';
     const NEAR = 140; // px: how close the cursor must be for an edge to start lighting up
-    let x = -1e4, y = -1e4, raf = 0;
+    let x = -1e4, y = -1e4, raf = 0, cleared = false;
+    // Kept cheap for slow computers (school laptops): all sizes are read first and only then are values written,
+    // so the page works out its styles once per frame instead of once per surface; a surface the cursor is
+    // nowhere near isn't touched at all; and --gx/--gy/--gnear don't pass down to everything inside the surface
+    // (registered as non-inherited in the style below), so changing them restyles just the two glow layers.
     function paint() {
         raf = 0;
-        const off = document.body.classList.contains('low-detail');
-        document.querySelectorAll(SEL).forEach(el => {
+        const off = document.body.classList.contains('low-detail') || document.body.classList.contains('lumen-lite');
+        if (off && cleared) return; // the glow is hidden: nothing to work out on each move
+        cleared = off;
+        const els = document.querySelectorAll(SEL);
+        els.forEach(el => {
             if (!el.classList.contains('glass-reveal')) {
                 el.classList.add('glass-reveal');
                 if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
             }
-            const r = el.getBoundingClientRect();
-            if (off || !r.width) { el.style.setProperty('--gnear', 0); el.classList.remove('glass-hot'); return; }
-            const dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
-            const near = Math.max(0, 1 - Math.hypot(dx, dy) / NEAR);
-            el.style.setProperty('--gx', (x - r.left).toFixed(1) + 'px');
-            el.style.setProperty('--gy', (y - r.top).toFixed(1) + 'px');
-            el.style.setProperty('--gnear', near.toFixed(3));
-            el.classList.toggle('glass-hot', !dx && !dy);
+        });
+        const rects = Array.from(els, el => el.getBoundingClientRect());
+        els.forEach((el, i) => {
+            const r = rects[i], was = el._glow || (el._glow = { near: -1, hot: false, x: '', y: '' });
+            let near = 0, hot = false;
+            if (!off && r.width) {
+                const dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
+                near = Math.round(Math.max(0, 1 - Math.hypot(dx, dy) / NEAR) * 100) / 100;
+                hot = !dx && !dy;
+            }
+            if (near > 0 || hot) {
+                const gx = Math.round(x - r.left) + 'px', gy = Math.round(y - r.top) + 'px';
+                if (gx !== was.x) el.style.setProperty('--gx', was.x = gx);
+                if (gy !== was.y) el.style.setProperty('--gy', was.y = gy);
+            }
+            if (near !== was.near) el.style.setProperty('--gnear', was.near = near);
+            if (hot !== was.hot) el.classList.toggle('glass-hot', was.hot = hot);
         });
     }
     document.addEventListener('pointermove', e => {
@@ -20086,6 +20118,37 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
     }, { passive: true });
     document.documentElement.addEventListener('mouseleave', () => { x = y = -1e4; if (!raf) raf = requestAnimationFrame(paint); });
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true, capture: true });
+})();
+
+/* Slow computers (school laptops): Lumen times its own frames for a moment after loading and while the mouse is
+   moving (at most once every 15 seconds). If two checks in a row find a lot of late frames, it adds .lumen-lite,
+   which turns off the cursor glow and pauses the background animations for the rest of the visit (see the style
+   above). Nothing runs once it's on, and nothing is saved: the next visit checks again. */
+(function initAutoLite() {
+    const body = document.body;
+    const SAMPLE = 90, LATE_MS = 28, LATE_SHARE = 0.3;
+    let sampling = false, lastStart = 0, slowInARow = 0;
+    function sample() {
+        if (sampling || body.classList.contains('lumen-lite') || document.visibilityState !== 'visible') return;
+        sampling = true; lastStart = performance.now();
+        const gaps = [];
+        let prev = 0;
+        requestAnimationFrame(function tick(now) {
+            if (prev) gaps.push(now - prev);
+            prev = now;
+            if (document.visibilityState !== 'visible') { sampling = false; return; }
+            if (gaps.length < SAMPLE) { requestAnimationFrame(tick); return; }
+            sampling = false;
+            const late = gaps.filter(g => g > LATE_MS && g < 1000).length / gaps.length;
+            slowInARow = late > LATE_SHARE ? slowInARow + 1 : 0;
+            if (slowInARow >= 2) body.classList.add('lumen-lite');
+            else if (slowInARow) setTimeout(sample, 500);
+        });
+    }
+    setTimeout(sample, 3000);
+    document.addEventListener('pointermove', () => {
+        if (performance.now() - lastStart > 15000) sample();
+    }, { passive: true });
 })();
 </script>
 <style id="lumen-nav-autohide">
