@@ -5954,14 +5954,8 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             resize();
             window.addEventListener('resize', resize);
 
-            // Slow computers (.lumen-lite, see initAutoLite): only every other frame is drawn, and everything moves
-            // twice as far each time, so the snow falls at the same speed with half the work.
-            let skipFrame = false;
             function draw() {
-                const lite = document.body.classList.contains('lumen-lite');
-                if (lite && (skipFrame = !skipFrame)) { requestAnimationFrame(draw); return; }
-                const k = lite ? 2 : 1, ease = 1 - Math.pow(0.85, k), damp = Math.pow(0.91, k);
-                t += 0.013 * k;
+                t += 0.013;
                 fitWorld();
                 if (fitCanvas()) {
                     ctx.clearRect(0, 0, w, h);
@@ -5996,9 +5990,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
 
                     for (let i = 0; i < flakes.length; i++) {
                         const s = flakes[i];
-                        s.y += s.speed * k;
-                        s.x += Math.sin(t * s.swayFreq + s.twinkle) * s.swayAmp * k;
-                        s.twinkle += 0.03 * k;
+                        s.y += s.speed;
+                        s.x += Math.sin(t * s.swayFreq + s.twinkle) * s.swayAmp;
+                        s.twinkle += 0.03;
                         if (s.y > H + 16) {
                             s.y = -14;
                             s.x = Math.random() * W;
@@ -6010,15 +6004,15 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                             const radius = 145;
                             if (dist < radius && dist > 0.01) {
                                 const force = (1 - dist / radius) * 14;
-                                s.dx += (((s.x - ptr.x) / dist) * force - s.dx) * ease;
-                                s.dy += (((s.y - ptr.y) / dist) * force - s.dy) * ease;
+                                s.dx += (((s.x - ptr.x) / dist) * force - s.dx) * 0.15;
+                                s.dy += (((s.y - ptr.y) / dist) * force - s.dy) * 0.15;
                             } else {
-                                s.dx *= damp;
-                                s.dy *= damp;
+                                s.dx *= 0.91;
+                                s.dy *= 0.91;
                             }
                         } else {
-                            s.dx *= damp;
-                            s.dy *= damp;
+                            s.dx *= 0.91;
+                            s.dy *= 0.91;
                         }
 
                         const fx = s.x - ox + s.dx;
@@ -20064,12 +20058,6 @@ body:has(#view-home.active) #lumenHello { top: auto !important; bottom: 16px !im
   transition: opacity 0.2s ease;
 }
 body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { display: none; }
-
-/* 5. Slow computers (initAutoLite adds .lumen-lite when frames keep running late): the glass stays, but the
-      extras that cost something on every frame stop: the cursor glow, the drifting Christmas wallpaper (it
-      repaints the whole screen, and every glass surface re-blurs what's behind it) and the logo bar's pulse. */
-body.lumen-lite .glass-reveal::before, body.lumen-lite .glass-reveal::after { display: none; }
-body.lumen-lite #wallpaper, body.lumen-lite .lh-logo-bar { animation-play-state: paused !important; }
 </style>
 <script>
 /* Cursor glow on the glass surfaces (mouse only; off in Low Detail Mode). */
@@ -20083,7 +20071,7 @@ body.lumen-lite #wallpaper, body.lumen-lite .lh-logo-bar { animation-play-state:
     // (registered as non-inherited in the style below), so changing them restyles just the two glow layers.
     function paint() {
         raf = 0;
-        const off = document.body.classList.contains('low-detail') || document.body.classList.contains('lumen-lite');
+        const off = document.body.classList.contains('low-detail');
         if (off && cleared) return; // the glow is hidden: nothing to work out on each move
         cleared = off;
         const els = document.querySelectorAll(SEL);
@@ -20120,36 +20108,6 @@ body.lumen-lite #wallpaper, body.lumen-lite .lh-logo-bar { animation-play-state:
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true, capture: true });
 })();
 
-/* Slow computers (school laptops): Lumen times its own frames for a moment after loading and while the mouse is
-   moving (at most once every 15 seconds). If two checks in a row find a lot of late frames, it adds .lumen-lite,
-   which turns off the cursor glow and pauses the background animations for the rest of the visit (see the style
-   above). Nothing runs once it's on, and nothing is saved: the next visit checks again. */
-(function initAutoLite() {
-    const body = document.body;
-    const SAMPLE = 90, LATE_MS = 28, LATE_SHARE = 0.3;
-    let sampling = false, lastStart = 0, slowInARow = 0;
-    function sample() {
-        if (sampling || body.classList.contains('lumen-lite') || document.visibilityState !== 'visible') return;
-        sampling = true; lastStart = performance.now();
-        const gaps = [];
-        let prev = 0;
-        requestAnimationFrame(function tick(now) {
-            if (prev) gaps.push(now - prev);
-            prev = now;
-            if (document.visibilityState !== 'visible') { sampling = false; return; }
-            if (gaps.length < SAMPLE) { requestAnimationFrame(tick); return; }
-            sampling = false;
-            const late = gaps.filter(g => g > LATE_MS && g < 1000).length / gaps.length;
-            slowInARow = late > LATE_SHARE ? slowInARow + 1 : 0;
-            if (slowInARow >= 2) body.classList.add('lumen-lite');
-            else if (slowInARow) setTimeout(sample, 500);
-        });
-    }
-    setTimeout(sample, 3000);
-    document.addEventListener('pointermove', () => {
-        if (performance.now() - lastStart > 15000) sample();
-    }, { passive: true });
-})();
 </script>
 <style id="lumen-nav-autohide">
 /* While an app is open (a browser tab, game or AI app in #browserFrame), the top nav island glides up out of the
