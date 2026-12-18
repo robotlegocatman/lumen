@@ -5027,6 +5027,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <div class="shop-wallet-box">
                     <div class="lux-pill" id="shopLuxBalance">✦ 100 Lux</div>
                     <button type="button" class="lux-daily-btn" id="shopDailyBtn">Claim Daily +100 Lux</button>
+                    <button type="button" class="lux-daily-btn" id="shopGiftBtn" title="Give some of your Lux to someone"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg> Gift Lux</button>
                 </div>
             </div>
 
@@ -10208,6 +10209,7 @@ function getLoadingDurationMs() { return 0; }
             const r = await getSupabase().lumen.call(path, body ? { method: 'POST', body } : {});
             if (r.data && r.data.wallet) luxServerWallet = r.data.wallet;
             renderLuxShop();
+            if (r.data && r.data.wallet && window.LumenLuxGifts) window.LumenLuxGifts.check(r.data.wallet);   // someone sent you Lux
             if (typeof updateChatUserUI === 'function') updateChatUserUI();
             return r;
         }
@@ -10690,6 +10692,7 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'FRIENDS') { window.dispatchEvent(new Event('lumen-friends')); return; }
                             if (msg.event === 'SERVERS') { window.dispatchEvent(new Event('lumen-servers')); return; }
                             if (msg.event === 'MENTIONS') { window.dispatchEvent(new CustomEvent('lumen-mentions', { detail: msg })); return; }
+                            if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
@@ -11136,6 +11139,14 @@ function getLoadingDurationMs() { return 0; }
                 edit.innerHTML = (window.LUMEN_PENCIL_SVG || '') + '<span>Edit profile</span>';
                 edit.addEventListener('click', () => { closeProfileCard(); window.openProfileMenu(); });
                 body.appendChild(edit);
+            }
+            if (!opts.own && p.username && window.LumenLuxGifts && getSupabase().lumen.signedIn()) {
+                const gift = document.createElement('button');
+                gift.type = 'button';
+                gift.className = 'lux-daily-btn pf-gift-btn';
+                gift.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg> Gift Lux';
+                gift.addEventListener('click', () => { closeProfileCard(); window.LumenLuxGifts.open(p.username); });
+                body.appendChild(gift);
             }
             card.append(banner, top, body);
             return card;
@@ -15084,6 +15095,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             function onEvent(m) {
                 if (m.event === 'SIGNED_OUT') { close(); lumen().call('me'); return; }
                 if (m.event === 'NOTIFY_END') { endCall(m.party_id); return; }
+                if (m.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: m.gift })); return; }
                 if (m.event !== 'NOTIFY' || !m.message) return;
                 const msg = m.message, where = m.where || {}, p = prefs(), me = lumen().user();
                 if (!me || msg.user_id === me.id) return;
@@ -21358,6 +21370,251 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
     place();
     drawPill();
     setTimeout(() => { place(); start(); }, 1200);   // after the page's own start-up work (the Hello pill fades in then)
+})();
+</script>
+<style id="lumen-lux-gifts">
+/* Lux gifts (router src/chat.js wallet/gift): the Gift Lux window, and the card that says someone sent you Lux. */
+.lgf-back {
+  position: fixed; inset: 0; z-index: 30000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(4, 6, 10, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity 0.18s ease;
+}
+.lgf-back.show { opacity: 1; }
+.lgf-card {
+  width: min(440px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+  background: var(--surface-solid, #111115); color: var(--text, #f5f6fa);
+  border: 1px solid rgba(250, 204, 21, 0.32); border-radius: 20px; padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  transform: translateY(10px) scale(0.98); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lgf-back.show .lgf-card { transform: none; }
+.lgf-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.lgf-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; }
+.lgf-x { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border, rgba(255,255,255,0.09));
+  background: transparent; color: var(--muted, #9a9aa6); cursor: pointer; font-size: 1rem; line-height: 1; }
+.lgf-x:hover { color: var(--text, #fff); }
+.lgf-bal { font-size: 0.82rem; color: var(--muted, #9a9aa6); margin-bottom: 14px; }
+.lgf-bal b { color: #facc15; }
+.lgf-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; position: relative; }
+.lgf-field > span { font-size: 0.75rem; font-weight: 700; color: var(--muted, #9a9aa6); text-transform: uppercase; letter-spacing: 0.04em; }
+.lgf-field input[type=text], .lgf-field input[type=number] {
+  height: 40px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--border, rgba(255,255,255,0.12));
+  background: rgba(0, 0, 0, 0.28); color: var(--text, #fff); font-size: 0.92rem; outline: none; width: 100%; box-sizing: border-box;
+}
+.lgf-field input:focus { border-color: rgba(250, 204, 21, 0.6); }
+.lgf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lgf-chip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,0.12)); background: transparent;
+  color: var(--text, #fff); font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.lgf-chip:hover, .lgf-chip.on { border-color: rgba(250, 204, 21, 0.7); color: #facc15; }
+.lgf-sugg { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 4px; border-radius: 12px; overflow: hidden;
+  background: var(--surface-solid, #111115); border: 1px solid var(--border, rgba(255,255,255,0.12)); box-shadow: 0 12px 30px rgba(0,0,0,0.45); }
+.lgf-sugg button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 8px 12px; border: 0; background: transparent;
+  color: var(--text, #fff); font-size: 0.86rem; text-align: left; cursor: pointer; }
+.lgf-sugg button:hover, .lgf-sugg button.kb { background: rgba(255, 255, 255, 0.07); }
+.lgf-sugg small { color: var(--muted, #9a9aa6); }
+.lgf-free { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin: 2px 0 12px; cursor: pointer; }
+.lgf-free input { width: 16px; height: 16px; accent-color: #facc15; }
+.lgf-limit { font-size: 0.78rem; color: var(--muted, #9a9aa6); margin-bottom: 12px; }
+.lgf-send { width: 100%; height: 42px; border-radius: 12px; border: 0; cursor: pointer; font-weight: 800; font-size: 0.95rem;
+  background: linear-gradient(135deg, #facc15, #f59e0b); color: #09090b; }
+.lgf-send:disabled { opacity: 0.55; cursor: default; }
+.lgf-status { min-height: 1.2em; font-size: 0.84rem; margin-top: 10px; }
+.lgf-status.err { color: #f87171; }
+.lgf-status.ok { color: #34d399; }
+.lgf-hist { margin-top: 14px; border-top: 1px solid var(--border, rgba(255,255,255,0.09)); padding-top: 12px; }
+.lgf-hist h3 { margin: 0 0 8px; font-size: 0.8rem; color: var(--muted, #9a9aa6); text-transform: uppercase; letter-spacing: 0.04em; }
+.lgf-row { display: flex; gap: 8px; align-items: baseline; font-size: 0.84rem; padding: 5px 0; }
+.lgf-row .amt { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.lgf-row .amt.in { color: #34d399; }
+.lgf-row .amt.out { color: #fbbf24; }
+.lgf-row .note { color: var(--muted, #9a9aa6); }
+.lgf-row time { color: var(--muted, #9a9aa6); font-size: 0.74rem; white-space: nowrap; }
+.lgf-none { font-size: 0.82rem; color: var(--muted, #9a9aa6); }
+
+/* Someone sent you Lux */
+.lgf-got {
+  position: fixed; right: 18px; bottom: 18px; z-index: 30001; width: min(340px, calc(100vw - 36px));
+  background: var(--surface-solid, #111115); color: var(--text, #fff); border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 18px; padding: 16px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  opacity: 0; transform: translateY(14px); transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lgf-got.show { opacity: 1; transform: none; }
+.lgf-got-title { font-weight: 800; font-size: 1rem; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+.lgf-got-line { font-size: 0.88rem; margin: 4px 0; }
+.lgf-got-line b { color: #facc15; }
+.lgf-got-line .note { display: block; color: var(--muted, #9a9aa6); font-style: italic; margin-top: 2px; word-break: break-word; }
+.lgf-got-ok { margin-top: 10px; width: 100%; height: 36px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 800;
+  background: linear-gradient(135deg, #facc15, #f59e0b); color: #09090b; }
+.pf-gift-btn { margin-top: 10px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+</style>
+<script>
+/* Lux gifts. The Gift Lux window (from the shop's Gift Lux button, or a profile card's, which fills in the name) sends
+   Lux to another account: POST wallet/gift. The owner can also give it for free (it doesn't come out of their Lux).
+   When someone sends you Lux, your wallet's newGifts lists it: a card in the corner says so, then wallet/gifts/seen.
+   A page that's open hears about it at once (LUX_GIFT on the chat or notification socket: lumen-lux-gift). */
+(function initLuxGifts() {
+    const lumen = () => getSupabase().lumen;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const fmt = n => Number(n).toLocaleString();
+    const ago = t => {
+        const s = Math.max(1, Math.round((Date.now() - t) / 1000));
+        if (s < 60) return 'just now';
+        if (s < 3600) return Math.round(s / 60) + 'm ago';
+        if (s < 86400) return Math.round(s / 3600) + 'h ago';
+        return new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    };
+
+    // ---- The Gift Lux window ----
+    let back = null;
+    function close() {
+        if (!back) return;
+        const b = back; back = null;
+        b.classList.remove('show');
+        setTimeout(() => b.remove(), 200);
+    }
+    async function open(toName) {
+        if (typeof luxNeedsSignIn === 'function' && luxNeedsSignIn()) return;
+        close();
+        const me = lumen().user();
+        back = document.createElement('div');
+        back.className = 'lgf-back';
+        back.innerHTML = `
+          <div class="lgf-card" role="dialog" aria-modal="true" aria-labelledby="lgfTitle">
+            <div class="lgf-head"><span style="font-size:1.4rem">🎁</span><h2 id="lgfTitle">Gift Lux</h2><button type="button" class="lgf-x" aria-label="Close">✕</button></div>
+            <div class="lgf-bal">You have <b>✦ ${fmt((luxServerWallet && luxServerWallet.lux) || 0)} Lux</b></div>
+            <label class="lgf-field"><span>To</span><input type="text" class="lgf-to" placeholder="Their username" autocomplete="off" spellcheck="false" maxlength="40"><div class="lgf-sugg" hidden></div></label>
+            <label class="lgf-field"><span>How much</span><input type="number" class="lgf-amt" min="1" step="1" placeholder="Lux" inputmode="numeric">
+              <div class="lgf-chips">${[10, 50, 100, 250, 500].map(n => `<button type="button" class="lgf-chip" data-n="${n}">✦ ${n}</button>`).join('')}</div></label>
+            <label class="lgf-field"><span>Note (optional)</span><input type="text" class="lgf-note" maxlength="100" placeholder="Merry Christmas!"></label>
+            <label class="lgf-free" hidden><input type="checkbox" class="lgf-free-box" checked> Free gift (doesn't come out of your Lux)</label>
+            <div class="lgf-limit"></div>
+            <button type="button" class="lgf-send">Send gift</button>
+            <div class="lgf-status" role="status"></div>
+            <div class="lgf-hist"><h3>Recent gifts</h3><div class="lgf-list"><div class="lgf-none">Loading…</div></div></div>
+          </div>`;
+        document.body.appendChild(back);
+        requestAnimationFrame(() => back && back.classList.add('show'));
+        const $ = sel => back.querySelector(sel);
+        const toIn = $('.lgf-to'), amtIn = $('.lgf-amt'), noteIn = $('.lgf-note'), sendBtn = $('.lgf-send'), status = $('.lgf-status');
+        const freeRow = $('.lgf-free'), freeBox = $('.lgf-free-box'), limitEl = $('.lgf-limit'), sugg = $('.lgf-sugg');
+        let limits = null;
+        back.addEventListener('click', e => { if (e.target === back) close(); });
+        $('.lgf-x').addEventListener('click', close);
+        back.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+        back.querySelectorAll('.lgf-chip').forEach(c => c.addEventListener('click', () => {
+            amtIn.value = c.dataset.n; back.querySelectorAll('.lgf-chip').forEach(x => x.classList.toggle('on', x === c));
+        }));
+        amtIn.addEventListener('input', () => back.querySelectorAll('.lgf-chip').forEach(x => x.classList.toggle('on', x.dataset.n === amtIn.value)));
+        if (toName) toIn.value = toName;
+        (toName ? amtIn : toIn).focus();
+
+        function showLimits() {
+            if (!limits) return;
+            freeRow.hidden = !limits.free;
+            if (limits.owner) {
+                limitEl.textContent = freeBox.checked ? 'Free gifts can be up to ' + fmt(limits.freeMax) + ' Lux each.' : 'It comes out of your Lux. Owners have no daily limit.';
+            } else if (limits.canGiftAt > Date.now()) {
+                limitEl.textContent = 'New accounts can give Lux 3 days after they’re made. You can from ' + new Date(limits.canGiftAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) + '.';
+                sendBtn.disabled = true;
+            } else {
+                limitEl.textContent = 'You can give ' + fmt(limits.left) + ' more Lux today (up to ' + fmt(limits.perDay) + ' every 24 hours).';
+            }
+        }
+        freeBox.addEventListener('change', showLimits);
+
+        function showLists(d) {
+            const rows = [
+                ...d.received.map(g => ({ ...g, dir: 'in' })),
+                ...d.sent.map(g => ({ ...g, dir: 'out' }))
+            ].sort((a, b) => b.at - a.at).slice(0, 12);
+            $('.lgf-list').innerHTML = rows.length ? rows.map(g => `<div class="lgf-row">
+                <div>${g.dir === 'in' ? 'From <b>' + esc(g.from) + '</b>' : 'To <b>' + esc(g.to) + '</b>'}${g.free ? ' · free' : ''}${g.note ? ' <span class="note">“' + esc(g.note) + '”</span>' : ''} <time>${ago(g.at)}</time></div>
+                <span class="amt ${g.dir}">${g.dir === 'in' ? '+' : g.free ? '' : '−'}✦ ${fmt(g.lux)}</span></div>`).join('')
+                : '<div class="lgf-none">No gifts yet.</div>';
+        }
+        lumen().call('wallet/gifts').then(r => {
+            if (!back || !r.data) { if (back && r.error) $('.lgf-list').innerHTML = '<div class="lgf-none">' + esc(r.error.message) + '</div>'; return; }
+            limits = r.data.limits; showLimits(); showLists(r.data);
+        });
+
+        // Username suggestions as you type (the same search as @mentions).
+        let suggTimer = 0, suggSeq = 0, kb = -1;
+        function pick(name) { toIn.value = name; sugg.hidden = true; amtIn.focus(); }
+        toIn.addEventListener('input', () => {
+            clearTimeout(suggTimer);
+            const q = toIn.value.trim().replace(/^@/, '').toLowerCase();
+            if (!q || !/^[a-z0-9._-]+$/.test(q)) { sugg.hidden = true; return; }
+            suggTimer = setTimeout(async () => {
+                const my = ++suggSeq;
+                const r = await lumen().call('users?q=' + encodeURIComponent(q));
+                if (my !== suggSeq || !back) return;
+                const users = ((r.data && r.data.users) || []).filter(u => !me || u.id !== me.id);
+                kb = -1;
+                sugg.hidden = !users.length;
+                sugg.innerHTML = users.map(u => `<button type="button" data-name="${esc(u.username)}">${esc(u.displayName || u.username)}${u.displayName ? ' <small>@' + esc(u.username) + '</small>' : ''}</button>`).join('');
+                sugg.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); pick(b.dataset.name); }));
+            }, 150);
+        });
+        toIn.addEventListener('keydown', e => {
+            const items = sugg.hidden ? [] : [...sugg.querySelectorAll('button')];
+            if (!items.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                kb = (kb + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                items.forEach((b, i) => b.classList.toggle('kb', i === kb));
+            } else if (e.key === 'Enter' && kb >= 0) { e.preventDefault(); pick(items[kb].dataset.name); }
+        });
+        toIn.addEventListener('blur', () => setTimeout(() => { sugg.hidden = true; }, 120));
+
+        async function send() {
+            const to = toIn.value.trim().replace(/^@/, ''), lux = Number(amtIn.value);
+            status.className = 'lgf-status err';
+            if (!to) { status.textContent = 'Who is it for?'; toIn.focus(); return; }
+            if (!Number.isInteger(lux) || lux < 1) { status.textContent = 'Pick how much Lux to give.'; amtIn.focus(); return; }
+            const free = !!(limits && limits.free && freeBox.checked);
+            sendBtn.disabled = true; status.className = 'lgf-status'; status.textContent = 'Sending…';
+            const r = await luxCall('wallet/gift', { to, lux, note: noteIn.value.trim(), free });
+            if (!back) return;
+            sendBtn.disabled = false;
+            if (r.error) { status.className = 'lgf-status err'; status.textContent = r.error.message; return; }
+            status.className = 'lgf-status ok'; status.textContent = r.data.message;
+            amtIn.value = ''; noteIn.value = ''; back.querySelectorAll('.lgf-chip').forEach(x => x.classList.remove('on'));
+            $('.lgf-bal').innerHTML = 'You have <b>✦ ' + fmt(r.data.wallet.lux) + ' Lux</b>';
+            limits = r.data.limits; showLimits(); showLists(r.data);
+        }
+        sendBtn.addEventListener('click', send);
+        [amtIn, noteIn].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } }));
+    }
+
+    // ---- Someone sent you Lux ----
+    const shown = new Set();
+    let gotEl = null;
+    function check(wallet) {
+        const gifts = ((wallet && wallet.newGifts) || []).filter(g => !shown.has(g.id));
+        if (!gifts.length) return;
+        gifts.forEach(g => shown.add(g.id));
+        if (!gotEl) {
+            gotEl = document.createElement('div');
+            gotEl.className = 'lgf-got';
+            gotEl.setAttribute('role', 'status');
+            gotEl.innerHTML = '<div class="lgf-got-title">🎁 You got Lux!</div><div class="lgf-got-lines"></div><button type="button" class="lgf-got-ok">Nice!</button>';
+            document.body.appendChild(gotEl);
+            gotEl.querySelector('.lgf-got-ok').addEventListener('click', () => {
+                const el = gotEl; gotEl = null;
+                el.classList.remove('show');
+                setTimeout(() => el.remove(), 250);
+            });
+            requestAnimationFrame(() => gotEl && gotEl.classList.add('show'));
+        }
+        const lines = gotEl.querySelector('.lgf-got-lines');
+        lines.insertAdjacentHTML('afterbegin', gifts.map(g => `<div class="lgf-got-line"><b>${esc(g.from)}</b> sent you <b>✦ ${fmt(g.lux)} Lux</b>${g.note ? '<span class="note">“' + esc(g.note) + '”</span>' : ''}</div>`).join(''));
+        lumen().call('wallet/gifts/seen', { method: 'POST', body: {} });
+    }
+    window.addEventListener('lumen-lux-gift', () => { if (typeof refreshLuxWallet === 'function') refreshLuxWallet(); });
+
+    window.LumenLuxGifts = { open, check };
+    document.getElementById('shopGiftBtn')?.addEventListener('click', () => open());
+    if (typeof luxServerWallet !== 'undefined') check(luxServerWallet);
 })();
 </script>
 </body>
