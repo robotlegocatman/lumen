@@ -11084,6 +11084,8 @@ function getLoadingDurationMs() { return 0; }
                 .pf-body { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
                 .pf-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
                 .pf-name { font-size: 1.25rem; font-weight: 800; }
+                .pf-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+                .pf-handle { font-size: 0.86rem; font-weight: 500; color: #a1a1aa; overflow-wrap: anywhere; user-select: text; }
                 .pf-box { padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px; }
                 .pf-box h3 { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #b5bac1; margin-bottom: 4px; }
                 .pf-bio { font-size: 0.88rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; color: #dbdee1; }
@@ -11158,7 +11160,18 @@ function getLoadingDurationMs() { return 0; }
             const joined = p.joined ? new Date(p.joined).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
             box.innerHTML = `<div><h3>About me</h3><div class="pf-bio${bio ? '' : ' empty'}">${bio ? escapeHtml(bio) : (opts.own ? 'You haven’t written a bio yet.' : 'No bio yet.')}</div></div>`
                 + (joined ? `<div><h3>Member since</h3><div class="pf-joined">${escapeHtml(joined)}</div></div>` : '');
-            body.append(nameRow, box);
+            // The account name (what you sign in with and @mention), under the display name.
+            const names = document.createElement('div');
+            names.className = 'pf-names';
+            names.appendChild(nameRow);
+            if (p.username) {
+                const handle = document.createElement('div');
+                handle.className = 'pf-handle';
+                handle.textContent = '@' + p.username;
+                handle.title = 'Username';
+                names.appendChild(handle);
+            }
+            body.append(names, box);
             if (opts.editButton) {
                 const edit = document.createElement('button');
                 edit.type = 'button';
