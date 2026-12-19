@@ -1,7 +1,7 @@
-// lumen-files: Lumen's static files (Scramjet, Ultraviolet, their service workers) as a Worker with only static
+// lumen-files: Lumen's static files (Scramjet, Ultraviolet, Pepe, their service workers) as a Worker with only static
 // assets, so Cloudflare serves them without running any Worker code, and they don't count toward the free plan's
-// 100,000 requests a day. Worker routes send those paths here: on each domain, 14 routes, for both <domain> and
-// *.<domain>:  /LumenProxy/Scramjet/*  /LumenProxy/uv/*  /LumenProxy/baremux/*  /LumenProxy/libcurl/*
+// 100,000 requests a day. Worker routes send those paths here: on each domain, 16 routes, for both <domain> and
+// *.<domain>:  /LumenProxy/Scramjet/*  /LumenProxy/uv/*  /LumenProxy/baremux/*  /LumenProxy/libcurl/*  /LumenProxy/pepe-proxy/*
 //              /LumenProxy/sj-sw.js*  /LumenProxy/gh-sw.js*  /LumenProxy/push-sw.js*
 // A new domain needs these too (without them it still works, through the router). Everything else under
 // /LumenProxy/ still goes through the router (robotlegocatman/singlefile, router/), which gets it from plain-feather.

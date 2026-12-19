@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 const SRC = join(HERE, '..', 'LumenProxy');
 const OUT = join(HERE, 'dist');
-export const PATHS = ['sj-sw.js', 'gh-sw.js', 'push-sw.js', 'Scramjet', 'uv', 'baremux', 'libcurl'];
+export const PATHS = ['sj-sw.js', 'gh-sw.js', 'push-sw.js', 'Scramjet', 'uv', 'baremux', 'libcurl', 'pepe-proxy'];
 
-const AN_HOUR = /^\/LumenProxy\/(sj-sw\.js|Scramjet\/(scramjet(_bundled)?\.(js|mjs|wasm)|(Controller|transport)\/[\w.-]+\.m?js)|uv\/uv\.(bundle|client|handler|sw)\.js)$/;
-const TEN_MINUTES = /^\/LumenProxy\/(Scramjet\/lumen-scramjet\.js|uv\/(lumen-uv|uv\.config)\.js)$/;
+const AN_HOUR = /^\/LumenProxy\/(sj-sw\.js|Scramjet\/(scramjet(_bundled)?\.(js|mjs|wasm)|(Controller|transport)\/[\w.-]+\.m?js)|uv\/uv\.(bundle|client|handler|sw)\.js|pepe-proxy\/epoxy\/index\.mjs)$/;
+const TEN_MINUTES = /^\/LumenProxy\/(Scramjet\/lumen-scramjet\.js|uv\/(lumen-uv|uv\.config)\.js|pepe-proxy\/(pepe|pepe-sw|pepe-uv\.config)\.js)$/;
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, 'LumenProxy'), { recursive: true });

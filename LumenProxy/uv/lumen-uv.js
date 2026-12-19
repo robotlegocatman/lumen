@@ -21,6 +21,7 @@
   var TRANSPORT_URL = new URL('Scramjet/transport/index.mjs', APP_DIR).href;
 
   var readyPromise = null, ready = false, activeWisp = null, youtubeRoute = null;
+  var bareConn = null, bareArgs = null; // kept so Ultraviolet can take bare-mux back after the Pepe engine used it
 
   function log(msg, type) {
     try { if (typeof global.log === 'function') return global.log('[Ultraviolet] ' + msg, type); } catch (e) {}
@@ -125,8 +126,15 @@
     ].join('\n');
   }
 
+  // Ultraviolet and Pepe (pepe-proxy/pepe.js) share one bare-mux worker; whichever was used last owns its transport.
+  async function reclaimTransport() {
+    if (global.__lumenBareOwner === 'uv' || !bareConn) return;
+    await timeout(bareConn.setManualTransport(transportSource(), bareArgs), 20000, 'Wisp transport');
+    global.__lumenBareOwner = 'uv';
+  }
+
   async function ensure() {
-    if (ready) return;
+    if (ready) { await reclaimTransport(); return; }
     if (readyPromise) return readyPromise;
     readyPromise = (async function () {
       if (!('serviceWorker' in navigator)) {
@@ -159,8 +167,10 @@
       var wisp = results[0];
       var youtubeWisp = results[1] && wisp !== ytWisp ? ytWisp : null;
       var conn = new global.BareMux.BareMuxConnection(BAREMUX_WORKER);
-      await timeout(conn.setManualTransport(transportSource(),
-        [{ wisp: wisp, youtubeWisp: youtubeWisp, youtubeHosts: SJ.YOUTUBE_HOSTS || null }]), 20000, 'Wisp transport');
+      bareArgs = [{ wisp: wisp, youtubeWisp: youtubeWisp, youtubeHosts: SJ.YOUTUBE_HOSTS || null }];
+      await timeout(conn.setManualTransport(transportSource(), bareArgs), 20000, 'Wisp transport');
+      bareConn = conn;
+      global.__lumenBareOwner = 'uv';
       youtubeRoute = youtubeWisp;
       activeWisp = wisp;
 
