@@ -1,0 +1,40 @@
+# Keeps the static Lumen mirrors (Oracle Object Storage buckets, Azion storage) the same as LumenProxy/ on main.
+# Only runs on pushes to main (never for pull requests), so the secrets stay with this repository.
+name: Update Lumen mirrors
+
+on:
+  push:
+    branches: [main]
+    paths: ['LumenProxy/**', '.github/scripts/mirror.mjs', '.github/workflows/mirror.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lumen-mirrors
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upload changed files
+        run: node .github/scripts/mirror.mjs
+        env:
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_REGION: us-sanjose-1
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          OCI_NAMESPACE: axzvsfinmppf
+          OCI_BUCKETS: lumen,lumen-2,lumen-3,lumen-4,lumen-5
+          AZION_S3_KEY: ${{ secrets.AZION_S3_KEY }}
+          AZION_S3_SECRET: ${{ secrets.AZION_S3_SECRET }}
+          AZION_BUCKET: lumen-20261218195208
+          AZION_PREFIX: site1
