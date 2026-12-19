@@ -8521,18 +8521,33 @@ function getLoadingDurationMs() { return 0; }
             return fetch(url, { cache: 'no-store' });
         }
 
-        // Covers: fetched over Wisp a few at a time as they scroll into view.
+        // Covers: fetched over Wisp a few at a time as they scroll into view, and kept in this browser's Cache Storage
+        // (lumen-covers), so the next visit shows them straight away instead of fetching them all over Wisp again.
         const gnCoverCache = new Map();
         const gnCoverQueue = [];
         let gnCoverActive = 0;
+        const GN_COVER_STORE = 'lumen-covers-v1';
+        const gnCoverStore = ('caches' in window) ? caches.open(GN_COVER_STORE).catch(() => null) : Promise.resolve(null);
+        async function gnCoverBlob(url) {
+            const store = await gnCoverStore;
+            if (store) {
+                try { const hit = await store.match(url); if (hit) return await hit.blob(); } catch (e) {}
+            }
+            const r = await gnFetch(url);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const b = await r.blob();
+            if (store && b.size && !/^text\//.test(b.type || '')) {   // an error page isn't a cover
+                store.put(url, new Response(b, { headers: { 'content-type': b.type || 'image/png' } })).catch(() => {});
+            }
+            return b;
+        }
         function pumpCovers() {
             while (gnCoverActive < 6 && gnCoverQueue.length) {
                 const { img, url, fail } = gnCoverQueue.shift();
                 if (!img.isConnected) continue;
                 gnCoverActive++;
                 (gnCoverCache.get(url) || (() => {
-                    const p = gnFetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-                        .then(b => URL.createObjectURL(b));
+                    const p = gnCoverBlob(url).then(b => URL.createObjectURL(b));
                     gnCoverCache.set(url, p);
                     p.catch(() => gnCoverCache.delete(url));
                     return p;
@@ -8712,7 +8727,7 @@ function getLoadingDurationMs() { return 0; }
         }
         function loadGamesView() {
             applyGamesMode();
-            if (gamesMode === 'cloud') loadCloudGames(); else loadGnMath();
+            if (gamesMode === 'cloud') { loadCloudGames(); cmWarmUp(); } else loadGnMath();
         }
         document.querySelectorAll('#view-games .games-mode-btn').forEach(b => b.addEventListener('click', () => {
             if (b.dataset.mode === gamesMode) return;
@@ -8898,15 +8913,54 @@ function getLoadingDurationMs() { return 0; }
             return j.data.list;
         }
 
+        // The list is kept in this browser's Cache Storage (lumen-cloud), so the Cloud tab shows the games straight away;
+        // a fresh copy is fetched in the background once per page load and swapped in only if it changed.
+        const CM_LIST_STORE = 'lumen-cloud-v1', CM_LIST_KEY = '/__lumen/cloudmoon/guest_list';
+        var cmListText = '', cmListFresh = false;
+        async function cmListCached() {
+            try {
+                if (!('caches' in window)) return null;
+                const hit = await (await caches.open(CM_LIST_STORE)).match(CM_LIST_KEY);
+                return hit ? await hit.text() : null;
+            } catch (e) { return null; }
+        }
+        function cmListSave(text) {
+            if (!('caches' in window)) return;
+            caches.open(CM_LIST_STORE).then(c => c.put(CM_LIST_KEY, new Response(text, { headers: { 'content-type': 'application/json' } }))).catch(() => {});
+        }
+        function cmUseList(text) {
+            const list = JSON.parse(text);
+            if (!Array.isArray(list)) throw new Error('unexpected reply');
+            cmListText = text;
+            cmGames = list.filter(g => g && g.package_name && g.title);
+            renderCloudChips();
+            renderCloudGames();
+        }
+        function cmRefreshList() {   // in the background: a newer list replaces the shown one only if it differs
+            if (cmListFresh) return;
+            cmListFresh = true;
+            cmFetchList('/game/guest_list').then(list => {
+                const text = JSON.stringify(list);
+                cmListSave(text);
+                if (text !== cmListText && gamesMode === 'cloud') cmUseList(text);
+                else if (text !== cmListText) { cmListText = text; cmGames = list.filter(g => g && g.package_name && g.title); }
+            }).catch(() => { cmListFresh = false; });
+        }
         function loadCloudGames() {
-            if (cmGames) { renderCloudChips(); renderCloudGames(); return Promise.resolve(); }
+            if (cmGames) { renderCloudChips(); renderCloudGames(); cmRefreshList(); return Promise.resolve(); }
             if (cmLoading) return cmLoading;
             const grid = document.getElementById('cloudGrid');
             grid.innerHTML = '<p class="cloud-empty">Loading cloud games…</p>';
-            cmLoading = cmFetchList('/game/guest_list').then(list => {
-                cmGames = list.filter(g => g && g.package_name && g.title);
-                renderCloudChips();
-                renderCloudGames();
+            cmLoading = cmListCached().then(cached => {
+                if (cached) {
+                    try { cmUseList(cached); cmRefreshList(); return; } catch (e) {}
+                }
+                cmListFresh = true;
+                return cmFetchList('/game/guest_list').then(list => {
+                    const text = JSON.stringify(list);
+                    cmListSave(text);
+                    cmUseList(text);
+                }).catch(err => { cmListFresh = false; throw err; });
             }).catch(err => {
                 log('Cloud games: could not load the CloudMoon list (' + err.message + ')', 'warn');
                 grid.textContent = '';
@@ -9152,7 +9206,14 @@ function getLoadingDurationMs() { return 0; }
                 });
                 return;
             }
-            if (cpAccount) { cpRenderAccount(); cpShow('ready'); cpRefreshAccount(true); return; }
+            if (cpAccount && cpAccountToken === cmSession().token) {
+                cpRenderAccount();
+                cpShow('ready');
+                // Loaded in the last 20 seconds (cmWarmUp, when the Cloud tab opened): no need to ask CloudMoon again yet.
+                if (Date.now() - cpAccountAt > 20000) cpRefreshAccount(true);
+                if (cpAutoPlay) { cpAutoPlay = false; cpPlay(); }
+                return;
+            }
             cpRefreshAccount(false);
         }
         function closeCloudModal() {
@@ -9161,7 +9222,37 @@ function getLoadingDurationMs() { return 0; }
             if (modal.classList.contains('open')) closeModalAnimated(modal);
         }
 
-        async function cmLoadAccount() {
+        // One account load at a time per CloudMoon sign-in: cmWarmUp and the play panel share it instead of asking twice.
+        var cmAcctInflight = null, cpAccountAt = 0, cpAccountToken = '';
+        function cmLoadAccount() {
+            const tok = (cmSession() || {}).token || '';
+            if (cmAcctInflight && cmAcctInflight.tok === tok) return cmAcctInflight.p;
+            const p = cmLoadAccountNow().then(a => {
+                if (((cmSession() || {}).token || '') === tok) { cpAccountAt = Date.now(); cpAccountToken = tok; }
+                return a;
+            });
+            cmAcctInflight = { tok, p };
+            p.catch(() => {}).finally(() => { if (cmAcctInflight && cmAcctInflight.p === p) cmAcctInflight = null; });
+            return p;
+        }
+        // Opening the Cloud tab (or pointing at a game) gets things ready before a game is clicked: the proxy engine
+        // the player page will use, and the CloudMoon account and time left, so the play panel opens ready.
+        function cmWarmUp() {
+            try {
+                const e = getEngine();
+                const E = e === 'pepe' ? window.LumenPepe : e === 'uv' ? window.LumenUV : window.LumenScramjet;
+                if (E && typeof E.ensure === 'function') E.ensure().catch(() => {});
+            } catch (err) {}
+            const s = cmSession();
+            if (!s || (cpAccount && cpAccountToken === s.token && Date.now() - cpAccountAt < 20000)) return;
+            cmLoadAccount().then(a => { if (((cmSession() || {}).token) === s.token) cpAccount = a; }).catch(() => {});
+        }
+        (function () {
+            const grid = document.getElementById('cloudGrid');
+            let last = 0;
+            if (grid) grid.addEventListener('pointerover', () => { if (Date.now() - last > 5000) { last = Date.now(); cmWarmUp(); } });
+        })();
+        async function cmLoadAccountNow() {
             const [info, phones] = await Promise.all([cmApi('/user/info'), cmApi('/phone/list')]);
             if (info.code !== 0 && phones.code !== 0) {
                 throw new Error((info.message || 'CloudMoon didn’t send your account') + ' (' + info.code + ')');
