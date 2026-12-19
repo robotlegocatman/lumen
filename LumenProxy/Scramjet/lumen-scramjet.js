@@ -199,6 +199,7 @@
   // IP that asked for them, so the site, its player API and the video files all take the same route.
   // If the Mac mini can't be reached, YouTube stays on the user's server. A forced server
   // (lumen_sj_wisp) is used for everything, YouTube included.
+  // Ultraviolet and Pepe read YOUTUBE_WISP / YOUTUBE_HOSTS from here, so all three engines route YouTube alike.
   var YOUTUBE_WISP = WISP_POOL[0].url; // Mac mini
   var YOUTUBE_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|googlevideo\.com|youtubei\.googleapis\.com|youtube\.googleapis\.com|jnn-pa\.googleapis\.com)$/i;
   var ytTransport = null, ytPromise = null, ytFailedAt = 0;

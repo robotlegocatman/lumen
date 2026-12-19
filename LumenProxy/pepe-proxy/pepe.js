@@ -64,16 +64,49 @@
   }
 
   // Runs inside the bare-mux shared worker.
+  // Like Scramjet and Ultraviolet, YouTube (LumenScramjet.YOUTUBE_HOSTS) goes out through the Mac mini
+  // (options.routeWisp) on a second Epoxy client, since YouTube bot-walls the Oracle server.
+  // Everything else uses the user's own server.
   function transportSource() {
-    return 'const { default: EpoxyTransport } = await import(' + JSON.stringify(EPOXY_URL) + ');\n' +
-           'return [EpoxyTransport, "epoxy"];';
+    return [
+      'const { default: EpoxyTransport } = await import(' + JSON.stringify(EPOXY_URL) + ');',
+      'let routed = null, routedPending = null, routedFailedAt = 0;',
+      'const getRouted = (wisp) => {',
+      '  if (routed) return Promise.resolve(routed);',
+      '  if (Date.now() - routedFailedAt < 60000) return Promise.resolve(null);',
+      '  if (!routedPending) routedPending = (async () => {',
+      '    const c = new EpoxyTransport({ wisp });',
+      '    await c.init();',
+      '    return (routed = c);',
+      '  })().catch(() => { routedFailedAt = Date.now(); return null; }).finally(() => { routedPending = null; });',
+      '  return routedPending;',
+      '};',
+      'class LumenPepeTransport extends EpoxyTransport {',
+      '  constructor(options) {',
+      '    super(options);',
+      '    this.routeWisp = options && options.routeWisp;',
+      '    this.routeHosts = options && options.routeHosts ? new RegExp(options.routeHosts, "i") : null;',
+      '  }',
+      '  isRouted(url) { return !!(this.routeWisp && this.routeHosts && this.routeHosts.test(url.hostname)); }',
+      '  async request(remote, method, body, headers, signal) {',
+      '    const t = this.isRouted(remote) ? await getRouted(this.routeWisp) : null;',
+      '    return t ? t.request(remote, method, body, headers, signal) : super.request(remote, method, body, headers, signal);',
+      '  }',
+      '  connect(url, ...rest) {',
+      '    if (routed && this.isRouted(url)) return routed.connect(url, ...rest);',
+      '    return super.connect(url, ...rest);',
+      '  }',
+      '}',
+      'return [LumenPepeTransport, "epoxy"];'
+    ].join('\n');
   }
 
   // Ultraviolet and Pepe share one bare-mux worker, so whichever engine was used last owns its transport.
-  // Both engines work over either transport; this just keeps each engine on its own.
+  // Both engines work over either transport (and both route YouTube); this keeps each on its own.
+  var transportArgs = null;
   async function claimTransport() {
     if (global.__lumenBareOwner === 'pepe') return;
-    await timeout(conn.setManualTransport(transportSource(), [{ wisp: activeWisp }]), 20000, 'Epoxy transport');
+    await timeout(conn.setManualTransport(transportSource(), transportArgs), 20000, 'Epoxy transport');
     global.__lumenBareOwner = 'pepe';
   }
 
@@ -104,7 +137,16 @@
       }
       if (!global.BareMux) await loadScript(new URL('baremux/index.js', APP_DIR).href);
 
-      activeWisp = await global.LumenScramjet.pickWisp();
+      // YouTube goes through the Mac mini unless the user is already on it, a server is forced,
+      // or the Mac mini doesn't answer (the same rule as Ultraviolet, uv/lumen-uv.js).
+      var SJ = global.LumenScramjet;
+      var routeWisp = SJ.YOUTUBE_WISP || null;
+      var results = await Promise.all([
+        SJ.pickWisp(),
+        routeWisp && !(SJ.isForcedWisp && SJ.isForcedWisp()) ? SJ.probe(routeWisp, 5000).catch(function () { return false; }) : false
+      ]);
+      activeWisp = results[0];
+      transportArgs = [{ wisp: activeWisp, routeWisp: results[1] && activeWisp !== routeWisp ? routeWisp : null, routeHosts: SJ.YOUTUBE_HOSTS || null }];
       conn = new global.BareMux.BareMuxConnection(BAREMUX_WORKER);
       await claimTransport();
 
