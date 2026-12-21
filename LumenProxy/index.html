@@ -4889,6 +4889,10 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 </div>
                 <input class="games-search" id="gamesSearch" type="search" placeholder="Search games..." autocomplete="off">
             </div>
+            <div id="gnTop">
+                <div class="cloud-chips" id="gnChips" role="toolbar" aria-label="Categories"></div>
+                <div class="game-shelves" id="gnShelves"></div>
+            </div>
             <div class="games-grid" id="gamesGrid"></div>
             <div class="cloud-panel" id="cloudPanel" hidden>
                 <div class="cloud-note">
@@ -4896,6 +4900,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <span>These games run on CloudMoon&rsquo;s servers and stream to you. Sign in with your CloudMoon account to play; CloudMoon&rsquo;s free play time and ads apply.</span>
                 </div>
                 <div class="cloud-chips" id="cloudChips" role="toolbar" aria-label="Categories"></div>
+                <div class="game-shelves" id="cmShelves"></div>
                 <div class="cloud-grid" id="cloudGrid"></div>
             </div>
         </div>
@@ -5387,6 +5392,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
             </div>
             <button type="button" class="nav-btn" id="navGo" title="Go" aria-label="Go">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="lbs-pill" id="lbsPill" title="Connection: server and engine" aria-haspopup="dialog" aria-expanded="false">
+                <span class="lbs-dot" id="lbsDot"></span><span class="lbs-text" id="lbsText">…</span>
             </button>
             <button type="button" class="nav-btn" id="navFullscreen" title="Fullscreen" aria-label="Fullscreen">
                 <svg id="fsIconExpand" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
@@ -8212,7 +8220,8 @@ function getLoadingDurationMs() { return 0; }
             } catch (e) {}
 
             showLoading('Launching', shortTitle(targetUrl) || targetUrl);
-            const chosenEngine = engine || getEngine();
+            // A site can have its own engine (picked from the suggestion bar or the connection menu, Lumen Plus).
+            const chosenEngine = engine || (window.LumenPlus && window.LumenPlus.siteEngine(targetUrl)) || getEngine();
             if (chosenEngine === 'scramjet' && window.LumenScramjet) {
                 const navMode = window.__lumenNavMode || 'fromHome';
                 window.__lumenNavMode = null;
@@ -8231,6 +8240,7 @@ function getLoadingDurationMs() { return 0; }
                     updateNewTabVisibility(t);
                     renderTabs();
                     engineResult('scramjet', true);
+                    document.dispatchEvent(new CustomEvent('lumen-tab-engine', { detail: { tab: t, engine: 'scramjet', url: targetUrl } }));
                 } catch (err) {
                     hideLoading();
                     engineResult('scramjet', false, err);
@@ -8252,6 +8262,7 @@ function getLoadingDurationMs() { return 0; }
                 const t = getTab(activeTabId);
                 if (t) watchScramjetTab(t); // keeps the address bar and title in sync (works for every engine)
                 engineResult(uvKey, true);
+                if (t) document.dispatchEvent(new CustomEvent('lumen-tab-engine', { detail: { tab: t, engine: uvKey, url: targetUrl } }));
             } catch (err) {
                 hideLoading();
                 engineResult(uvKey, false, err);
@@ -8654,15 +8665,153 @@ function getLoadingDurationMs() { return 0; }
             }
         }
 
+        /* ---- Favorites, recently played and categories (Games page) ----
+         * Saved in this browser under lumen_ keys, so settings sync carries them to your other Lumen domains.
+         * Entries: {k: 'gn' (GN-Math library) | 'cm' (CloudMoon), id, name, cover, url (gn only), at}. */
+        var GAME_FAVS_KEY = 'lumen_game_favs_v1', GAME_RECENT_KEY = 'lumen_game_recent_v1';   // var: setView('games') can run early
+        function gameList(key) { try { const l = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(l) ? l.filter(e => e && e.k && e.id != null) : []; } catch (e) { return []; } }
+        function gameListSave(key, l) { try { localStorage.setItem(key, JSON.stringify(l)); } catch (e) {} }
+        function isFavGame(k, id) { return gameList(GAME_FAVS_KEY).some(e => e.k === k && String(e.id) === String(id)); }
+        function toggleFavGame(entry) {
+            let l = gameList(GAME_FAVS_KEY);
+            const on = !l.some(e => e.k === entry.k && String(e.id) === String(entry.id));
+            l = l.filter(e => !(e.k === entry.k && String(e.id) === String(entry.id)));
+            if (on) l.unshift({ ...entry, at: Date.now() });
+            gameListSave(GAME_FAVS_KEY, l.slice(0, 60));
+            renderGameShelves();
+            document.querySelectorAll('.game-fav').forEach(b => { if (b.dataset.k === entry.k && b.dataset.id === String(entry.id)) paintFav(b, on); });
+            return on;
+        }
+        function noteRecentGame(entry) {
+            const l = gameList(GAME_RECENT_KEY).filter(e => !(e.k === entry.k && String(e.id) === String(entry.id)));
+            l.unshift({ ...entry, at: Date.now() });
+            gameListSave(GAME_RECENT_KEY, l.slice(0, 16));
+            renderGameShelves();
+        }
+        window.LumenGames = { favs: () => gameList(GAME_FAVS_KEY), recent: () => gameList(GAME_RECENT_KEY), noteRecent: noteRecentGame, toggleFav: toggleFavGame };
+        function paintFav(b, on) {
+            b.classList.toggle('on', on);
+            b.textContent = on ? '★' : '☆';
+            b.title = on ? 'Remove from favorites' : 'Add to favorites';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        // A star in a card's corner (a span: the card is already a button).
+        function addFavStar(card, entry) {
+            const b = document.createElement('span');
+            b.className = 'game-fav';
+            b.setAttribute('role', 'button');
+            b.tabIndex = 0;
+            b.dataset.k = entry.k; b.dataset.id = String(entry.id);
+            paintFav(b, isFavGame(entry.k, entry.id));
+            const flip = (e) => { e.preventDefault(); e.stopPropagation(); toggleFavGame(entry); };
+            b.addEventListener('click', flip);
+            b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') flip(e); });
+            card.appendChild(b);
+        }
+        function launchSavedGame(e) {
+            if (e.k === 'gn') { noteRecentGame(e); playGame(e.url, e.name || 'Game'); return; }
+            const g = (cmGames || []).find(x => x.package_name === e.id);
+            if (g) { noteRecentGame(e); openCloudGame(g); return; }
+            loadCloudGames().then(() => { const g2 = (cmGames || []).find(x => x.package_name === e.id); if (g2) { noteRecentGame(e); openCloudGame(g2); } });
+        }
+        window.LumenGames.launch = launchSavedGame;
+        // The "Recently played" and "Favorites" rows above the grid, for the mode that's showing; hidden while searching.
+        function renderGameShelves() {
+            [['gn', 'gnShelves'], ['cm', 'cmShelves']].forEach(([k, elId]) => {
+                const host = document.getElementById(elId);
+                if (!host) return;
+                host.textContent = '';
+                const q = (document.getElementById('gamesSearch') || {}).value || '';
+                if (q.trim() || (k === 'gn' && gnCat !== 'all')) return;
+                [['Recently played', gameList(GAME_RECENT_KEY)], ['Favorites', gameList(GAME_FAVS_KEY)]].forEach(([title, list]) => {
+                    list = list.filter(e => e.k === k).slice(0, 12);
+                    if (!list.length) return;
+                    const shelf = document.createElement('section');
+                    shelf.className = 'game-shelf';
+                    const h = document.createElement('h3');
+                    h.textContent = title;
+                    const row = document.createElement('div');
+                    row.className = 'game-shelf-row';
+                    list.forEach(e => {
+                        const c = document.createElement('button');
+                        c.type = 'button';
+                        c.className = 'game-mini';
+                        c.title = e.name || 'Game';
+                        const pic = document.createElement('span');
+                        pic.className = 'game-mini-pic';
+                        const fallback = () => { pic.textContent = String(e.name || '?').slice(0, 2).toUpperCase(); };
+                        if (e.cover) {
+                            const img = document.createElement('img');
+                            img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+                            img.onerror = () => { img.remove(); fallback(); };
+                            pic.appendChild(img);
+                            setGnCover(img, e.cover, () => { img.remove(); fallback(); });
+                        } else fallback();
+                        const name = document.createElement('span');
+                        name.className = 'game-mini-name';
+                        name.textContent = e.name || 'Game';
+                        c.append(pic, name);
+                        c.addEventListener('click', () => launchSavedGame(e));
+                        row.appendChild(c);
+                    });
+                    shelf.append(h, row);
+                    host.appendChild(shelf);
+                });
+            });
+        }
+        // Library categories, from GN-Math's own "featured" and "special" tags.
+        var gnCat = 'all';
+        var GN_EMU = ['emulator', 'n64', 'gba', 'nds', 'nes', 'psx', 'ps1', 'dos', 'gb', 'snes', 'arcade', 'genesis'];
+        var GN_CATS = [
+            ['all', 'All'], ['favorites', '★ Favorites'], ['featured', 'Featured'], ['html5', 'HTML5'], ['flash', 'Flash'],
+            ['emulator', 'Emulator'], ['port', 'Ports'], ['fnf', 'FNF'], ['tools', 'Tools']
+        ];
+        function gnTags(z) { return (Array.isArray(z.special) ? z.special : []).map(t => String(t).toLowerCase()); }
+        function gnInCat(z) {
+            const t = gnTags(z);
+            switch (gnCat) {
+                case 'favorites': return isFavGame('gn', z.id);
+                case 'featured': return !!z.featured;
+                case 'html5': return !t.length || t.includes('html');
+                case 'flash': return t.includes('flash');
+                case 'emulator': return t.some(x => GN_EMU.includes(x));
+                case 'port': return t.includes('port');
+                case 'fnf': return t.includes('fnf');
+                case 'tools': return t.includes('tools');
+                default: return true;
+            }
+        }
+        function renderGnChips() {
+            const bar = document.getElementById('gnChips');
+            if (!bar || bar.childElementCount) { bar && bar.querySelectorAll('.cloud-chip').forEach(c => c.classList.toggle('active', c.dataset.cat === gnCat)); return; }
+            GN_CATS.forEach(([id, label]) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'cloud-chip' + (id === gnCat ? ' active' : '');
+                chip.dataset.cat = id;
+                chip.textContent = label;
+                chip.addEventListener('click', () => {
+                    gnCat = id;
+                    bar.querySelectorAll('.cloud-chip').forEach(c => c.classList.toggle('active', c.dataset.cat === gnCat));
+                    renderGnGames(document.getElementById('gamesSearch').value);
+                });
+                bar.appendChild(chip);
+            });
+        }
+
         function renderGnGames(q = '') {
             const grid = document.getElementById('gamesGrid');
+            renderGnChips();
             q = q.toLowerCase().trim();
             grid.innerHTML = '';
             if (gnCoverObserver) gnCoverObserver.disconnect(); // old cards are gone
             gnCoverQueue.length = 0;
-            const list = gnZones.filter(z => z.id !== -1 && (!q || String(z.name || '').toLowerCase().includes(q)));
+            renderGameShelves();
+            const list = gnZones.filter(z => z.id !== -1 && gnInCat(z) && (!q || String(z.name || '').toLowerCase().includes(q)));
             if (!list.length) {
-                grid.innerHTML = '<p style="color:#9a9aa6">No games found.</p>';
+                grid.innerHTML = gnCat === 'favorites' && !q
+                    ? '<p style="color:#9a9aa6">No favorites yet. Tap the ☆ on a game to add it here.</p>'
+                    : '<p style="color:#9a9aa6">No games found.</p>';
                 return;
             }
             list.forEach((z, idx) => {
@@ -8687,7 +8836,9 @@ function getLoadingDurationMs() { return 0; }
                 };
                 img.onerror = coverFailed;
                 if (cover) setGnCover(img, cover, coverFailed); else coverFailed();
-                btn.addEventListener('click', () => playGame(playUrl, z.name || 'Game'));
+                const entry = { k: 'gn', id: z.id, name: z.name || 'Game', cover, url: playUrl };
+                btn.addEventListener('click', () => { noteRecentGame(entry); playGame(playUrl, z.name || 'Game'); });
+                addFavStar(btn, entry);
                 grid.appendChild(btn);
             });
         }
@@ -8720,6 +8871,8 @@ function getLoadingDurationMs() { return 0; }
                 b.setAttribute('aria-selected', on ? 'true' : 'false');
             });
             document.getElementById('gamesGrid').hidden = cloud;
+            const gnTop = document.getElementById('gnTop');
+            if (gnTop) gnTop.hidden = cloud;
             document.getElementById('cloudPanel').hidden = !cloud;
             const src = document.getElementById('gamesSource');
             if (src) src.textContent = cloud ? 'CloudMoon' : 'GN-Math';
@@ -9031,6 +9184,7 @@ function getLoadingDurationMs() { return 0; }
                 (!q || String(g.title).toLowerCase().indexOf(q) >= 0));
             if (gnCoverObserver) gnCoverObserver.disconnect(); // the cards it was watching are gone
             gnCoverQueue.length = 0;
+            renderGameShelves();
             grid.textContent = '';
             if (!list.length) {
                 grid.innerHTML = '<p class="cloud-empty">No cloud games found.</p>';
@@ -9086,7 +9240,9 @@ function getLoadingDurationMs() { return 0; }
                 img.onerror = iconFailed;
                 if (g.icon_url) setGnCover(img, g.icon_url, iconFailed); else iconFailed();
                 btn.__cmGame = g;
-                btn.addEventListener('click', () => { if (!off) openCloudGame(g); });
+                const entry = { k: 'cm', id: g.package_name, name: g.title, cover: g.icon_url || '' };
+                btn.addEventListener('click', () => { if (!off) { noteRecentGame(entry); openCloudGame(g); } });
+                addFavStar(btn, entry);
                 grid.appendChild(btn);
             });
         }
@@ -9962,6 +10118,7 @@ function getLoadingDurationMs() { return 0; }
         const railSearchBtn = document.getElementById('lhRailSearchBtn');
         if (railSearchBtn) {
             railSearchBtn.addEventListener('click', () => {
+                if (window.LumenPalette) { window.LumenPalette.open(); return; }   // the search overlay (Lumen Plus, end of the page)
                 setView('home');
                 document.querySelectorAll('#globalRail .lh-nav-item, #globalRail .lh-app').forEach(el => el.classList.remove('active'));
                 railSearchBtn.classList.add('active');
@@ -10354,6 +10511,13 @@ function getLoadingDurationMs() { return 0; }
             };
         }
 
+        // A daily Lux streak of 2 days or more shows as a flame next to the name (chat messages and profile cards).
+        function streakFlame(n, always) {
+            n = Number(n) || 0;
+            if (n < 2 && !(always && n >= 1)) return '';
+            return '<span class="lumen-streak" title="' + n + '-day daily Lux streak">🔥' + n + '</span>';
+        }
+
         function canClaimDailyLux(st) {
             return !st.lastDailyClaim || (Date.now() - st.lastDailyClaim) >= LUX_DAY_MS;
         }
@@ -10392,7 +10556,8 @@ function getLoadingDurationMs() { return 0; }
                 const btn = document.getElementById(btnId);
                 if (!btn) return;
                 btn.disabled = !st.guest && !claimable;
-                btn.textContent = st.guest ? 'Sign in to earn Lux' : (claimable ? `Claim Daily +${LUX_DAILY_AMOUNT} Lux` : formatDailyCooldown(st));
+                const w = luxServerWallet || {}, fire = w.streak ? ' · 🔥' + w.streak : '';
+                btn.textContent = st.guest ? 'Sign in to earn Lux' : (claimable ? `Claim Daily +${w.nextDaily || LUX_DAILY_AMOUNT} Lux` + fire : formatDailyCooldown(st).replace('+' + LUX_DAILY_AMOUNT, '+' + (w.nextDaily || LUX_DAILY_AMOUNT)) + fire);
             });
 
             // Update Live Preview
@@ -10515,6 +10680,7 @@ function getLoadingDurationMs() { return 0; }
             if (!canClaimDailyLux(loadLuxState())) return;
             const r = await luxCall('wallet/daily', {});
             if (r.error) alert(r.error.message);
+            else if (r.data && r.data.message && window.LumenPlus) window.LumenPlus.toast((r.data.streak > 1 ? '🔥 ' : '✦ ') + r.data.message + (r.data.streak > 1 ? '' : ' Come back tomorrow to start a streak.'));
         }
 
         document.querySelectorAll('#shopCatTabs .shop-cat-btn').forEach(btn => {
@@ -10786,6 +10952,8 @@ function getLoadingDurationMs() { return 0; }
                     unsubscribe() { ch._close(); return Promise.resolve('ok'); },
                     send() { return Promise.resolve('ok'); },
                     track() { return Promise.resolve('ok'); },
+                    // "You're typing" for the others in this room (the server passes it on at most every 2.5 s).
+                    typing() { if (ws && ws.readyState === 1) { try { ws.send('{"type":"typing"}'); } catch (e) {} } },
                     _close() {
                         closed = true; channels.delete(ch); clearTimeout(timer); clearInterval(pinger);
                         if (ws) { try { ws.close(); } catch (e) {} ws = null; }
@@ -10813,6 +10981,8 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
+                            if (msg.event === 'TYPING') { window.dispatchEvent(new CustomEvent('lumen-typing', { detail: msg })); return; }
+                            if (msg.event === 'INSERT' && msg.new) window.dispatchEvent(new CustomEvent('lumen-typing-done', { detail: { channel: msg.new.channel, user: msg.new.user_id } }));
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
                         };
                         sock.onclose = () => {
@@ -11243,7 +11413,7 @@ function getLoadingDurationMs() { return 0; }
             nameRow.className = 'pf-name-row';
             const nameClass = 'pf-name' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
-            nameRow.innerHTML = `<span class="${nameClass}">${escapeHtml(shownName(p))}</span>${profileRoleBadge(p)}${tagHtml}`;
+            nameRow.innerHTML = `<span class="${nameClass}">${escapeHtml(shownName(p))}</span>${profileRoleBadge(p)}${tagHtml}${streakFlame(p.streak, true)}`;
 
             const box = document.createElement('div');
             box.className = 'pf-box';
@@ -13173,7 +13343,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             const authorClass = 'chat-msg-author' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
             const roleHtml = chatRoleBadge(isLumenOwnerName(author) ? 'owner' : row.role, author);
             const tagHtml = eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '';
-            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}<span class="chat-msg-ts" data-at="${atMs}" title="${escapeHtml(chatFullStamp(atMs))}">${escapeHtml(chatStamp(atMs))}</span>`;
+            meta.innerHTML = `<span class="${authorClass}">${escapeHtml(author)}</span>${roleHtml}${tagHtml}${streakFlame(row.streak)}<span class="chat-msg-ts" data-at="${atMs}" title="${escapeHtml(chatFullStamp(atMs))}">${escapeHtml(chatStamp(atMs))}</span>`;
             if (row.user_id) {
                 const openCard = (ev) => { ev.stopPropagation(); openProfileCard(row.user_id, ev.currentTarget); };
                 avWrap.classList.add('pf-clickable'); avWrap.title = 'View profile';
@@ -15705,7 +15875,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             if (!box) return;
             const KEY = 'lumen_ai_chat';
             const MAX_KEPT = 40;           // messages kept in this browser
-            const IDEAS = ['Explain photosynthesis simply', 'Help me outline an essay', 'Quiz me on Spanish verbs', 'Write a short poem about winter'];
+            const IDEAS = ['Open YouTube', 'Explain photosynthesis simply', 'Play Slope', 'Help me outline an essay'];
             let messages = [];
             try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && Array.isArray(saved.messages)) messages = saved.messages.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch (e) {}
             let busy = null;               // the AbortController of the answer being written
@@ -15792,7 +15962,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (!messages.length) {
                     const empty = document.createElement('div');
                     empty.className = 'lai-empty';
-                    empty.innerHTML = '<h3>What can I help with?</h3><p>Lumen AI answers right here. Your conversation stays in this browser.</p><div class="lai-ideas"></div>';
+                    empty.innerHTML = '<h3>What can I help with?</h3><p>Lumen AI answers right here, and can open sites and games for you: try “open YouTube” or “play Slope”. Your conversation stays in this browser.</p><div class="lai-ideas"></div>';
                     const ideas = empty.querySelector('.lai-ideas');
                     IDEAS.forEach(t => {
                         const b = document.createElement('button');
@@ -15833,6 +16003,18 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 const s = session();
                 if (!text || busy || !s) return;
                 if (!messages.length) thread.innerHTML = '';
+                // Commands Lumen can do right here (Lumen Plus, LumenAIActions): done without asking the AI.
+                const act = window.LumenAIActions && window.LumenAIActions.match(text);
+                if (act) {
+                    messages.push({ role: 'user', content: text }, { role: 'assistant', content: act.say });
+                    save();
+                    bubble('user', text);
+                    bubble('assistant', act.say).classList.add('lai-action');
+                    input.value = ''; grow(); paintSend();
+                    thread.scrollTop = thread.scrollHeight;
+                    setTimeout(() => { try { act.run(); } catch (e) { note('That didn’t work: ' + (e.message || e), true); } }, 450);
+                    return;
+                }
                 messages.push({ role: 'user', content: text });
                 save();
                 const mine = bubble('user', text);
@@ -21904,5 +22086,817 @@ body:has(#view-shop.active #shopAuthWrap:not([hidden])) { overflow: hidden !impo
     display: flex !important; align-items: center !important; justify-content: center !important;
 }
 </style>
+<!-- ========== LUMEN PLUS ==========
+     The search overlay (rail Search button, Ctrl+K), the connection pill in the browser bar (Wisp server, ping and
+     the tab's engine), engine suggestions for pages that don't load, Lumen AI's commands ("open YouTube"),
+     "is typing" in chat, and a small toast. Games favorites/recent and daily streaks are with their own code above. -->
+<style id="lumen-plus-css">
+/* Search overlay */
+.lp-backdrop { position: fixed; inset: 0; z-index: 2147482000; display: flex; justify-content: center; align-items: flex-start;
+    padding: min(16vh, 140px) 16px 16px; background: rgba(6, 6, 10, 0.42);
+    -webkit-backdrop-filter: blur(14px) saturate(120%); backdrop-filter: blur(14px) saturate(120%);
+    opacity: 0; transition: opacity 0.16s ease !important; }
+.lp-backdrop[hidden] { display: none !important; }
+.lp-backdrop.open { opacity: 1; }
+body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 6, 10, 0.82); }
+.lp-panel { width: 100%; max-width: 640px; max-height: min(70vh, 620px); display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 18px; background: rgba(20, 20, 26, 0.94); border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06); color: #e4e4e7;
+    transform: translateY(-8px) scale(0.985); transition: transform 0.18s cubic-bezier(.2, .8, .2, 1) !important; }
+.lp-backdrop.open .lp-panel { transform: none; }
+.lp-inputrow { display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 60px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.lp-inputrow svg { flex: 0 0 auto; color: rgba(255, 255, 255, 0.55); }
+#lpInput { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: #fff; font: inherit; font-size: 1.08rem; }
+#lpInput::placeholder { color: rgba(255, 255, 255, 0.4); }
+.lp-kbd, .lp-foot kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px;
+    border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6);
+    font: 600 0.68rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.lp-results { overflow-y: auto; padding: 6px; overscroll-behavior: contain; }
+.lp-group { padding: 10px 10px 4px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.42); }
+.lp-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: 11px; background: transparent;
+    color: #e4e4e7; font: inherit; text-align: left; cursor: pointer; }
+.lp-item.sel { background: rgba(255, 255, 255, 0.09); }
+.lp-ic { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.8); overflow: hidden; font-size: 0.78rem; font-weight: 700; }
+.lp-ic img { width: 100%; height: 100%; object-fit: cover; }
+.lp-ic img.fav { width: 18px; height: 18px; object-fit: contain; }
+.lp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lp-title { font-size: 0.9rem; font-weight: 600; color: #fafafa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-sub { font-size: 0.74rem; color: rgba(255, 255, 255, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-go { flex: 0 0 auto; font-size: 0.72rem; color: rgba(255, 255, 255, 0.45); opacity: 0; }
+.lp-item.sel .lp-go { opacity: 1; }
+.lp-empty { padding: 22px 12px; text-align: center; color: rgba(255, 255, 255, 0.5); font-size: 0.86rem; }
+.lp-foot { display: flex; gap: 16px; flex-wrap: wrap; padding: 9px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.72rem; color: rgba(255, 255, 255, 0.45); }
+.lp-foot span { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 560px) { .lp-backdrop { padding-top: 12px; } .lp-foot { display: none; } }
+
+/* Connection pill (browser bar) and its menu */
+.lbs-pill { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; margin: 0 2px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.78);
+    font: 600 0.74rem/1 inherit; font-family: inherit; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lbs-pill:hover, .lbs-pill[aria-expanded="true"] { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.lbs-dot, .lbs-row-dot { width: 8px; height: 8px; border-radius: 50%; background: #71717a; flex: 0 0 auto; }
+.lbs-dot.good, .lbs-row-dot.good { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
+.lbs-dot.ok, .lbs-row-dot.ok { background: #eab308; box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.18); }
+.lbs-dot.slow, .lbs-row-dot.slow { background: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18); }
+.lbs-dot.down, .lbs-row-dot.down { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2); }
+@media (max-width: 640px) { .lbs-text { display: none; } .lbs-pill { padding: 0 10px; } }
+.lbs-pop { position: fixed; z-index: 2147481000; width: 310px; max-width: calc(100vw - 16px); padding: 14px; border-radius: 16px;
+    background: rgba(20, 20, 26, 0.97); border: 1px solid rgba(255, 255, 255, 0.13); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    color: #e4e4e7; font-size: 0.8rem; line-height: 1.45; }
+.lbs-pop[hidden] { display: none; }
+.lbs-pop h4 { margin: 0 0 8px; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); }
+.lbs-pop h4:not(:first-child) { margin-top: 14px; }
+.lbs-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.045); margin-bottom: 6px; }
+.lbs-row b { color: #fff; }
+.lbs-row .lbs-ms { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lbs-row.mine { outline: 1px solid rgba(34, 197, 94, 0.45); }
+.lbs-note { margin: 4px 0 0; color: rgba(255, 255, 255, 0.5); font-size: 0.72rem; }
+.lbs-engines { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lbs-eng { height: 34px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.05); color: #e4e4e7;
+    font: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+.lbs-eng:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.lbs-eng.cur { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.12); color: #fff; cursor: default; }
+.lbs-remember { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: rgba(255, 255, 255, 0.75); cursor: pointer; }
+.lbs-remember input { accent-color: #22c55e; }
+
+/* "Not loading right?" bar over the top of a page */
+.lps-bar { position: absolute; z-index: 30; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    justify-content: center; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 14px; background: rgba(20, 20, 26, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); color: #e4e4e7; font-size: 0.8rem;
+    animation: lpsIn 0.22s ease-out; }
+@keyframes lpsIn { from { opacity: 0; transform: translate(-50%, -8px); } }
+.lps-bar .lps-try { height: 30px; padding: 0 12px; border-radius: 9px; border: 0; background: #fafafa; color: #111; font: inherit; font-weight: 700; font-size: 0.76rem; cursor: pointer; }
+.lps-bar .lps-try:hover { background: #fff; }
+.lps-bar .lps-x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: rgba(255, 255, 255, 0.55); cursor: pointer; font-size: 0.95rem; }
+.lps-bar .lps-x:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+/* Games: favorites star, and the Recently played / Favorites rows */
+#gnTop[hidden] { display: none !important; }
+.game-card, .cloud-card { position: relative; }
+.game-fav { position: absolute; top: 6px; right: 6px; z-index: 2; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center;
+    justify-content: center; background: rgba(0, 0, 0, 0.55); color: rgba(255, 255, 255, 0.85); font-size: 0.95rem; line-height: 1; cursor: pointer;
+    opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease !important; }
+.game-card:hover .game-fav, .cloud-card:hover .game-fav, .game-fav.on, .game-fav:focus-visible { opacity: 1; }
+.game-fav.on { color: #facc15; }
+.cloud-card .game-fav { top: auto; bottom: 6px; }   /* the Beta / Maintenance badge has the top corner */
+.game-fav:hover { transform: scale(1.1); }
+@media (hover: none) { .game-fav { opacity: 1; } }
+.game-shelves:empty { display: none; }
+.game-shelf { margin-bottom: 18px; }
+.game-shelf h3 { margin: 0 0 9px; font-size: 0.86rem; font-weight: 700; color: rgba(255, 255, 255, 0.82); }
+.game-shelf-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.game-mini { flex: 0 0 104px; display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: transparent; color: #e4e4e7;
+    font: inherit; cursor: pointer; text-align: left; }
+.game-mini-pic { width: 104px; height: 68px; border-radius: 11px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); font-weight: 700; color: rgba(255, 255, 255, 0.7);
+    transition: transform 0.12s ease, border-color 0.12s ease !important; }
+.game-mini-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.game-mini:hover .game-mini-pic { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.3); }
+.game-mini-name { font-size: 0.74rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Daily streak flame */
+.lumen-streak { display: inline-flex; align-items: center; gap: 1px; margin-left: 4px; padding: 0 6px; height: 18px; border-radius: 999px;
+    background: rgba(249, 115, 22, 0.14); border: 1px solid rgba(249, 115, 22, 0.35); color: #fdba74; font-size: 0.68rem; font-weight: 800;
+    line-height: 1; vertical-align: middle; font-variant-numeric: tabular-nums; }
+
+/* "… is typing": plain text in a strip under the message box, like Discord. The box's bottom padding is a little
+   taller so the text fits there without moving anything when it appears. */
+#view-chat .chat-composer-bar.discord-pill-composer { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+.chat-typing { position: absolute; left: 30px; right: 24px; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); height: 17px; pointer-events: none; }
+.chat-typing-pill { display: flex; align-items: center; gap: 6px; height: 100%; color: #b5bac1; font-size: 0.74rem; line-height: 17px;
+    white-space: nowrap; overflow: hidden; }
+.chat-typing-pill[hidden] { display: none; }
+.chat-typing-text { overflow: hidden; text-overflow: ellipsis; }
+.chat-typing-pill b { color: #dbdee1; font-weight: 700; }
+.chat-typing-dots { display: inline-flex; gap: 3px; }
+.chat-typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.4; animation: ctDot 1.2s infinite ease-in-out; }
+.chat-typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.chat-typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes ctDot { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+
+/* Chat on phones (720px and narrower). The desktop layout (servers | channels | conversation) doesn't fit, so the
+   conversation fills the screen, and the ☰ button at the top left slides the servers and channels over it. Picking a
+   channel or DM slides them away again. .dc-m-list on .chat-shell = the list is showing. */
+.dc-m-back { display: none; }
+@media (max-width: 720px), (pointer: coarse) and (max-height: 520px) {   /* phones, upright or sideways */
+    #view-chat .chat-shell.discord-app-shell { position: relative !important; }
+    #view-chat .chat-shell .dc-server-rail,
+    #view-chat .chat-shell .chat-sidebar.dc-drawer {
+        position: absolute !important; top: 0 !important; bottom: 0 !important; z-index: 20 !important; height: 100% !important;
+        transform: translateX(-105vw); visibility: hidden;
+        transition: transform 0.22s cubic-bezier(.2, .8, .2, 1), visibility 0s linear 0.22s !important;
+    }
+    #view-chat .chat-shell .dc-server-rail { left: 0 !important; }
+    #view-chat .chat-shell .chat-sidebar.dc-drawer {
+        display: flex !important; left: 72px !important; right: 0 !important; width: auto !important; min-width: 0 !important; max-width: none !important;
+    }
+    #view-chat .chat-shell.dc-m-list .dc-server-rail,
+    #view-chat .chat-shell.dc-m-list .chat-sidebar.dc-drawer {
+        transform: none; visibility: visible; transition: transform 0.22s cubic-bezier(.2, .8, .2, 1), visibility 0s !important;
+    }
+    #view-chat .chat-shell .chat-main.dc-main-pane { flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; max-width: none !important; }
+    #view-chat .dc-topbar-left { min-width: 0 !important; }
+    #view-chat .dc-topbar-left .chat-topbar-sub, #view-chat .dc-topbar-left .dc-header-chevron { display: none !important; }
+    #view-chat #chatChannelTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    #view-chat .dc-topbar-actions { flex: 0 0 auto !important; gap: 2px !important; }
+    .dc-m-back { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px 0 9px; margin: 0 8px 0 2px;
+        border-radius: 999px !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; background: rgba(255, 255, 255, 0.07) !important;
+        font: inherit; font-size: 0.84rem; font-weight: 700; white-space: nowrap; color: #f2f3f5; cursor: pointer; }
+    .dc-m-back:hover, .dc-m-back:active { background: rgba(255, 255, 255, 0.14) !important; }
+    #view-chat #chatRefreshBtn { display: none !important; }   /* room for the Channels button; messages update live anyway */
+    #view-chat .chat-composer-bar.discord-pill-composer { padding-left: 12px !important; padding-right: 12px !important; }
+    .chat-typing { left: 18px; right: 12px; }
+}
+
+/* Toast */
+.lumen-plus-toast { position: fixed; left: 50%; bottom: 26px; z-index: 2147483001; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    max-width: calc(100vw - 32px); padding: 11px 16px; border-radius: 13px; background: rgba(20, 20, 26, 0.96); border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55); color: #fafafa; font-size: 0.86rem; font-weight: 600;
+    transition: opacity 0.2s ease, transform 0.2s ease !important; }
+.lumen-plus-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.lai-msg.lai-action { border: 1px solid rgba(34, 197, 94, 0.35); }
+</style>
+
+<div class="lp-backdrop" id="lumenPalette" hidden>
+    <div class="lp-panel" role="dialog" aria-modal="true" aria-label="Search Lumen">
+        <div class="lp-inputrow">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="lpInput" type="text" placeholder="Search the web, open a site, find a game…" autocomplete="off" spellcheck="false"
+                role="combobox" aria-expanded="true" aria-controls="lpResults" aria-autocomplete="list">
+            <span class="lp-kbd">Esc</span>
+        </div>
+        <div class="lp-results" id="lpResults" role="listbox" aria-label="Results"></div>
+        <div class="lp-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+            <span><kbd>Enter</kbd> open</span>
+            <span><kbd>Ctrl</kbd><kbd>K</kbd> open this from anywhere</span>
+        </div>
+    </div>
+</div>
+<div class="lbs-pop" id="lbsPop" role="dialog" aria-label="Connection" hidden></div>
+
+<script>
+(function lumenPlus() {
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const ENGINE_NAMES = { scramjet: 'Scramjet', uv: 'Ultraviolet', pepe: 'Pepe' };
+    // Top-level functions and let/const of Lumen's main script (same page, classic scripts) are reachable by name.
+
+    /* ---------- Toast ---------- */
+    let toastEl = null, toastTimer = 0;
+    function toast(msg) {
+        if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'lumen-plus-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+        toastEl.textContent = msg;
+        requestAnimationFrame(() => toastEl.classList.add('show'));
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4200);
+    }
+
+    /* ---------- Engines per site ----------
+     * lumen_site_engines: {host: 'scramjet' | 'uv' | 'pepe'}, set from the suggestion bar or the connection menu.
+     * The lumen_ key lets settings sync carry it to your other Lumen domains. */
+    const SITE_ENGINES_KEY = 'lumen_site_engines';
+    function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } }
+    function siteEngines() { try { const o = JSON.parse(localStorage.getItem(SITE_ENGINES_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+    function siteEngine(url) { const e = siteEngines()[hostOf(url)]; return ENGINE_NAMES[e] ? e : null; }
+    function setSiteEngine(url, engine) {
+        const h = hostOf(url);
+        if (!h) return;
+        const o = siteEngines();
+        if (engine) o[h] = engine; else delete o[h];
+        const keys = Object.keys(o);
+        if (keys.length > 200) keys.slice(0, keys.length - 200).forEach(k => delete o[k]);
+        try { localStorage.setItem(SITE_ENGINES_KEY, JSON.stringify(o)); } catch (e) {}
+    }
+    // Which engine a tab's frame is on, from the address it's at.
+    function tabEngine(t) {
+        if (!t || !t.iframe) return null;
+        let href = '';
+        try { href = t.iframe.contentWindow.location.href; } catch (e) {}
+        href = href && href !== 'about:blank' ? href : (t.proxyUrl || '');
+        try {
+            if (window.LumenUV && window.LumenUV.decode(href)) return 'uv';
+            if (window.LumenPepe && window.LumenPepe.decode(href)) return 'pepe';
+            if (window.LumenScramjet && window.LumenScramjet.decode(href)) return 'scramjet';
+        } catch (e) {}
+        return t.engine || null;
+    }
+    function activeTab() { try { return (typeof getTab === 'function' && typeof activeTabId !== 'undefined') ? getTab(activeTabId) : null; } catch (e) { return null; } }
+    // Open the active tab's page again on another engine, in the same tab.
+    function reopenIn(engine, remember) {
+        const t = activeTab();
+        const url = t && t.displayUrl;
+        if (!url || !/^https?:/i.test(url)) return;
+        if (remember) setSiteEngine(url, engine);
+        window.__lumenNavMode = 'fromBar';
+        navigateWithEngine(url, engine);
+    }
+    document.addEventListener('lumen-tab-engine', (e) => {
+        const d = e.detail || {};
+        if (d.tab) d.tab.engine = d.engine;
+        paintPill();
+    });
+
+    /* ---------- "Not loading right?" suggestions ----------
+     * A few seconds after a page loads (and again later), look at it: a bot wall, an error page, or nothing at all
+     * means the site may work better on another engine. Shown once per page per tab. */
+    const BAD = /(access denied|you(?:'|’)ve been blocked|you have been blocked|verify (?:that )?you are (?:a )?human|unusual traffic|too many requests|are you a robot|attention required|request (?:was )?blocked|403 forbidden|error 1020|error processing your request|failed to fetch|scramjet (?:ran into|encountered) an error|this site can(?:'|’)t be reached|err_[a-z_]+)/i;
+    function looksBroken(doc) {
+        if (!doc || !doc.body) return 'blank';
+        const text = (doc.body.innerText || '').replace(/\s+/g, ' ').trim();
+        if (text.length < 2500 && BAD.test(text) || BAD.test(doc.title || '')) return 'blocked';
+        // Blank: no text, no pictures or video, and nothing taking up room (a page drawn in shadow DOM still has height).
+        const media = doc.querySelectorAll('img, video, canvas, iframe, svg, input, embed, object').length;
+        if (text.length < 12 && !media && doc.body.scrollHeight < 60) return 'blank';
+        return null;
+    }
+    function showSuggest(t, why) {
+        if (!t || t.id !== (typeof activeTabId !== 'undefined' ? activeTabId : null)) return;
+        const cur = tabEngine(t);
+        if (!cur) return;
+        const host = $('browserViews');
+        if (!host) return;
+        hideSuggest();
+        const bar = document.createElement('div');
+        bar.className = 'lps-bar';
+        bar.id = 'lpsBar';
+        const others = Object.keys(ENGINE_NAMES).filter(k => k !== cur);
+        bar.innerHTML = '<span>' + (why === 'blocked' ? 'This site may be blocking ' : 'This page isn’t loading on ') + '<b>' + ENGINE_NAMES[cur] + '</b>. Try:</span>'
+            + others.map(k => '<button type="button" class="lps-try" data-engine="' + k + '">' + ENGINE_NAMES[k] + '</button>').join('')
+            + '<button type="button" class="lps-x" title="Dismiss" aria-label="Dismiss">✕</button>';
+        bar.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            hideSuggest();
+            if (b.dataset.engine) { reopenIn(b.dataset.engine, true); toast('Lumen will open ' + hostOf(t.displayUrl) + ' with ' + ENGINE_NAMES[b.dataset.engine] + ' from now on. Change it from the connection pill.'); }
+        });
+        host.appendChild(bar);
+    }
+    function hideSuggest() { const b = $('lpsBar'); if (b) b.remove(); }
+    function watchFrame(f) {
+        if (f.__lpsWatch) return;
+        f.__lpsWatch = true;
+        f.addEventListener('load', () => {
+            const t = (typeof tabs !== 'undefined' ? tabs : []).find(x => x.iframe === f);
+            if (!t) return;
+            hideSuggest();
+            let href = '';
+            try { href = f.contentWindow.location.href; } catch (e) { return; }
+            if (!href || href === 'about:blank' || /^blob:/.test(href)) return;
+            const key = href;
+            [5000, 13000].forEach(ms => setTimeout(() => {
+                if (!f.isConnected || t.__lpsShown === key) return;
+                let doc = null, now = '';
+                try { now = f.contentWindow.location.href; doc = f.contentDocument; } catch (e) { return; }
+                if (now !== key || !tabEngine(t)) return;
+                const why = looksBroken(doc);
+                if (why === 'blank' && ms < 13000) return;   // still loading, maybe
+                if (why) { t.__lpsShown = key; showSuggest(t, why); }
+            }, ms));
+        });
+    }
+    const views = $('browserViews');
+    if (views) {
+        views.querySelectorAll('iframe').forEach(watchFrame);
+        new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.tagName === 'IFRAME') watchFrame(n); }))).observe(views, { childList: true });
+    }
+    // Switching tabs: the bar belonged to the other one.
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.tab, .lh-rail-tab, #tabAdd')) hideSuggest(); }, true);
+
+    /* ---------- Connection pill: your Wisp server, its ping, and the tab's engine ---------- */
+    const SERVERS = {
+        'wisp.moderncentral.net': 'Mac mini',
+        'wisp2.moderncentral.net': 'Oracle'
+    };
+    const pill = $('lbsPill'), dotEl = $('lbsDot'), textEl = $('lbsText'), pop = $('lbsPop'), frame = $('browserFrame');
+    const ping = { url: null, ms: null, down: false, warm: false, at: 0 };
+    function serverUrl() {
+        const SJ = window.LumenScramjet || {};
+        try { const o = (localStorage.getItem(SJ.OVERRIDE_KEY || 'lumen_sj_wisp') || '').trim(); if (o) return o; } catch (e) {}
+        let u = null;
+        try { u = SJ.getWisp && SJ.getWisp(); } catch (e) {}
+        if (!u) try { const c = JSON.parse(localStorage.getItem('lumen_sj_wisp_cache_v1') || 'null'); if (c && c.url) u = c.url; } catch (e) {}
+        return u;
+    }
+    function serverName(u) {
+        if (!u) return 'Not connected';
+        let h = ''; try { h = new URL(u).host; } catch (e) {}
+        if (SERVERS[h]) return SERVERS[h];
+        if (/\/a\/~w\/$/.test(u)) return 'Relay';
+        return h || 'Custom';
+    }
+    function grade(ms) { return ms == null ? '' : ms < 150 ? 'good' : ms < 300 ? 'ok' : 'slow'; }
+    async function pingOnce(u) {
+        const http = u.replace(/^ws/, 'http').replace(/\/wisp\/?$/, '/').replace(/\/a\/~w\/$/, '/');
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 5000), t0 = performance.now();
+        try { await fetch(http + '?lumen-ping=' + Date.now(), { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ctl.signal }); return performance.now() - t0; }
+        catch (e) { return null; } finally { clearTimeout(to); }
+    }
+    let pinging = false;
+    async function measure() {
+        const u = serverUrl();
+        if (!u || pinging) { paintPill(); return; }
+        pinging = true;
+        try {
+            if (u !== ping.url) { ping.url = u; ping.ms = null; ping.warm = false; ping.down = false; }
+            if (!ping.warm) { const first = await pingOnce(u); if (first == null) { ping.down = true; ping.ms = null; return; } ping.warm = true; }
+            const ms = await pingOnce(u);
+            ping.down = ms == null; ping.ms = ms; ping.at = Date.now();
+            if (ms == null) ping.warm = false;
+        } finally { pinging = false; paintPill(); }
+    }
+    function paintPill() {
+        if (!pill) return;
+        const u = serverUrl();
+        const name = serverName(u);
+        const eng = tabEngine(activeTab());
+        dotEl.className = 'lbs-dot' + (ping.down ? ' down' : ' ' + grade(ping.ms));
+        textEl.textContent = name + (ping.down ? ' · offline' : ping.ms != null ? ' · ' + Math.round(ping.ms) + ' ms' : '');
+        pill.title = 'Connection: ' + name + (ping.ms != null ? ', ' + Math.round(ping.ms) + ' ms' : '') + (eng ? '. This page: ' + ENGINE_NAMES[eng] : '') + '. Click for more.';
+        if (!pop.hidden) paintPop();
+    }
+    function paintPop() {
+        const t = activeTab();
+        const url = t && t.displayUrl;
+        const host = url && /^https?:/i.test(url) ? hostOf(url) : '';
+        const cur = tabEngine(t);
+        const remembered = host ? siteEngine(url) : null;
+        const u = serverUrl();
+        let html = '<h4>Server</h4>';
+        html += '<div class="lbs-row mine"><span class="lbs-row-dot ' + (ping.down ? 'down' : grade(ping.ms)) + '"></span><b>' + esc(serverName(u)) + '</b>'
+            + '<span class="lbs-ms">' + (ping.down ? 'offline' : ping.ms != null ? Math.round(ping.ms) + ' ms' : '…') + '</span></div>';
+        html += '<p class="lbs-note">Your browsing goes through this Wisp server. If it goes down, Lumen switches to the other one by itself. YouTube always goes through the Mac mini.</p>';
+        if (host) {
+            html += '<h4>This page · ' + esc(host) + '</h4>';
+            html += '<div class="lbs-engines">' + Object.keys(ENGINE_NAMES).map(k => '<button type="button" class="lbs-eng' + (k === cur ? ' cur' : '') + '" data-engine="' + k + '"'
+                + (k === cur ? ' disabled title="This page is on ' + ENGINE_NAMES[k] + '"' : ' title="Open this page with ' + ENGINE_NAMES[k] + '"') + '>' + ENGINE_NAMES[k] + '</button>').join('') + '</div>';
+            if (cur) html += '<label class="lbs-remember"><input type="checkbox" id="lbsRemember"' + (remembered === cur ? ' checked' : '') + '> Always open ' + esc(host) + ' with ' + ENGINE_NAMES[cur] + '</label>';
+            if (remembered && remembered !== cur) html += '<p class="lbs-note">Saved for this site: ' + ENGINE_NAMES[remembered] + '.</p>';
+        } else {
+            html += '<p class="lbs-note">Open a site to pick its engine.</p>';
+        }
+        pop.innerHTML = html;
+        pop.querySelectorAll('.lbs-eng[data-engine]').forEach(b => b.addEventListener('click', () => {
+            const keep = !!(remembered);   // a saved choice follows what you switch to
+            closePop(); reopenIn(b.dataset.engine, keep);
+        }));
+        const rem = $('lbsRemember');
+        if (rem) rem.addEventListener('change', () => { setSiteEngine(url, rem.checked ? cur : null); paintPop(); });
+    }
+    function placePop() {
+        const r = pill.getBoundingClientRect();
+        pop.style.top = (r.bottom + 8) + 'px';
+        pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+    }
+    function openPop() { pop.hidden = false; paintPop(); placePop(); pill.setAttribute('aria-expanded', 'true'); measure(); }
+    function closePop() { pop.hidden = true; pill.setAttribute('aria-expanded', 'false'); }
+    if (pill && pop) {
+        pill.addEventListener('click', (e) => { e.stopPropagation(); if (pop.hidden) openPop(); else closePop(); });
+        document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !pill.contains(e.target)) closePop(); }, true);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) closePop(); });
+        window.addEventListener('resize', () => { if (!pop.hidden) placePop(); });
+        // Ping every 10 s while the browser is open and the page is visible.
+        setInterval(() => {
+            if (document.hidden || !frame || !frame.classList.contains('open')) return;
+            measure();
+        }, 10000);
+        if (frame) new MutationObserver(() => { if (frame.classList.contains('open')) { measure(); paintPill(); } else closePop(); }).observe(frame, { attributes: true, attributeFilter: ['class'] });
+        setInterval(() => { if (frame && frame.classList.contains('open')) paintPill(); }, 2000);   // the engine follows tab switches
+        paintPill();
+    }
+
+    /* ---------- Search overlay (rail Search button, Ctrl+K) ---------- */
+    const pal = $('lumenPalette'), inp = $('lpInput'), res = $('lpResults');
+    let items = [], sel = 0, lastFocus = null;
+    const ICON = {
+        search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
+        globe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+        ai: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l1.6 4.8L18.5 9.5l-4.9 1.6L12 16l-1.6-4.9L5.5 9.5l4.9-1.7L12 3z"/></svg>',
+        page: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+        engine: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
+        tab: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg>'
+    };
+    const PAGES = [
+        { title: 'Home', words: 'home start', run: () => setView('home') },
+        { title: 'Games', words: 'games library play gn math', run: () => openGames('library') },
+        { title: 'Cloud games', words: 'cloud games cloudmoon android stream', run: () => openGames('cloud') },
+        { title: 'Lumen AI', words: 'ai chatbot ask lumen ai assistant', run: () => setView('ai') },
+        { title: 'Chat', words: 'chat messages friends servers dm', run: () => setView('chat') },
+        { title: 'Shop', words: 'shop lux store cosmetics buy daily', run: () => setView('shop') },
+        { title: 'Profile', words: 'profile account me avatar', run: () => setView('profile') },
+        { title: 'Media', words: 'media movies tv vm', run: () => setView('vm') },
+        { title: 'Settings', words: 'settings options preferences theme cloak panic', run: () => { const b = $('lhSettings'); if (b) b.click(); } },
+        { title: 'New tab', words: 'new tab browser', run: () => { const b = $('lhNewTab') || $('tabAdd'); if (b) b.click(); } }
+    ];
+    function openGames(mode) {
+        try {
+            if (typeof gamesMode !== 'undefined' && gamesMode !== mode) {
+                gamesMode = mode;
+                try { localStorage.setItem('lumen_games_mode', mode); } catch (e) {}
+            }
+        } catch (e) {}
+        setView('games');
+    }
+    function gnList() {
+        try { if (typeof gnZones !== 'undefined' && gnZones.length) return gnZones; } catch (e) {}
+        try { const l = JSON.parse(localStorage.getItem('gnmath_zones_last_good') || 'null'); if (Array.isArray(l)) return l; } catch (e) {}
+        return [];
+    }
+    function cmList() { try { return (typeof cmGames !== 'undefined' && cmGames) || []; } catch (e) { return []; } }
+    function gnEntry(z) {
+        return { k: 'gn', id: z.id, name: z.name || 'Game',
+            cover: String(z.cover || '').replace(/\{COVER_URL\}/g, typeof GN_COVER !== 'undefined' ? GN_COVER : ''),
+            url: String(z.url || '').replace(/\{HTML_URL\}/g, typeof GN_HTML !== 'undefined' ? GN_HTML : '') };
+    }
+    function cmEntry(g) { return { k: 'cm', id: g.package_name, name: g.title, cover: g.icon_url || '' }; }
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    function score(name, q) {
+        const n = String(name || '').toLowerCase(), nq = norm(q), nn = norm(name);
+        if (!nq) return 0;
+        if (nn === nq) return 100;
+        if (nn.startsWith(nq)) return 80 - Math.min(20, nn.length - nq.length);
+        if (n.split(/[^a-z0-9]+/).some(w => w && w.startsWith(q.toLowerCase()))) return 60;
+        if (nn.includes(nq)) return 40;
+        return 0;
+    }
+    function findGames(q, max) {
+        const out = [];
+        gnList().forEach(z => { if (z && z.id !== -1) { const s = score(z.name, q); if (s) out.push({ s, e: gnEntry(z) }); } });
+        cmList().forEach(g => { const s = score(g.title, q); if (s) out.push({ s: s - 1, e: cmEntry(g) }); });
+        return out.sort((a, b) => b.s - a.s).slice(0, max).map(x => x.e);
+    }
+    function favicon(url) { const h = hostOf(url); return h ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(h) + '&sz=64' : ''; }
+    function searchName() { try { return String((getSearchEngine() || {}).name || 'the web').replace(/\s*\(.*\)\s*$/, ''); } catch (e) { return 'the web'; } }
+    function launch(url) { window.__lumenNavMode = 'fromHome'; navigateWithEngine(url); }
+    function build(q) {
+        q = q.trim();
+        const ql = q.toLowerCase();
+        const list = [];
+        const add = (group, it) => list.push({ group, ...it });
+        if (q) {
+            const target = processUrl(q);
+            const isUrl = /^https?:\/\//i.test(q) || /^[\w-]+(\.[\w-]+)+/.test(q) || (q.includes('.') && !q.includes(' '));   // as processUrl decides
+            if (isUrl) add('Go', { ic: ICON.globe, fav: favicon(target), title: 'Open ' + q, sub: target, run: () => launch(target) });
+            else add('Go', { ic: ICON.search, title: 'Search ' + searchName() + ' for “' + q + '”', sub: 'Opens in a new tab', run: () => launch(target) });
+            add('Go', { ic: ICON.ai, title: 'Ask Lumen AI: “' + q + '”', sub: 'Answers on the AI page', run: () => { setView('ai'); setTimeout(() => window.LumenAI && window.LumenAI.ask(q), 120); } });
+        }
+        // Open tabs
+        try {
+            (typeof tabs !== 'undefined' ? tabs : []).filter(t => t.displayUrl && (!q || (t.title + ' ' + t.displayUrl).toLowerCase().includes(ql))).slice(0, 4).forEach(t => add('Open tabs', {
+                ic: ICON.tab, fav: favicon(t.displayUrl), title: t.title || t.displayUrl, sub: t.displayUrl,
+                run: () => { const f = $('browserFrame'); f.classList.remove('closing'); f.classList.add('open'); switchTab(t.id); }
+            }));
+        } catch (e) {}
+        // Pages and engine switches
+        PAGES.filter(p => !q || p.title.toLowerCase().includes(ql) || p.words.includes(ql)).slice(0, q ? 4 : 10)
+            .forEach(p => add('Pages', { ic: ICON.page, title: p.title, sub: 'Lumen', run: p.run }));
+        if (q && /^(eng|scr|ult|uv|pep|switch)/.test(ql)) Object.keys(ENGINE_NAMES).forEach(k => {
+            if (k === (typeof getEngine === 'function' ? getEngine() : '')) return;
+            add('Pages', { ic: ICON.engine, title: 'Use ' + ENGINE_NAMES[k] + ' as your engine', sub: 'Proxy engine', run: () => { setEngine(k); toast('Engine: ' + ENGINE_NAMES[k]); } });
+        });
+        // Bookmarks
+        try {
+            loadCustomBookmarks().filter(b => b && b.url && (!q || ((b.name || '') + ' ' + b.url).toLowerCase().includes(ql))).slice(0, q ? 4 : 0)
+                .forEach(b => add('Bookmarks', { ic: ICON.globe, fav: favicon(b.url), title: b.name || hostOf(b.url), sub: b.url, run: () => launch(b.url) }));
+        } catch (e) {}
+        // Games: matches, or recently played when the box is empty
+        const games = q ? findGames(q, 6) : ((window.LumenGames && window.LumenGames.recent()) || []).slice(0, 5);
+        games.forEach(e => add(q ? 'Games' : 'Recently played', {
+            img: e.cover, initials: String(e.name || '?').slice(0, 2).toUpperCase(), title: e.name,
+            sub: e.k === 'cm' ? 'Cloud game · CloudMoon' : 'Game', run: () => window.LumenGames && window.LumenGames.launch(e)
+        }));
+        return list;
+    }
+    function draw() {
+        items = build(inp.value);
+        sel = Math.min(sel, Math.max(0, items.length - 1));
+        res.textContent = '';
+        if (!items.length) { res.innerHTML = '<div class="lp-empty">Nothing found.</div>'; return; }
+        let group = null;
+        items.forEach((it, i) => {
+            if (it.group !== group) {
+                group = it.group;
+                const g = document.createElement('div');
+                g.className = 'lp-group'; g.textContent = group;
+                res.appendChild(g);
+            }
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lp-item' + (i === sel ? ' sel' : '');
+            b.id = 'lp-item-' + i;
+            b.setAttribute('role', 'option');
+            b.setAttribute('aria-selected', i === sel ? 'true' : 'false');
+            const ic = document.createElement('span');
+            ic.className = 'lp-ic';
+            if (it.img || it.fav) {
+                const img = document.createElement('img');
+                img.alt = ''; img.referrerPolicy = 'no-referrer';
+                if (it.fav && !it.img) img.className = 'fav';
+                img.onerror = () => { img.remove(); ic.innerHTML = it.ic || esc(it.initials || ''); };
+                img.src = it.img || it.fav;
+                ic.appendChild(img);
+            } else ic.innerHTML = it.ic || esc(it.initials || '');
+            const txt = document.createElement('span');
+            txt.className = 'lp-txt';
+            txt.innerHTML = '<span class="lp-title">' + esc(it.title) + '</span>' + (it.sub ? '<span class="lp-sub">' + esc(it.sub) + '</span>' : '');
+            const go = document.createElement('span');
+            go.className = 'lp-go'; go.textContent = '↵';
+            b.append(ic, txt, go);
+            b.addEventListener('mousemove', () => { if (sel !== i) select(i); });
+            b.addEventListener('click', () => choose(i));
+            res.appendChild(b);
+        });
+        inp.setAttribute('aria-activedescendant', 'lp-item-' + sel);
+    }
+    function select(i) {
+        sel = (i + items.length) % items.length;
+        res.querySelectorAll('.lp-item').forEach((b, j) => { b.classList.toggle('sel', j === sel); b.setAttribute('aria-selected', j === sel ? 'true' : 'false'); });
+        const el = $('lp-item-' + sel);
+        if (el) el.scrollIntoView({ block: 'nearest' });
+        inp.setAttribute('aria-activedescendant', 'lp-item-' + sel);
+    }
+    function choose(i) {
+        const it = items[i];
+        if (!it) return;
+        close();
+        setTimeout(() => { try { it.run(); } catch (e) { console.warn('[Lumen Plus]', e); } }, 30);
+    }
+    function isOpen() { return !pal.hidden; }
+    function open(text) {
+        if (!pal) return;
+        lastFocus = document.activeElement;
+        pal.hidden = false;
+        inp.value = typeof text === 'string' ? text : '';
+        sel = 0;
+        draw();
+        requestAnimationFrame(() => pal.classList.add('open'));
+        setTimeout(() => { inp.focus(); inp.select(); }, 20);
+        // GN-Math's list loads with the Games page; start it now so game names can be found.
+        try { if (!gnList().length && typeof loadGnMath === 'function') loadGnMath().then(() => { if (isOpen()) draw(); }, () => {}); } catch (e) {}
+    }
+    function close() {
+        if (!pal || pal.hidden) return;
+        pal.classList.remove('open');
+        pal.hidden = true;
+        try { if (lastFocus && lastFocus.focus && lastFocus !== document.body) lastFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+    if (pal) {
+        inp.addEventListener('input', () => { sel = 0; draw(); });
+        inp.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); select(sel + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); select(sel - 1); }
+            else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); choose(sel); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+            else if (e.key === 'Tab') { e.preventDefault(); select(sel + (e.shiftKey ? -1 : 1)); }
+        });
+        pal.addEventListener('mousedown', (e) => { if (e.target === pal) close(); });
+        // Ctrl+K / Cmd+K: on Lumen's page and inside sites opened through the proxy (same-origin frames).
+        const onKey = (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'k') {
+                e.preventDefault(); e.stopPropagation();
+                if (isOpen()) close(); else open();
+            }
+        };
+        window.addEventListener('keydown', onKey, true);
+        setInterval(() => {
+            document.querySelectorAll('iframe').forEach(f => {
+                try {
+                    const w = f.contentWindow;
+                    if (!w || !w.document || w.__lumenPaletteHooked === w.document) return;
+                    w.__lumenPaletteHooked = w.document;
+                    w.addEventListener('keydown', onKey, true);
+                } catch (e) {}
+            });
+        }, 1000);
+    }
+    window.LumenPalette = { open, close, isOpen };
+
+    /* ---------- Lumen AI commands ----------
+     * Plain requests Lumen can do itself: open a site or page, play a game, search, switch engine. match(text) returns
+     * {say, run} or null (then the AI answers as usual). They don't use any of the day's AI answers. */
+    const SITES = {
+        youtube: 'youtube.com', yt: 'youtube.com', google: 'google.com', tiktok: 'tiktok.com', reddit: 'reddit.com', discord: 'discord.com/app',
+        twitch: 'twitch.tv', spotify: 'open.spotify.com', netflix: 'netflix.com', instagram: 'instagram.com', insta: 'instagram.com',
+        twitter: 'x.com', x: 'x.com', github: 'github.com', wikipedia: 'wikipedia.org', wiki: 'wikipedia.org', roblox: 'roblox.com',
+        chatgpt: 'chatgpt.com', gmail: 'mail.google.com', pinterest: 'pinterest.com', amazon: 'amazon.com', facebook: 'facebook.com',
+        soundcloud: 'soundcloud.com', coolmath: 'coolmathgames.com', 'coolmath games': 'coolmathgames.com', duckduckgo: 'duckduckgo.com',
+        bing: 'bing.com', 'google docs': 'docs.google.com', 'google drive': 'drive.google.com', drive: 'drive.google.com', poki: 'poki.com',
+        crazygames: 'crazygames.com', 'crazy games': 'crazygames.com', espn: 'espn.com', 'youtube music': 'music.youtube.com', khan: 'khanacademy.org',
+        'khan academy': 'khanacademy.org', quizlet: 'quizlet.com', canva: 'canva.com', scratch: 'scratch.mit.edu', geforce: 'play.geforcenow.com',
+        'geforce now': 'play.geforcenow.com', 'now.gg': 'now.gg', nowgg: 'now.gg', kahoot: 'kahoot.it', blooket: 'blooket.com', gimkit: 'gimkit.com'
+    };
+    const PAGE_WORDS = {
+        home: () => setView('home'), chat: () => setView('chat'), shop: () => setView('shop'), store: () => setView('shop'), games: () => openGames('library'),
+        game: () => openGames('library'), 'game library': () => openGames('library'), 'cloud games': () => openGames('cloud'), 'cloud gaming': () => openGames('cloud'),
+        cloudmoon: () => openGames('cloud'), settings: () => { const b = $('lhSettings'); if (b) b.click(); }, profile: () => setView('profile'),
+        media: () => setView('vm'), movies: () => setView('vm')
+    };
+    const clean = (s) => String(s || '').trim().replace(/^["“']+|["”'.!?]+$/g, '').replace(/\s+(?:please|pls|plz|for me|now)$/i, '').trim();
+    function playMatch(name, cloudOnly) {
+        name = clean(name).replace(/^(?:a\s+)?(?:game\s+(?:of|called)\s+|the\s+game\s+)/i, '');
+        if (!name) return null;
+        if (cloudOnly ? !cmList().length : !gnList().length) {
+            return { say: 'Looking for “' + name + '”' + (cloudOnly ? ' on CloudMoon' : '') + '…', run: () => {
+                const load = cloudOnly ? (typeof loadCloudGames === 'function' ? loadCloudGames() : Promise.resolve()) : (typeof loadGnMath === 'function' ? loadGnMath() : Promise.resolve());
+                Promise.resolve(load).catch(() => {}).then(() => {
+                    const again = (cloudOnly ? cmList().length : gnList().length) ? playMatch(name, cloudOnly) : null;
+                    if (again && again.run) again.run(); else openGames(cloudOnly ? 'cloud' : 'library');
+                    if (again && again.say && window.LumenPlus) toast(again.say.replace(/\*\*/g, ''));
+                });
+            } };
+        }
+        const found = findGames(name, 8).filter(e => !cloudOnly || e.k === 'cm');
+        const best = found[0];
+        if (best && score(best.name, name) >= 60) {
+            return { say: 'Starting **' + best.name + '**' + (best.k === 'cm' ? ' on CloudMoon' : '') + '…', run: () => window.LumenGames.launch(best) };
+        }
+        return { say: 'I couldn’t find a game called “' + name + '”. Here are the closest ones on the Games page.', run: () => {
+            openGames(cloudOnly ? 'cloud' : 'library');
+            setTimeout(() => { const s = $('gamesSearch'); if (s) { s.value = name; s.dispatchEvent(new Event('input')); } }, 150);
+        } };
+    }
+    function siteFor(name) {
+        const n = clean(name).toLowerCase().replace(/^(?:the\s+)?/, '').replace(/\s+(?:website|site|app)$/, '');
+        if (SITES[n]) return 'https://' + SITES[n];
+        if (/^https?:\/\//i.test(n) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(n)) return processUrl(n);
+        return null;
+    }
+    function match(text) {
+        const t = clean(text);
+        let m;
+        // Switch engine
+        if ((m = t.match(/^(?:switch|change|set|use)\s+(?:my\s+|the\s+)?(?:proxy\s+)?(?:engine\s+)?(?:to\s+)?(scramjet|ultraviolet|uv|pepe)(?:\s+engine)?$/i))) {
+            const k = { scramjet: 'scramjet', ultraviolet: 'uv', uv: 'uv', pepe: 'pepe' }[m[1].toLowerCase()];
+            return { say: 'Switched your engine to **' + ENGINE_NAMES[k] + '**. New pages open with it.', run: () => setEngine(k) };
+        }
+        // Search the web
+        if ((m = t.match(/^(?:search(?:\s+the\s+web|\s+online|\s+google)?(?:\s+for)?|google|look\s+up)\s+(.+)$/i))) {
+            const q = clean(m[1]);
+            return { say: 'Searching for “' + q + '”…', run: () => launch(processUrl(q)) };
+        }
+        // Cloud games: "start a cloudmoon game X", "play X on cloudmoon"
+        if ((m = t.match(/^(?:play|start|launch|open)\s+(?:a\s+)?(?:cloud\s*moon|cloud)\s+game(?:\s+(?:called\s+)?(.+))?$/i))) {
+            if (!m[1]) return { say: 'Opening cloud games…', run: () => openGames('cloud') };
+            return playMatch(m[1], true);
+        }
+        if ((m = t.match(/^(?:play|start|launch|open)\s+(.+?)\s+(?:on|in|with|using)\s+(?:cloud\s*moon|the\s+cloud|cloud)$/i))) return playMatch(m[1], true);
+        // Play a game
+        if ((m = t.match(/^(?:play|start\s+playing|let(?:'|’)?s\s+play|i\s+want\s+to\s+play)\s+(.+)$/i))) {
+            const site = siteFor(m[1]);
+            if (site && !findGames(m[1], 1).length) return { say: 'Opening ' + hostOf(site) + '…', run: () => launch(site) };
+            return playMatch(m[1], false);
+        }
+        // "start X": only for a game it clearly names ("start an essay" is for the AI)
+        if ((m = t.match(/^start\s+(.+)$/i))) {
+            const g = findGames(clean(m[1]), 1)[0];
+            if (g && score(g.name, clean(m[1])) >= 80) return { say: 'Starting **' + g.name + '**…', run: () => window.LumenGames.launch(g) };
+            return null;
+        }
+        // Open a site or a page
+        if ((m = t.match(/^(?:open|go\s+to|goto|visit|launch|load|take\s+me\s+to|bring\s+me\s+to)\s+(.+)$/i))) {
+            const what = clean(m[1]).replace(/^(?:up\s+)?(?:the\s+)?/i, '');
+            const page = what.toLowerCase().replace(/\s+(?:page|tab)$/, '');
+            if (PAGE_WORDS[page]) return { say: 'Opening ' + (page === 'cloudmoon' ? 'cloud games' : page) + '…', run: PAGE_WORDS[page] };
+            if (/^(?:lumen\s+)?ai$/i.test(page)) return null;
+            const site = siteFor(what);
+            if (site) return { say: 'Opening **' + hostOf(site) + '**…', run: () => launch(site) };
+            const g = findGames(what, 1)[0];
+            if (g && score(g.name, what) >= 80) return { say: 'Starting **' + g.name + '**…', run: () => window.LumenGames.launch(g) };
+            if (what.split(/\s+/).length <= 3) return { say: 'Searching for “' + what + '”…', run: () => launch(processUrl(what)) };
+        }
+        return null;
+    }
+    window.LumenAIActions = { match };
+
+    /* ---------- "… is typing" in chat ---------- */
+    const typers = new Map();   // user id -> {name, channel, until}
+    let typingEl = null, typingTimer = 0, lastTypingSent = 0;
+    function typingBox() {
+        if (typingEl && typingEl.isConnected) return typingEl;
+        const form = $('chatComposerForm');
+        if (!form) return null;
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-typing';
+        wrap.innerHTML = '<div class="chat-typing-pill" hidden aria-live="polite"><span class="chat-typing-dots"><i></i><i></i><i></i></span><span class="chat-typing-text"></span></div>';
+        form.appendChild(wrap);   // in the box's bottom padding (position: absolute)
+        typingEl = wrap.firstChild;
+        return typingEl;
+    }
+    function paintTyping() {
+        const box = typingBox();
+        if (!box) return;
+        const now = Date.now();
+        const room = typeof currentChatRoom !== 'undefined' ? currentChatRoom : null;
+        for (const [id, v] of typers) if (v.until < now) typers.delete(id);
+        const names = [...typers.values()].filter(v => v.channel === room).map(v => v.name);
+        clearTimeout(typingTimer);
+        if (!names.length) { box.hidden = true; return; }
+        const b = (n) => '<b>' + esc(n) + '</b>';
+        box.querySelector('.chat-typing-text').innerHTML = names.length === 1 ? b(names[0]) + ' is typing…'
+            : names.length === 2 ? b(names[0]) + ' and ' + b(names[1]) + ' are typing…'
+            : names.length === 3 ? b(names[0]) + ', ' + b(names[1]) + ' and ' + b(names[2]) + ' are typing…'
+            : 'Several people are typing…';
+        box.hidden = false;
+        typingTimer = setTimeout(paintTyping, 1000);
+    }
+    window.addEventListener('lumen-typing', (e) => {
+        const d = e.detail || {};
+        if (!d.user || !d.user.id) return;
+        typers.set(d.user.id, { name: d.user.name || 'Someone', channel: d.channel, until: Date.now() + 6000 });
+        paintTyping();
+    });
+    window.addEventListener('lumen-typing-done', (e) => { const d = e.detail || {}; if (typers.delete(d.user)) paintTyping(); });
+    const chatInput = $('chatMessageInput');
+    if (chatInput) chatInput.addEventListener('input', () => {
+        if (!chatInput.value.trim() || chatInput.value.startsWith('/')) return;
+        const now = Date.now();
+        if (now - lastTypingSent < 2500) return;
+        lastTypingSent = now;
+        try { if (typeof sbChannelSub !== 'undefined' && sbChannelSub && sbChannelSub.typing) sbChannelSub.typing(); } catch (e) {}
+    });
+    // Changing rooms: show only that room's typers.
+    setInterval(() => { if (typers.size) paintTyping(); }, 1500);
+
+    /* ---------- Chat on phones: ☰ shows the servers and channels (see the CSS) ---------- */
+    (function chatOnPhones() {
+        const shell = document.querySelector('#view-chat .chat-shell');
+        const left = document.querySelector('#view-chat .dc-topbar-left');
+        if (!shell || !left) return;
+        const phone = window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-height: 520px)');   // as the CSS
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'dc-m-back';
+        back.title = 'Servers and channels';
+        back.setAttribute('aria-label', 'Servers and channels');
+        back.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Channels</span>';
+        left.insertBefore(back, left.firstChild);
+        const showList = (on) => shell.classList.toggle('dc-m-list', !!on);
+        back.addEventListener('click', () => showList(true));
+        // Opening a channel, DM or voice channel goes to the conversation. Other buttons in the list (add friend,
+        // server settings, accept/decline) leave the list up.
+        shell.querySelector('.chat-sidebar')?.addEventListener('click', (e) => {
+            if (!phone.matches) return;
+            const mini = e.target.closest('.friend-mini-btn');
+            if (mini && !/call/.test(mini.className)) return;
+            if (e.target.closest('.chat-channel-btn, .friend-dm-item, .dc-voice-ch-btn')) setTimeout(() => showList(false), 80);
+        }, true);   // capture: the list's own buttons stop their clicks
+        // A swipe from the left edge opens the list; a swipe left on it closes it.
+        let sx = null, sy = 0;
+        shell.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+        shell.addEventListener('touchend', (e) => {
+            if (sx == null || !phone.matches) return;
+            const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+            const open = shell.classList.contains('dc-m-list');
+            if (!open && sx < 28 && dx > 60 && dy < 50) showList(true);
+            else if (open && dx < -70 && dy < 50) showList(false);
+            sx = null;
+        }, { passive: true });
+    })();
+
+    window.LumenPlus = { toast, siteEngine, setSiteEngine, reopenIn, paintPill };
+})();
+</script>
 </body>
 </html>
