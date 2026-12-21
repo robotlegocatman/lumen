@@ -22,7 +22,7 @@
         decodeUrl: Ultraviolet.codec.xor.decode,
         handler: base + 'uv.handler.js',
         client: base + 'uv.client.js',
-        bundle: base + 'uv.bundle.js',
+        bundle: base + 'uv.bundle.js?v=2', // ?v=2: Lumen's CSS url() fix (see lumen-uv.js)
         config: base + 'uv.config.js',
         sw: base + 'uv.sw.js'
     };

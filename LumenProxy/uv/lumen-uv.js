@@ -1,6 +1,9 @@
 /* Lumen Ultraviolet loader: Ultraviolet v3 on Lumen's own Wisp servers.
  *
  * - uv/        Ultraviolet 3.2.10 (uv.bundle/client/handler/sw.js) + Lumen's uv.config.js and sw.js
+ *              One fix in uv.bundle.js: its CSS url() pattern was (.+?), which turned an empty url() into a
+ *              rewrite of the next ')' and unbalanced the stylesheet (YouTube's CSS has var(--x,url()), and
+ *              everything after it was dropped). It is now ([^)'"]+?), so empty and quoted-only url()s stay as they are.
  * - baremux/   bare-mux 2.1.9: a shared worker that holds the Wisp connection for Ultraviolet
  * - Scramjet/transport/index.mjs   the libcurl Wisp transport, the same file Scramjet uses
  * The Wisp server is chosen the same way as Scramjet's (LumenScramjet.pickWisp: weighted, with backups).
@@ -60,7 +63,13 @@
       var existing = await navigator.serviceWorker.getRegistration(scope);
       if (existing && existing.active && existing.active.state === 'activated' &&
           existing.active.scriptURL === SW_URL && new URL(existing.scope).pathname === scope) {
-        existing.update().catch(function () {}); // picks up a newer uv/sw.js in the background
+        // Look for a newer uv/sw.js (or a file it imports) before the first page is opened, so a fix reaches
+        // people on this visit rather than the next. At most about 4 s; on a slow network the old one is used.
+        try { await timeout(existing.update(), 3000, 'Ultraviolet update'); } catch (e) {}
+        var until = Date.now() + 1500;
+        while ((existing.installing || existing.waiting) && Date.now() < until) {
+          await new Promise(function (r) { setTimeout(r, 50); });
+        }
         return existing;
       }
     } catch (e) {}

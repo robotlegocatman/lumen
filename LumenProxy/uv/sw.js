@@ -1,7 +1,8 @@
 /* Lumen Ultraviolet service worker (scope: uv/service/).
  * Ultraviolet v3: requests go to bare-mux, which sends them over Lumen's Wisp servers.
  */
-importScripts('uv.bundle.js', 'uv.config.js', 'uv.sw.js');
+// ?v=2: uv.bundle.js has Lumen's CSS url() fix (see lumen-uv.js); a new name skips copies browsers kept.
+importScripts('uv.bundle.js?v=2', 'uv.config.js', 'uv.sw.js');
 
 const uv = new UVServiceWorker();
 
