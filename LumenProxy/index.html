@@ -39,7 +39,46 @@
         if (!zone) return;
         var k = KEYS[zone];
         function script(src) { var e = document.createElement('script'); e.setAttribute('data-cfasync', 'false'); e.src = src; return e; }
-        document.head.appendChild(script('https://abscloud.org/1/' + k[0]));   // Popunder: as Adsterra's code, in <head>
+        // Popunder: at most one every 5 minutes in each browser (Adsterra has no setting for it). Lumen loads its script only
+        // when 5 minutes have passed since the last one, and the last one is when the page lost focus to a new tab or
+        // window within 1.5 s of a click (a Lumen button that opens a window counts too: no ad for 5 minutes, no harm).
+        // From then until the 5 minutes are up, new windows not opened by Lumen's own code, and see-through links laid over
+        // the page (how it opens tabs on some phones), are refused.
+        var POP_EVERY = 5 * 60 * 1000, POP_KEY = 'adsPopLast', popLoaded = false, guarded = false, clickAt = 0;
+        function popWait() { var t = 0; try { t = +localStorage.getItem(POP_KEY) || 0; } catch (e) {} return Math.max(0, t + POP_EVERY - Date.now()); }
+        function loadPop() {
+            var wait = popWait();
+            if (wait > 0) { guard(); setTimeout(loadPop, wait + 1000); return; }
+            if (!popLoaded) { popLoaded = true; document.head.appendChild(script('https://abscloud.org/1/' + k[0])); }
+        }
+        function notePop() {
+            if (Date.now() - clickAt > 1500) return;
+            clickAt = 0;
+            try { localStorage.setItem(POP_KEY, String(Date.now())); } catch (e) {}
+            guard();
+        }
+        function guard() {
+            if (guarded) return;
+            guarded = true;
+            var realOpen = window.open;
+            window.open = function lumenPopGuard() {
+                // Who called: the stack without this function's own line. Lumen's code is in this page; an ad's isn't.
+                var st = ''; try { st = (new Error().stack || '').split('\n').filter(function (l) { return l.indexOf('lumenPopGuard') === -1; }).join('\n'); } catch (e) {}
+                var lumens = !/\d/.test(st) || st.indexOf(location.origin + location.pathname) !== -1;
+                if (!lumens && popWait() > 0) return null;
+                return realOpen.apply(window, arguments);
+            };
+            window.addEventListener('click', function (e) {
+                var a = e.target && e.target.closest && e.target.closest('a[href]');
+                if (!a || popWait() <= 0 || (a.parentElement !== document.body && a.parentElement !== document.documentElement)) return;
+                try { if (new URL(a.href, location.href).origin === location.origin) return; } catch (err) { return; }
+                e.preventDefault(); e.stopImmediatePropagation(); a.remove();
+            }, true);
+        }
+        ['pointerdown', 'click', 'touchend'].forEach(function (t) { window.addEventListener(t, function (e) { if (e.isTrusted) clickAt = Date.now(); }, true); });
+        document.addEventListener('visibilitychange', function () { if (document.hidden) notePop(); });
+        window.addEventListener('blur', function () { setTimeout(function () { if (!document.hasFocus()) notePop(); }, 0); });
+        loadPop();
 
         // Banners: Adsterra's banner script reads the global atOptions and puts its frame next to its own <script>,
         // so one at a time.
