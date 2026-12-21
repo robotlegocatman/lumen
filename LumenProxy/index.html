@@ -5,9 +5,83 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
     <title>LumenProxy</title>
     <link rel="icon" id="lumenFavicon" href="data:,">
-    <!-- Google AdSense (publisher pub-4884200905765452). Which ads show, and where, is set in AdSense → Ads. -->
-    <meta name="google-adsense-account" content="ca-pub-4884200905765452">
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4884200905765452" crossorigin="anonymous"></script>
+    <!-- Ads: Adsterra (publisher robolegocat). Each Lumen domain is its own website there, with a Popunder and two
+         banners (728x90, 300x250); the keys are from Adsterra → Websites → Get code, in the order popunder, 728x90,
+         300x250. Subdomains use their domain's keys. Other hosts (mirrors, lumen-check, localhost) show no ads; on
+         localhost and workers.dev, localStorage adsTestDomain = 'lumenproxy.app' (say) shows that domain's ads.
+         Banners go in .lumen-ad spots, filled when their view first shows: 728x90 when the window is 760px or
+         wider, else 300x250 (or nothing, with data-ad-narrow="none"). -->
+    <style>
+        .lumen-ad { display: block; margin: 0 auto; overflow: hidden; border-radius: 8px; line-height: 0; }
+        .lumen-ad[hidden] { display: none !important; }
+        #view-home .lumen-ad { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 2; }
+        #view-games .lumen-ad { margin: 0 auto 14px; }
+    </style>
+    <script>
+    (function lumenAds() {
+        var KEYS = {
+            'lumenproxy.app': ['a1326b80928ae1ccdb73e2a17f76509a', 'f1be4eb7b2fbd76405d1abbce6b20006', 'ca27697089ed0362413531d01054226f'],
+            'lumenproxy.me': ['014040aa463dffcf89ffd76ac9e0dd56', '0ebf1e2f87ca3876899eb4a7cb071b87', 'a90e6bf5f18d0a96da44ccb656057ef2'],
+            'lumenproxy.tech': ['f198febc010f40c6248d2b86f6867c62', '4f5814255eec069d9f807e063e259e39', 'c66ae09372b26ecdef03ec44d940be39'],
+            'moderncentral.net': ['31f452981841c07a7674031965024837', 'c3541e9ae1fafd80d1bcf75b0c511ed6', '6fead9fcf0719c7d72c6910c2dbf629d'],
+            'notecardhub.space': ['de10413f1259f93981a0231f8a91f6ae', '06b016550c15531a22e4321a0a74a5e7', '82a7d8e68fcd9e9c14bb86ceed5298cd'],
+            'poop.skin': ['a81c52d500aaf5899a3421a3939d161b', '6dcd7c12711f51b4ff9a900b8399386f', '6fa97bf83302a4ea0b67835c5fc67173'],
+            'spellingdrills.site': ['017d977fb902d80e3c580500aa09cce5', '825bb79f479b6d7220313d17e265c16a', 'd161caa264c85e39ac2f9d4bab2d9543'],
+            'unitreview.website': ['c2b2dc336f314cb5d515bf7504212d01', '58da643cf687b721e31ea08d4ef5a2f4', '95afeee5bfa0ddb3579ef1ce60c4e57c'],
+            'graphingnotes.online': ['057aee247baa2112a3d9a2f660107082', 'b031ac464e6e83cefcec27a5beb9f7e4', '429445408c442e9557ce7e38b3c82b3b']
+        };
+        var host = location.hostname.toLowerCase(), zone = null;
+        for (var z in KEYS) if (host === z || host.slice(-z.length - 1) === '.' + z) zone = z;
+        if (!zone && /(^|\.)(localhost|127\.0\.0\.1|workers\.dev)$/.test(host)) {
+            try { zone = localStorage.getItem('adsTestDomain'); } catch (e) {}
+            if (!KEYS.hasOwnProperty(zone)) zone = null;
+        }
+        if (!zone) return;
+        var k = KEYS[zone];
+        function script(src) { var e = document.createElement('script'); e.setAttribute('data-cfasync', 'false'); e.src = src; return e; }
+        document.head.appendChild(script('https://abscloud.org/1/' + k[0]));   // Popunder: as Adsterra's code, in <head>
+
+        // Banners: Adsterra's banner script reads the global atOptions and puts its frame next to its own <script>,
+        // so one at a time.
+        var queue = [], busy = false;
+        function next() {
+            if (busy || !queue.length) return;
+            busy = true;
+            var slot = queue.shift(), size = slot._adSize, finished = false;
+            function done(ok) {
+                if (finished) return; finished = true;
+                if (!ok) slot.hidden = true;
+                setTimeout(function () { busy = false; next(); }, 1200);
+            }
+            slot.style.width = size[0] + 'px'; slot.style.height = size[1] + 'px'; slot.hidden = false;
+            window.atOptions = { key: size[2], format: 'iframe', height: size[1], width: size[0], params: {} };
+            var e = script('https://bauval.org/22/' + size[2]);
+            e.onload = function () { done(true); };
+            e.onerror = function () { done(false); };   // blocked (ad blocker, school filter): no empty box
+            slot.appendChild(e);
+            setTimeout(function () { if (!slot.querySelector('iframe')) slot.hidden = true; done(true); }, 8000);
+        }
+        function fill(slot) {
+            if (slot._adSize) return;
+            var wide = window.innerWidth >= 760;
+            if (!wide && slot.getAttribute('data-ad-narrow') === 'none') { slot._adSize = 'none'; return; }
+            slot._adSize = wide ? [728, 90, k[1]] : [300, 250, k[2]];
+            queue.push(slot); next();
+        }
+        function check() {
+            var slots = document.querySelectorAll('.lumen-ad');
+            for (var i = 0; i < slots.length; i++) {
+                var v = slots[i].closest('.view');
+                if (!v || v.classList.contains('active')) fill(slots[i]);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+            check();
+            var mo = new MutationObserver(check), views = document.querySelectorAll('.view');
+            for (var i = 0; i < views.length; i++) mo.observe(views[i], { attributes: true, attributeFilter: ['class'] });
+        });
+    })();
+    </script>
     <script>
     /* Settings sync: Lumen's sign-in and settings (the localStorage keys starting lumen_ or staticProxy_) are saved on
        our server for this browser, so every Lumen link, on any of our domains, has the same ones. Nothing to do by
@@ -4876,6 +4950,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <input type="file" id="quickWallpaperInput" accept="image/*" hidden>
             </div>
         </div>
+        <div class="lumen-ad" data-ad-narrow="none" hidden></div>
     </div>
 
     <!-- GAMES VIEW -->
@@ -4889,6 +4964,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 </div>
                 <input class="games-search" id="gamesSearch" type="search" placeholder="Search games..." autocomplete="off">
             </div>
+            <div class="lumen-ad" hidden></div>
             <div id="gnTop">
                 <div class="cloud-chips" id="gnChips" role="toolbar" aria-label="Categories"></div>
                 <div class="game-shelves" id="gnShelves"></div>
