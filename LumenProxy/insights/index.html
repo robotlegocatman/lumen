@@ -11,6 +11,8 @@
      Cloudflare's analytics with the CF_ANALYTICS_TOKEN secret and keeps each answer for a minute.
      Below them, visitors from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js), which needs the
      GA_PROPERTY_ID and GA_SERVICE_KEY secrets; until they're added that part shows the setup steps.
+     For the owner only, ad revenue from Adsterra (GET /~chat/insights/ads; router/src/adsterra.js), which needs the
+     ADSTERRA_API_KEY secret; until it's added that part shows the setup steps.
      "Chat storage and servers" (GET /~chat/insights/chat) shows how many custom servers there are and how much the chat's
      file bucket (R2) holds, from Cloudflare's R2 numbers, or the chat server's own count when those can't be read. -->
 
@@ -307,6 +309,58 @@
       </div>
     </div>
   </div>
+
+  <!-- Ad revenue, from Adsterra (GET /~chat/insights/ads; router/src/adsterra.js). The owner only. -->
+  <div id="ads" hidden>
+    <div style="display:flex;flex-direction:column;gap:20px">
+      <section class="card gate" id="adsSetup" hidden>
+        <h2>Adsterra: let the server read your ad revenue</h2>
+        <ol>
+          <li>In Adsterra, open <b>Settings → API</b> (beta.publishers.adsterra.com/settings?tab=API) and click <b>Generate new token</b>. Copy it right away; Adsterra shows it only once. It lasts a year.</li>
+          <li>In Cloudflare, open <b>Workers &amp; Pages → fancy-unit-4afd → Settings → Variables and Secrets</b>, add a secret named <code>ADSTERRA_API_KEY</code>, paste the token as its value, and deploy.</li>
+          <li>Come back and reload this page.</li>
+        </ol>
+      </section>
+      <section class="card" id="adsError" hidden>
+        <h2>Ad revenue <small>Adsterra</small></h2>
+        <p class="error" id="adsErrorText"></p>
+      </section>
+
+      <div id="adsApp" hidden style="display:flex;flex-direction:column;gap:20px">
+        <section class="card" aria-labelledby="adsTitle">
+          <h2 id="adsTitle">Ad revenue <small id="adsUpdated">Adsterra</small></h2>
+          <div class="tiles">
+            <div>
+              <div class="hero-label">Today (UTC)</div>
+              <div class="hero" id="adsToday">–</div>
+              <div class="hero-of" id="adsTodaySub"></div>
+            </div>
+            <div><div class="tile-label">Yesterday</div><div class="tile-value" id="adsYesterday">–</div><div class="tile-sub" id="adsYesterdaySub"></div></div>
+            <div><div class="tile-label">Last 7 days</div><div class="tile-value" id="adsWeek">–</div><div class="tile-sub" id="adsWeekSub"></div></div>
+            <div><div class="tile-label">Last 30 days</div><div class="tile-value" id="adsMonth">–</div><div class="tile-sub" id="adsMonthSub"></div></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="adsDaysTitle">
+          <h2 id="adsDaysTitle">Last 30 days <small>revenue per day (UTC)</small></h2>
+          <div id="adsDaysChart"></div>
+          <details><summary>Numbers as a table</summary><table id="adsDaysTable"></table></details>
+        </section>
+
+        <div class="two">
+          <section class="card" aria-labelledby="adsDomainsTitle">
+            <h2 id="adsDomainsTitle">By domain <small>revenue, last 7 days</small></h2>
+            <div class="bars" id="adsDomains"></div>
+          </section>
+          <section class="card" aria-labelledby="adsFormatsTitle">
+            <h2 id="adsFormatsTitle">By ad type <small>revenue, last 7 days</small></h2>
+            <div class="bars" id="adsFormats"></div>
+          </section>
+        </div>
+        <p class="note" style="margin:0">Adsterra updates its numbers every so often, so today’s figure trails real time. The final amounts are in your Adsterra account.</p>
+      </div>
+    </div>
+  </div>
 </main>
 <div id="tip" role="tooltip" hidden></div>
 <script>
@@ -374,10 +428,10 @@
     box.textContent = '';
     var top = Math.max.apply(null, points.map(function (p) { return p.v; }).concat(opts.limit || 0, 1));
     var max = niceMax(top);
-    if (max % 2) max *= 2; // keep the middle gridline on a whole number (a top of 5 would put it at 2.5)
+    if (max % 2 && !opts.fmt) max *= 2; // keep the middle gridline on a whole number (a top of 5 would put it at 2.5); dollars can have cents
     var chart = el('div', 'chart'), y = el('div', 'y'), plot = el('div', 'plot'), cols = el('div', 'cols');
     [0, .5, 1].forEach(function (f) {
-      var s = el('span', null, compact(Math.round(max * f))); s.style.bottom = (f * 100) + '%'; y.appendChild(s);
+      var s = el('span', null, opts.fmt ? opts.fmt(max * f) : compact(Math.round(max * f))); s.style.bottom = (f * 100) + '%'; y.appendChild(s);
       if (f) { var g = el('div', 'gridline'); g.style.bottom = (f * 100) + '%'; plot.appendChild(g); }
     });
     if (opts.limit) {
@@ -389,8 +443,8 @@
       var c = el('div', 'col' + (p.v ? '' : ' zero')), bar = el('i');
       bar.style.height = (p.v / max * 100) + '%';
       c.appendChild(bar);
-      if (i === peak && p.v) { var lab = el('span', 'peak', compact(p.v)); lab.style.bottom = (p.v / max * 100) + '%'; c.appendChild(lab); }
-      hover(c, fmt(p.v) + ' ' + (opts.unit || 'requests'), p.long);
+      if (i === peak && p.v) { var lab = el('span', 'peak', opts.fmt ? opts.fmt(p.v) : compact(p.v)); lab.style.bottom = (p.v / max * 100) + '%'; c.appendChild(lab); }
+      hover(c, opts.fmt ? opts.fmt(p.v) : fmt(p.v) + ' ' + (opts.unit || 'requests'), p.long);
       cols.appendChild(c);
     });
     plot.appendChild(cols);
@@ -415,14 +469,14 @@
     list.forEach(function (x) {
       var b = el('div', 'bar');
       b.appendChild(el('span', 'name' + (mono ? ' mono' : ''), x.name));
-      b.appendChild(el('span', 'val', fmt(x.requests)));
+      b.appendChild(el('span', 'val', x.label || fmt(x.requests)));
       var t = el('div', 'track'), f = el('i'); f.style.width = (x.requests / max * 100) + '%'; t.appendChild(f); b.appendChild(t);
-      hover(b, fmt(x.requests) + ' ' + (unit || 'requests'), x.name + ' · ' + Math.round(x.requests / total * 100) + '% of these');
+      hover(b, x.label || fmt(x.requests) + ' ' + (unit || 'requests'), x.name + ' · ' + Math.round(x.requests / total * 100) + '% of these' + (x.more ? ' · ' + x.more : ''));
       box.appendChild(b);
     });
   }
 
-  var data = null, signedIn = '';
+  var data = null, signedIn = '', isOwner = false;
   function untilReset() {
     if (!data) return;
     var ms = new Date(data.resetAt) - Date.now();
@@ -514,6 +568,26 @@
     bars($('gaHosts'), asBars(g.hosts), true, 'users', none);
     bars($('gaCountries'), asBars(g.countries), false, 'users', none);
     bars($('gaDevices'), asBars(g.devices, function (n) { return n.charAt(0).toUpperCase() + n.slice(1); }), false, 'users', none);
+  }
+
+  // Dollars: cents when it's at least a dollar, else a tenth of a cent (early days are fractions of a cent).
+  function usd(n) { return '$' + (n >= 1 || n === 0 ? n.toFixed(2) : n.toFixed(3)); }
+  function renderAds(a) {
+    $('adsUpdated').textContent = 'Adsterra' + (a.updated ? ' · their numbers from ' + a.updated + ' (Adsterra’s clock)' : '');
+    [['adsToday', a.today], ['adsYesterday', a.yesterday], ['adsWeek', a.week], ['adsMonth', a.month]].forEach(function (p) {
+      $(p[0]).textContent = usd(p[1].revenue);
+      $(p[0] + 'Sub').textContent = fmt(p[1].impressions) + ' impressions' + (p[1].impressions ? ' · ' + usd(p[1].revenue / p[1].impressions * 1000) + ' per 1,000' : '');
+    });
+    var dp = a.days.map(function (x) {
+      var t = new Date(x.date + 'T00:00:00Z');
+      return { v: x.revenue, imps: x.impressions, short: t.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+        long: t.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' · ' + fmt(x.impressions) + ' impressions' };
+    });
+    columns($('adsDaysChart'), dp, { fmt: usd, tick: function (i, n) { return (n - 1 - i) % 5 === 0; } });
+    table($('adsDaysTable'), ['Day', 'Revenue', 'Impressions'], dp.slice().reverse().map(function (p) { return [p.long.split(' · ')[0], usd(p.v), fmt(p.imps)]; }));
+    var asBars = function (list) { return list.map(function (x) { return { name: x.name, requests: x.revenue, label: usd(x.revenue), more: fmt(x.impressions) + ' impressions' }; }); };
+    bars($('adsDomains'), asBars(a.domains), true, null, 'No ads shown in the last 7 days.');
+    bars($('adsFormats'), asBars(a.formats), false, null, 'No ads shown in the last 7 days.');
   }
 
   // Bytes as MB or GB (1 GB = 1000 MB, like Cloudflare's limits).
@@ -611,9 +685,25 @@
     });
   }
 
+  function loadAds() {
+    if (!isOwner) return;
+    return api('insights/ads').then(function (a) {
+      $('ads').hidden = false;
+      $('adsSetup').hidden = !a.setup;
+      $('adsError').hidden = !a.error;
+      $('adsErrorText').textContent = a.error || '';
+      $('adsApp').hidden = !!(a.setup || a.error);
+      if (!a.setup && !a.error) renderAds(a);
+    }).catch(function (e) {
+      $('ads').hidden = false; $('adsSetup').hidden = true; $('adsApp').hidden = true;
+      $('adsError').hidden = false; $('adsErrorText').textContent = e.message;
+    });
+  }
+
   function load() {
     $('refresh').disabled = true;
     loadGa();
+    loadAds();
     loadChat();
     return api('insights').then(function (d) {
       if (d.setup) { $('app').hidden = true; $('setup').hidden = false; return; }
@@ -634,6 +724,7 @@
       gate('Only admins and the owner can see insights. You’re signed in as ' + (u.username || 'someone else') + '.', 'Back to Lumen');
       return;
     }
+    isOwner = u.role === 'owner';
     signedIn = 'Signed in as ' + u.username + (u.role === 'owner' ? ' (owner)' : ' (admin)') + '. Updates every minute.';
     $('who').textContent = signedIn;
     $('refresh').hidden = false;
