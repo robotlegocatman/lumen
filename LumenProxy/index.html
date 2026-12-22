@@ -10966,8 +10966,9 @@ function getLoadingDurationMs() { return 0; }
 
         /* ========== HOME PAGE POLL ========== */
         /* The owner asks everyone a question on the home page. The running poll arrives on the users-online socket below, and
-         * votes go back on it, so polls cost no extra requests. No sign-in needed: one vote per browser (its online id), and
-         * it can be changed until the poll stops. A poll you voted on in an earlier visit stays hidden, unless its results
+         * votes go back on it, so polls cost no extra requests. No sign-in needed: one vote per browser, and
+         * it can be changed until the poll stops. The voter's id (lumen_poll_voter, made on the first vote from that
+         * domain's online id) is synced between our domains, so a vote on one counts, and shows, on all of them. A poll you voted on in an earlier visit stays hidden, unless its results
          * are shown. The owner's Poll button opens the editor (/~chat/polls). */
         const lumenPoll = (function () {
             const box = document.getElementById('homePoll'), btn = document.getElementById('homePollBtn');
@@ -11142,16 +11143,20 @@ function getLoadingDurationMs() { return 0; }
                 id = localStorage.getItem('lumenOnlineId') || '';
                 if (!/^[\w-]{8,64}$/.test(id)) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('lumenOnlineId', id); }
             } catch (e) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); }
+            const VOTER = 'lumen_poll_voter';
+            const voter = () => { try { const v = localStorage.getItem(VOTER) || ''; return /^[\w-]{8,64}$/.test(v) ? v : ''; } catch (e) { return ''; } };
+            const beVoter = () => { if (!voter()) { try { localStorage.setItem(VOTER, id); } catch (e) {} } return voter() || id; };
             let wait = 5000, pinger = 0;
             function connect() {
                 let sock;
-                try { sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'online?id=' + encodeURIComponent(id)); } catch (e) { return; }
+                try { sock = new WebSocket(LUMEN_CHAT_BASE.replace(/^http/, 'ws') + 'online?id=' + encodeURIComponent(id) + (voter() ? '&voter=' + encodeURIComponent(voter()) : '')); } catch (e) { return; }
                 sock.onopen = () => { wait = 5000; pinger = setInterval(() => { try { sock.send('ping'); } catch (e) {} }, 30000); };
                 sock.onmessage = e => {
                     let m;
                     try { m = JSON.parse(e.data); } catch (err) { return; }
                     if (m && m.ads) { if (window.lumenPopEvery) window.lumenPopEvery(m.ads.popEvery); return; }
-                    if (m && 'poll' in m) { lumenPoll.show(m.poll, v => { try { sock.send(JSON.stringify({ vote: v })); return sock.readyState === 1; } catch (err) { return false; } }); return; }
+                    if (m && m.poll && m.poll.mine != null) beVoter();   // voted before our domains shared it
+                    if (m && 'poll' in m) { lumenPoll.show(m.poll, v => { try { sock.send(JSON.stringify({ vote: { ...v, voter: beVoter() } })); return sock.readyState === 1; } catch (err) { return false; } }); return; }
                     if (!m || typeof m.online !== 'number') return;
                     count.textContent = Math.max(1, m.online).toLocaleString();
                     pill.hidden = false;
