@@ -51,16 +51,30 @@
         if (!zone) return;
         var k = KEYS[zone];
         function script(src) { var e = document.createElement('script'); e.setAttribute('data-cfasync', 'false'); e.src = src; return e; }
-        // Popunder: at most one every 5 minutes in each browser (Adsterra has no setting for it). Lumen loads its script only
-        // when 5 minutes have passed since the last one, and the last one is when the page lost focus to a new tab or
-        // window within 1.5 s of a click (a Lumen button that opens a window counts too: no ad for 5 minutes, no harm).
-        // From then until the 5 minutes are up, new windows not opened by Lumen's own code, and see-through links laid over
-        // the page (how it opens tabs on some phones), are refused.
-        var POP_EVERY = 5 * 60 * 1000, POP_KEY = 'adsPopLast', popLoaded = false, guarded = false, clickAt = 0;
-        function popWait() { var t = 0; try { t = +localStorage.getItem(POP_KEY) || 0; } catch (e) {} return Math.max(0, t + POP_EVERY - Date.now()); }
+        // Popunder: at most one every popEvery minutes in each browser (Adsterra has no setting for it). The owner picks the
+        // minutes on the Insights page (0 = none); the USERS ONLINE socket brings them, on connecting and when they change
+        // (lumenPopEvery below). If it hasn't within 4 s, the last ones this browser got are used, or else 5.
+        // Lumen loads Adsterra's script only when that long has passed since the last one, and the last one is when the page
+        // lost focus to a new tab or window within 1.5 s of a click (a Lumen button that opens a window counts too: no ad
+        // for a while, no harm). From then until the time is up, new windows not opened by Lumen's own code, and see-through
+        // links laid over the page (how it opens tabs on some phones), are refused.
+        var popEvery = 5, EVERY_KEY = 'adsPopEvery', POP_KEY = 'adsPopLast', popLoaded = false, popTimer = 0, guarded = false, clickAt = 0;
+        try { var kept = localStorage.getItem(EVERY_KEY); if (/^\d{1,4}$/.test(kept || '')) popEvery = +kept; } catch (e) {}
+        function popWait() {
+            if (!popEvery) return Infinity;
+            var t = 0; try { t = +localStorage.getItem(POP_KEY) || 0; } catch (e) {}
+            return Math.max(0, t + popEvery * 60000 - Date.now());
+        }
+        window.lumenPopEvery = function (minutes) {
+            if (typeof minutes !== 'number' || !(minutes >= 0 && minutes <= 1440)) return;
+            popEvery = minutes;
+            try { localStorage.setItem(EVERY_KEY, String(minutes)); } catch (e) {}
+            loadPop();
+        };
         function loadPop() {
+            clearTimeout(popTimer);
             var wait = popWait();
-            if (wait > 0) { guard(); setTimeout(loadPop, wait + 1000); return; }
+            if (wait > 0) { guard(); if (wait !== Infinity) popTimer = setTimeout(loadPop, wait + 1000); return; }
             if (!popLoaded) { popLoaded = true; document.head.appendChild(script('https://abscloud.org/1/' + k[0])); }
         }
         function notePop() {
@@ -90,7 +104,7 @@
         ['pointerdown', 'click', 'touchend'].forEach(function (t) { window.addEventListener(t, function (e) { if (e.isTrusted) clickAt = Date.now(); }, true); });
         document.addEventListener('visibilitychange', function () { if (document.hidden) notePop(); });
         window.addEventListener('blur', function () { setTimeout(function () { if (!document.hasFocus()) notePop(); }, 0); });
-        loadPop();
+        popTimer = setTimeout(loadPop, 4000);
 
         // Banners: Adsterra's banner script reads the global atOptions and puts its frame next to its own <script>,
         // so one at a time.
@@ -3739,6 +3753,15 @@
             display: flex;
         }
 
+        /* Someone talking: a green ring on their tile, and around their picture in the voice channel list. */
+        .party-tile::after {
+            content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+            box-shadow: inset 0 0 0 3px #23a55a; opacity: 0; transition: opacity 0.12s;
+        }
+        .party-tile.talking::after { opacity: 1; }
+        [data-voice-id] .chat-avatar { border: 1.5px solid rgba(255, 255, 255, 0.18); }
+        [data-voice-id].talking .chat-avatar { border-color: #23a55a; box-shadow: 0 0 0 2px rgba(35, 165, 90, 0.55); }
+
         .party-tile-label {
             position: absolute;
             left: 10px;
@@ -5270,7 +5293,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
         <div class="chat-shell discord-app-shell">
             <!-- 1. Leftmost Discord Server Rail -->
             <nav class="dc-server-rail" aria-label="Servers">
-                <button type="button" class="dc-rail-icon dc-server-lumen active" id="dcNavMessagesBtn" title="Direct Messages" aria-label="Direct Messages" style="padding:0;background:#000000;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+                <button type="button" class="dc-rail-icon dc-server-lumen active" id="dcNavMessagesBtn" title="Direct Messages" aria-label="Direct Messages" style="padding:0;background:#000000;display:flex;align-items:center;justify-content:center;">
                     <span class="dc-rail-pill"></span>
                     <svg class="dc-dm-envelope" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#f2f3f5;"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M3 6.5l9 6.5 9-6.5"/></svg>
                 </button>
@@ -11125,6 +11148,7 @@ function getLoadingDurationMs() { return 0; }
                 sock.onmessage = e => {
                     let m;
                     try { m = JSON.parse(e.data); } catch (err) { return; }
+                    if (m && m.ads) { if (window.lumenPopEvery) window.lumenPopEvery(m.ads.popEvery); return; }
                     if (m && 'poll' in m) { lumenPoll.show(m.poll, v => { try { sock.send(JSON.stringify({ vote: v })); return sock.readyState === 1; } catch (err) { return false; } }); return; }
                     if (!m || typeof m.online !== 'number') return;
                     count.textContent = Math.max(1, m.online).toLocaleString();
@@ -11300,6 +11324,8 @@ function getLoadingDurationMs() { return 0; }
                     track() { return Promise.resolve('ok'); },
                     // "You're typing" for the others in this room (the server passes it on at most every 2.5 s).
                     typing() { if (ws && ws.readyState === 1) { try { ws.send('{"type":"typing"}'); } catch (e) {} } },
+                    // "I've seen this DM" (lumenDmUnread).
+                    read() { if (ws && ws.readyState === 1) { try { ws.send('{"type":"read"}'); } catch (e) {} } },
                     _close() {
                         closed = true; channels.delete(ch); clearTimeout(timer); clearInterval(pinger);
                         if (ws) { try { ws.close(); } catch (e) {} ws = null; }
@@ -11324,6 +11350,7 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'FRIENDS') { window.dispatchEvent(new Event('lumen-friends')); return; }
                             if (msg.event === 'SERVERS') { window.dispatchEvent(new Event('lumen-servers')); return; }
                             if (msg.event === 'MENTIONS') { window.dispatchEvent(new CustomEvent('lumen-mentions', { detail: msg })); return; }
+                            if (msg.event === 'DMS') { window.dispatchEvent(new CustomEvent('lumen-dms', { detail: msg.dms })); return; }
                             if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
@@ -13032,6 +13059,7 @@ function getLoadingDurationMs() { return 0; }
         let partyPeers = {}; // remoteUserId -> RTCPeerConnection
         let partyRealtimeSub = null;
         let partyParticipantsMap = {};
+        const partyTalking = new Set(); // ids of the people talking right now (checkTalking)
 
         /* Calls ("FaceTime Parties") run person to person with WebRTC. Lumen's chat server only passes the connection
          * messages along (lumen.openCall, router/src/chat.js "Calls"). STUN finds each side's public address; with no
@@ -13121,10 +13149,12 @@ function getLoadingDurationMs() { return 0; }
             listEl.innerHTML = '';
             entries.forEach(mem => {
                 const row = document.createElement('div');
+                row.dataset.voiceId = mem.id;
+                row.classList.toggle('talking', partyTalking.has(mem.id));
                 row.style.cssText = 'display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.04);font-size:0.78rem;color:#dbdee1;';
                 const av = document.createElement('div');
                 av.className = 'chat-avatar';
-                av.style.cssText = 'width:20px;height:20px;font-size:0.62rem;flex-shrink:0;border:1.5px solid #23a55a;';
+                av.style.cssText = 'width:20px;height:20px;font-size:0.62rem;flex-shrink:0;';
                 applyChatAvatar(av, mem.avatar || null, mem.name);
                 const nm = document.createElement('span');
                 nm.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;';
@@ -13187,6 +13217,66 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             if (tile) tile.remove();
             const count = partyGrid.querySelectorAll('.party-tile').length;
             partyCountLabel.textContent = count === 1 ? '1 in call' : `${count} in call`;
+        }
+
+        // Who's talking. Your own microphone is measured here; for everyone else, WebRTC says how loud the sound it just
+        // played was. A ring stays on for a moment after the sound stops, so it doesn't flicker between words.
+        const TALK_LEVEL = 0.015, TALK_HOLD = 450;
+        const partyHeard = {};   // user id -> when they were last loud enough
+        let partyTalkTimer = null, partyMic = null;
+        function startTalkWatch() {
+            stopTalkWatch();
+            const track = localPartyStream && localPartyStream.getAudioTracks()[0];
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (track && AC) {
+                try {
+                    const ctx = new AC(), meter = ctx.createAnalyser();
+                    meter.fftSize = 1024;
+                    ctx.createMediaStreamSource(new MediaStream([track])).connect(meter);
+                    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                    partyMic = { ctx, meter, buf: new Uint8Array(meter.fftSize) };
+                } catch (e) { partyMic = null; }
+            }
+            partyTalkTimer = setInterval(checkTalking, 120);
+        }
+        function stopTalkWatch() {
+            clearInterval(partyTalkTimer); partyTalkTimer = null;
+            if (partyMic) { try { partyMic.ctx.close(); } catch (e) {} partyMic = null; }
+            for (const id in partyHeard) delete partyHeard[id];
+            partyTalking.clear();
+        }
+        function micLevel() {
+            if (!partyMic || partyMuted) return 0;
+            partyMic.meter.getByteTimeDomainData(partyMic.buf);
+            let sum = 0;
+            for (const v of partyMic.buf) sum += (v - 128) * (v - 128);
+            return Math.sqrt(sum / partyMic.buf.length) / 128;
+        }
+        function peerLevel(pc) {
+            let top = 0;
+            for (const r of pc.getReceivers()) {
+                if (!r.track || r.track.kind !== 'audio' || !r.getSynchronizationSources) continue;
+                for (const s of r.getSynchronizationSources()) {
+                    const at = s.timestamp > 1e12 ? s.timestamp - performance.timeOrigin : s.timestamp;   // some browsers count from 1970
+                    if (performance.now() - at < 1000) top = Math.max(top, s.audioLevel || 0);
+                }
+            }
+            return top;
+        }
+        function checkTalking() {
+            const now = Date.now();
+            if (sbUser && micLevel() > TALK_LEVEL) partyHeard[sbUser.id] = now;
+            for (const id in partyPeers) {
+                const p = partyParticipantsMap[id];
+                try { if (p && !p.muted && peerLevel(partyPeers[id]) > TALK_LEVEL) partyHeard[id] = now; } catch (e) {}
+            }
+            const here = new Set([sbUser && sbUser.id, ...Object.keys(partyParticipantsMap)]);
+            for (const id of new Set([...Object.keys(partyHeard), ...partyTalking])) {
+                const on = here.has(id) && now - (partyHeard[id] || 0) < TALK_HOLD;
+                if (on === partyTalking.has(id)) continue;
+                if (on) partyTalking.add(id); else partyTalking.delete(id);
+                document.querySelectorAll(`.party-tile[data-peer-id="${id}"], [data-voice-id="${id}"]`).forEach(el => el.classList.toggle('talking', on));
+            }
         }
 
         // partyRealtimeSub is the open call (lumen.openCall); signals go to one person through it.
@@ -13372,6 +13462,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
 
             const myName = getDisplayName(sbUser, sbProfile);
             upsertPartyTile(sbUser.id, myName, localPartyStream, true, partyMuted, partyCamOn, myChatAvatarKey());
+            startTalkWatch();
 
             const callHandle = await sb.lumen.openCall(partyId, { muted: partyMuted, camOn: partyCamOn }, ev => onPartyEvent(partyId, ev));
             if (activePartyId !== partyId) { if (callHandle.close) callHandle.close(); return; }
@@ -13394,6 +13485,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             activePartyId = null;
             activePartyHostId = null;
 
+            stopTalkWatch();
             Object.keys(partyPeers).forEach(dropPeer);
             partyPeers = {};
             partyParticipantsMap = {};
@@ -15317,10 +15409,12 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                         ['Call', 'accept', 'Start Private Voice Call', () => openDm(fr, true)],
                         ['✕', 'decline', 'Remove friend', () => { if (confirm('Remove ' + shownName(fr) + ' from your friends?')) act('remove', { id: fr.id }); }]
                     ]);
-                    if (u && currentChatRoom === getPrivateDmRoom(u.id, fr.id)) el.classList.add('active');
+                    if (u) el.dataset.room = getPrivateDmRoom(u.id, fr.id);
+                    if (u && currentChatRoom === el.dataset.room) el.classList.add('active');
                     el.addEventListener('click', () => openDm(fr, false));
                     dmList.appendChild(el);
                 });
+                window.__lumenDmDraw?.();   // put the unread counts back
             }
 
             addForm?.addEventListener('submit', async () => {
@@ -15817,6 +15911,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (!t || t._gone) return;
                 t._gone = true;
                 timed.delete(t);
+                if (ringing.delete(t) && !ringing.size) stopRing();
                 if (t._onGone) t._onGone();
                 t.classList.add('ln-out');
                 setTimeout(() => { t.remove(); raise(); }, 180);
@@ -16005,7 +16100,14 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 const voice = button('ln-go', ICON.mic, 'Voice only', join(false));
                 vid.title = 'Join with your camera and microphone';
                 voice.title = 'Join with your microphone only';
-                acts.append(vid, voice, button('ln-no', ICON.hang, 'Decline', () => { if (row.party_id) declined.add(row.party_id); dismiss(t); }));
+                acts.append(vid, voice, button('ln-no', ICON.hang, 'Decline', () => {
+                    if (row.party_id) {
+                        declined.add(row.party_id);
+                        // Your other open Lumen tabs stop ringing too (answering tells them by itself).
+                        try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'declined', call: row.party_id })); } catch (e) {}
+                    }
+                    dismiss(t);
+                }));
                 t.appendChild(acts);
                 startRing(t, preview(row));   // the test call rings once
                 return t;
@@ -16040,7 +16142,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 const b = document.createElement('b');
                 b.textContent = 'In a call';
                 const sub = document.createElement('span');
-                sub.textContent = /^dm_/.test(where.channel || '') ? 'with ' + shownName(row) : whereText(where);
+                const withText = /^dm_/.test(where.channel || '') ? 'with ' + shownName(row) : whereText(where);
+                sub.textContent = withText;
                 label.append(b, sub);
                 top.append(live, label);
                 const acts = document.createElement('div');
@@ -16053,10 +16156,12 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 function paint() {
                     if (activePartyId !== row.party_id) { dismiss(t); return; }
                     t.hidden = inChat();
+                    const loud = [...partyTalking].filter(id => !sbUser || id !== sbUser.id).map(id => (partyParticipantsMap[id] || {}).name).filter(Boolean);
+                    sub.textContent = !loud.length ? withText : loud.length > 2 ? 'Several people are talking' : loud.join(' and ') + (loud.length === 1 ? ' is talking' : ' are talking');
                     mute.querySelector('span').textContent = partyMuted ? 'Unmute' : 'Mute';
                     mute.classList.toggle('on', !!partyMuted);
                 }
-                const watch = setInterval(paint, 700);
+                const watch = setInterval(paint, 350);
                 t._onGone = () => clearInterval(watch);
                 paint();
             }
@@ -21622,7 +21727,9 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
   .chat-channel-btn .dc-ch-mention { margin-left: auto; min-width: 16px; height: 16px; padding: 0 5px; border-radius: 999px;
     background: #f23f43; color: #fff; font-size: 0.66rem; font-weight: 800; line-height: 16px; text-align: center; flex: 0 0 auto; }
   .chat-channel-btn .dc-ch-mention + .ch-note, .chat-channel-btn .ch-note + .dc-ch-mention { margin-left: 6px; }
-  .chat-channel-btn.has-mention { color: #f2f3f5 !important; font-weight: 700; }
+  .chat-channel-btn.has-mention, .friend-dm-item.has-unread { color: #f2f3f5 !important; font-weight: 700; }
+  .friend-dm-item .dc-dm-count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: #f23f43; color: #fff; font-size: 0.68rem; font-weight: 800; line-height: 18px; text-align: center; flex: 0 0 auto; }
   #lumenMentionBar { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 12px 6px 16px; background: #5865f2;
     color: #fff; font-size: 0.82rem; font-weight: 600; border-radius: 0 0 8px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); z-index: 5; }
   #lumenMentionBar[hidden] { display: none !important; }
@@ -21780,6 +21887,63 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
     });
     draw();
     setTimeout(refresh, 1500);
+})();
+
+// ---- Unread DMs: a red count on Messages (the envelope) and next to each person in the list. The chat server sends
+// the counts ({event:"DMS"}) when the chat connects and whenever they change. A DM is read once it's on screen. ----
+(function lumenDmUnread() {
+    const btn = document.getElementById('dcNavMessagesBtn'), view = document.getElementById('view-chat');
+    const shell = view && view.querySelector('.chat-shell'), wrap = document.getElementById('chatRoomWrap');
+    if (!btn || !shell || !wrap) return;
+    const fmt = n => n > 99 ? '99+' : String(n);
+    let dms = {};
+    const badge = document.createElement('span');
+    badge.className = 'dc-rail-badge';
+    badge.id = 'dcDmUnreadBadge';
+    badge.hidden = true;
+    btn.appendChild(badge);
+
+    // The DM on screen right now, or ''. On a phone the list covers it.
+    const phone = window.matchMedia('(max-width: 720px), (pointer: coarse) and (max-height: 520px)');   // as chatOnPhones
+    function seeing() {
+        if (phone.matches && shell.classList.contains('dc-m-list')) return '';
+        const room = typeof currentChatRoom === 'string' ? currentChatRoom : '';
+        return room.startsWith('dm_') && document.visibilityState === 'visible' && view.classList.contains('active')
+            && !wrap.hidden && wrap.getClientRects().length ? room : '';
+    }
+    function draw() {
+        const open = seeing();
+        let total = 0;
+        for (const room in dms) if (room !== open) total += dms[room];
+        badge.hidden = !total;
+        badge.textContent = total ? fmt(total) : '';
+        const label = total ? 'Direct Messages, ' + total + ' unread' : 'Direct Messages';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        document.querySelectorAll('#friendsDmList .friend-dm-item').forEach(el => {
+            const n = el.dataset.room !== open && dms[el.dataset.room] || 0;
+            let b = el.querySelector('.dc-dm-count');
+            el.classList.toggle('has-unread', !!n);
+            if (!n) { if (b) b.remove(); return; }
+            if (!b) { b = document.createElement('span'); b.className = 'dc-dm-count'; el.insertBefore(b, el.lastElementChild); }
+            b.textContent = fmt(n);
+            b.title = n + ' unread';
+        });
+    }
+    function check() {
+        const open = seeing();
+        if (open && dms[open]) { try { if (sbChannelSub && sbChannelSub.read) sbChannelSub.read(); } catch (e) {} }
+        draw();
+    }
+    window.__lumenDmDraw = draw;
+    window.addEventListener('lumen-dms', e => { dms = e.detail || {}; check(); });
+    window.addEventListener('lumen-room-open', check);
+    window.addEventListener('lumen-session', () => { try { if (getSupabase().lumen.signedIn()) return; } catch (e) {} dms = {}; draw(); });
+    document.addEventListener('visibilitychange', check);
+    // Coming back to Chat, or closing the list on a phone, can put a DM on screen.
+    const mo = new MutationObserver(check);
+    [view, shell, wrap].forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['class', 'hidden'] }));
+    draw();
 })();
 </script>
 

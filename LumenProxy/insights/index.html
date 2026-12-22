@@ -13,6 +13,7 @@
      GA_PROPERTY_ID and GA_SERVICE_KEY secrets; until they're added that part shows the setup steps.
      For the owner only, ad revenue from Adsterra (GET /~chat/insights/ads; router/src/adsterra.js), which needs the
      ADSTERRA_API_KEY secret; until it's added that part shows the setup steps.
+     Also for the owner only, how often popunder ads can show (GET and POST /~chat/insights/popunder).
      "Chat storage and servers" (GET /~chat/insights/chat) shows how many custom servers there are and how much the chat's
      file bucket (R2) holds, from Cloudflare's R2 numbers, or the chat server's own count when those can't be read. -->
 
@@ -47,6 +48,13 @@
   button:hover { border-color: var(--line-2); }
   button:disabled { opacity: .5; cursor: default; }
   .error { color: var(--danger); font-size: 14px; }
+  .setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .setrow label { color: var(--muted); font-size: 14px; }
+  .setrow select, .setrow input { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2);
+    color: var(--text); font: inherit; font-size: 14px; color-scheme: dark; }
+  .setrow input { width: 96px; }
+  .setrow button { height: 36px; padding: 0 16px; }
+  .setrow :focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
 
   /* Today: the hero figure and the limit meter */
   .today { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 20px; align-items: end; }
@@ -310,6 +318,33 @@
     </div>
   </div>
 
+  <!-- How often popunder ads can show (/~chat/insights/popunder in router/src/chat.js). The owner only. -->
+  <section class="card" id="pop" hidden aria-labelledby="popTitle">
+    <h2 id="popTitle">Popunder ads <small>only you can see and change this</small></h2>
+    <form class="setrow" id="popForm" novalidate>
+      <label for="popPick">How often a visitor can get one</label>
+      <select id="popPick">
+        <option value="0">Never (off)</option>
+        <option value="1">Every minute</option>
+        <option value="5">Every 5 minutes</option>
+        <option value="10">Every 10 minutes</option>
+        <option value="15">Every 15 minutes</option>
+        <option value="30">Every 30 minutes</option>
+        <option value="60">Every hour</option>
+        <option value="180">Every 3 hours</option>
+        <option value="720">Every 12 hours</option>
+        <option value="1440">Once a day</option>
+        <option value="custom">Custom…</option>
+      </select>
+      <span class="setrow" id="popCustom" hidden>
+        <input type="number" id="popMinutes" min="1" max="1440" step="1" inputmode="numeric" aria-label="Minutes between popunders">
+        <label for="popMinutes">minutes apart</label>
+      </span>
+      <button type="submit" id="popSave" disabled>Save</button>
+    </form>
+    <p class="note" id="popNote" role="status"></p>
+  </section>
+
   <!-- Ad revenue, from Adsterra (GET /~chat/insights/ads; router/src/adsterra.js). The owner only. -->
   <div id="ads" hidden>
     <div style="display:flex;flex-direction:column;gap:20px">
@@ -377,8 +412,12 @@
   var session = null;
   try { session = JSON.parse(localStorage.getItem('lumen_chat_session') || 'null'); } catch (e) {}
 
-  function api(path) {
-    return fetch(CHAT + path, { cache: 'no-store', headers: { authorization: 'Bearer ' + (session && session.token) } }).then(function (r) {
+  function api(path, body) {
+    return fetch(CHAT + path, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: Object.assign({ authorization: 'Bearer ' + (session && session.token) }, body ? { 'content-type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return r.ok ? j : Promise.reject(new Error(j.error || 'The chat server said no (' + r.status + ').')); });
     }, function () { return Promise.reject(new Error('Couldn’t reach the chat server.')); });
   }
@@ -685,6 +724,42 @@
     });
   }
 
+  // How often popunder ads can show. saved = the minutes the server has; a refresh leaves a choice you haven't saved alone.
+  var popSaved = null;
+  function popChoice() { return $('popPick').value === 'custom' ? ($('popMinutes').value === '' ? NaN : Number($('popMinutes').value)) : Number($('popPick').value); }
+  function popDirty() { return popSaved !== null && popChoice() !== popSaved; }
+  function popNote(text, bad) { $('popNote').textContent = text; $('popNote').className = bad ? 'error' : 'note'; }
+  function popShow(minutes) {
+    popSaved = minutes;
+    var preset = [].some.call($('popPick').options, function (o) { return o.value === String(minutes); });
+    $('popPick').value = preset ? String(minutes) : 'custom';
+    $('popMinutes').value = preset ? '' : minutes;
+    popRedraw();
+  }
+  function popRedraw() { $('popCustom').hidden = $('popPick').value !== 'custom'; $('popSave').disabled = !popDirty(); }
+  function loadPop() {
+    if (!isOwner || popDirty()) return;
+    return api('insights/popunder').then(function (p) {
+      $('pop').hidden = false;
+      if (popDirty()) return;
+      if (popSaved === null) popNote('Banners aren’t affected. A change reaches pages that are already open right away.');
+      popShow(p.minutes);
+    }).catch(function (e) { $('pop').hidden = false; popNote(e.message, true); });
+  }
+  $('popPick').addEventListener('change', function () { popNote(''); popRedraw(); if ($('popPick').value === 'custom') $('popMinutes').focus(); });
+  $('popMinutes').addEventListener('input', function () { popNote(''); popRedraw(); });
+  $('popForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var n = popChoice();
+    if (!Number.isInteger(n) || n < ($('popPick').value === 'custom' ? 1 : 0) || n > 1440) { popNote('Pick a whole number of minutes, from 1 to 1440 (a day).', true); return; }
+    $('popSave').disabled = true;
+    popNote('Saving…');
+    api('insights/popunder', { minutes: n }).then(function (p) {
+      popShow(p.minutes);
+      popNote(p.minutes ? 'Saved. Pages that are open have it now.' : 'Saved. No one gets popunders until you turn them back on.');
+    }).catch(function (err) { popNote(err.message, true); popRedraw(); });
+  });
+
   function loadAds() {
     if (!isOwner) return;
     return api('insights/ads').then(function (a) {
@@ -703,6 +778,7 @@
   function load() {
     $('refresh').disabled = true;
     loadGa();
+    loadPop();
     loadAds();
     loadChat();
     return api('insights').then(function (d) {
