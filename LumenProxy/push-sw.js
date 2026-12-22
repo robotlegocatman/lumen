@@ -1,7 +1,7 @@
 /* Lumen's Web Push worker. Its scope, /LumenProxy/push/, is a path no page uses, so it controls nothing and stays
    out of Scramjet's way: it only shows the chat notifications the chat server sends while none of your Lumen pages is
-   open (Settings > Chat > Desktop notifications > Even when Lumen is closed; router/src/push.js in
-   robotlegocatman/singlefile). Clicking one opens Lumen at that chat, or brings an open Lumen window to it. */
+   open, or while they're in the background on another of Lumen's links, where the browser hasn't allowed notifications
+   (Settings > Chat > Desktop notifications; router/src/push.js in robotlegocatman/singlefile). Clicking one opens Lumen at that chat, or brings an open Lumen window to it. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
@@ -15,13 +15,13 @@ self.addEventListener('push', e => {
     icon,
     tag: typeof d.g === 'string' && d.g ? d.g : undefined,
     renotify: !!d.g,
-    data: { o: d.o || null }
+    data: { o: d.o || null, u: typeof d.u === 'string' && /^https?:\/\/[\w.:-]+$/.test(d.u) ? d.u : '' }
   }));
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const o = e.notification.data && e.notification.data.o;
+  const o = e.notification.data && e.notification.data.o, u = (e.notification.data && e.notification.data.u) || '';
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = wins.find(w => w.frameType !== 'nested' && new URL(w.url).pathname.startsWith('/LumenProxy/'));
@@ -30,6 +30,7 @@ self.addEventListener('notificationclick', e => {
       if (o) open.postMessage({ lumenOpen: o });
       return;
     }
-    await self.clients.openWindow('/LumenProxy/' + (o ? '?ln-open=' + encodeURIComponent(JSON.stringify(o)) : ''));
+    // u: Lumen is open on another of its links (this worker can't bring that tab forward): open the chat on that link.
+    await self.clients.openWindow(u + '/LumenProxy/' + (o ? '?ln-open=' + encodeURIComponent(JSON.stringify(o)) : ''));
   })());
 });
