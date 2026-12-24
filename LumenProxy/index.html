@@ -315,11 +315,14 @@
 
         function reloadOnce() {
             try {
-                if (Date.now() - (+sessionStorage.getItem('lsync_reloaded') || 0) < 20000) return;
+                if (Date.now() - (+sessionStorage.getItem('lsync_reloaded') || 0) < 20000) return false;
                 sessionStorage.setItem('lsync_reloaded', String(Date.now()));
-            } catch (e) { return; }
+            } catch (e) { return false; }
             location.reload();
+            return true;
         }
+        // For what should wait until the settings are the right ones and the page is staying (patch notes).
+        window.__lumenSyncSettled = false;
 
         var first = false;
         pull().then(function (changed) {
@@ -329,8 +332,8 @@
         }).then(joinUp).then(function (joined) {
             return joined ? pull().then(function (c) { return push().then(function () { return c; }); }) : false;
         }).then(function (changed) {
-            if (first || changed) reloadOnce();
-        }).catch(function () { ready = true; });
+            if (!((first || changed) && reloadOnce())) window.__lumenSyncSettled = true;
+        }).catch(function () { ready = true; window.__lumenSyncSettled = true; });
 
         addEventListener('pagehide', function () { if (ready) push(true); });
         document.addEventListener('visibilitychange', function () { if (ready && document.visibilityState === 'hidden') push(true); });
@@ -5074,6 +5077,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                 <button type="button" class="lh-blank-link" id="quickWallpaperBtn">Upload Picture</button>
                 <button type="button" class="lh-blank-link" id="quickClearWallpaperBtn" style="display:none;">Reset Wallpaper</button>
                 <button type="button" class="lh-blank-link" id="lowDetailToggleBtn">Low Detail Mode: Off</button>
+                <button type="button" class="lh-blank-link" id="homeNotesBtn">Patch Notes</button>
                 <button type="button" class="lh-blank-link" id="homePollBtn" title="Ask everyone a question here (only you see this button)" hidden>Poll</button>
                 <input type="file" id="quickWallpaperInput" accept="image/*" hidden>
             </div>
@@ -11514,6 +11518,7 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'FRIENDS') { window.dispatchEvent(new Event('lumen-friends')); return; }
                             if (msg.event === 'SERVERS') { window.dispatchEvent(new Event('lumen-servers')); return; }
                             if (msg.event === 'MENTIONS') { window.dispatchEvent(new CustomEvent('lumen-mentions', { detail: msg })); return; }
+                            if (msg.event === 'LATEST') { window.dispatchEvent(new CustomEvent('lumen-room-latest', { detail: msg })); return; }
                             if (msg.event === 'DMS') { window.dispatchEvent(new CustomEvent('lumen-dms', { detail: msg.dms })); return; }
                             if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
                             if (msg.event === 'QUEST' || msg.event === 'TRADE' || msg.event === 'DROP') { window.dispatchEvent(new CustomEvent('lumen-' + msg.event.toLowerCase(), { detail: msg })); return; }
@@ -14088,6 +14093,62 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             return null;
         }
 
+        // Messages sent while this page wasn't connected (between loading the channel and going live, or while it
+        // reconnected). Each time it connects, the server says the channel's newest message (LATEST); if that's newer than
+        // what was loaded or came in live, the messages are asked for again and the missing ones put in.
+        // seen: newest one loaded or received live (not your own, shown as you send them); from: where the gap starts.
+        let chatLive = { room: null, seen: 0, latest: 0, loaded: false };
+        window.addEventListener('lumen-room-latest', e => {
+            if (e.detail.channel !== chatLive.room) return;
+            chatLive.latest = Math.max(chatLive.latest, Number(e.detail.id) || 0);
+            chatCatchUp();
+        });
+        function chatCameIn(row) {
+            if (row.channel !== chatLive.room) return;
+            const id = Number(row.id) || 0;
+            chatLive.latest = Math.max(chatLive.latest, id);
+            if (chatLive.loaded) chatLive.seen = Math.max(chatLive.seen, id);
+        }
+        async function chatCatchUp() {
+            const at = chatLive;
+            if (!at.loaded || at.busy || currentChatRoom !== at.room) return;
+            if (at.from == null) {
+                if (at.latest <= at.seen) return;
+                at.from = at.seen;
+            }
+            const want = at.latest;
+            at.busy = true;
+            const { data, error } = await getSupabase().from('chat_messages').select('*').eq('channel', at.room).order('created_at', { ascending: true }).limit(100);
+            at.busy = false;
+            if (at !== chatLive || currentChatRoom !== at.room) return; // loaded again, or another channel is open
+            if (error || !data) {
+                at.tries = (at.tries || 0) + 1;
+                if (at.tries <= 3) setTimeout(chatCatchUp, 3000 * at.tries);
+                return;
+            }
+            const from = at.from;
+            at.from = null;
+            at.tries = 0;
+            at.seen = Math.max(at.seen, want, data.length ? Number(data[data.length - 1].id) : 0);
+            chatAddMissed(data, from);
+            chatCatchUp(); // more may have come while asking
+        }
+        function chatAddMissed(rows, from) {
+            const shown = new Map([...chatFeed.querySelectorAll('.chat-msg[data-msg-id]')].map(el => [Number(el.dataset.msgId), el]));
+            const missed = rows.filter(r => Number(r.id) > from && !shown.has(Number(r.id)));
+            if (!missed.length) return;
+            const sysEmpty = chatFeed.querySelector('.ai-bubble.sys');
+            if (sysEmpty) sysEmpty.remove();
+            let first = Number(missed[0].id);
+            if (rows.length >= 100 && Number(rows[0].id) > from) { // away for more than one page of messages: start over from these
+                chatFeed.innerHTML = '';
+                first = 0;
+            } else {
+                shown.forEach((el, id) => { if (id > first) chatRemoveMessage(el); }); // newer ones go back in after them, in order
+            }
+            rows.forEach(r => { if (Number(r.id) >= first) renderSingleMessage(r); });
+        }
+
         async function loadChatMessages() {
             setChatReply(null);
             // A custom server's channels are rooms on the chat server too (channel id srv_..._...), so they load,
@@ -14118,6 +14179,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 ? (document.getElementById('chatChannelTitle')?.textContent || '').replace(/^@\s*/, '@') || 'this conversation'
                 : '#' + roomLabel;
             const loadingRoom = currentChatRoom;
+            const live = chatLive = { room: loadingRoom, seen: 0, latest: chatLive.room === loadingRoom ? chatLive.latest : 0, loaded: false };
+            const liveNow = rows => { live.seen = rows.length ? Number(rows[rows.length - 1].id) : 0; live.loaded = true; if (live === chatLive) chatCatchUp(); };
             chatFeed.innerHTML = '<div class="ai-bubble sys">Loading ' + escapeHtml(roomShown) + '...</div>';
 
             const { data, error } = await sb
@@ -14148,10 +14211,12 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 chatFeed.innerHTML = currentChatRoom.startsWith('dm_')
                     ? `<div class="ai-bubble sys">No messages with ${escapeHtml(roomShown)} yet. Say hello!</div>`
                     : `<div class="ai-bubble sys">No messages in ${escapeHtml(roomShown)} yet. Say hello!</div>`;
+                liveNow([]);
                 return;
             }
 
             data.forEach(row => renderSingleMessage(row));
+            liveNow(data);
         }
 
         function subscribeToChatRoom() {
@@ -14203,6 +14268,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     (payload) => {
                         const row = payload.new;
                         if (!row) return;
+                        chatCameIn(row);
                         if (row.id && chatFeed.querySelector(`[data-msg-id="${row.id}"]`)) return;
                         const sysEmpty = chatFeed.querySelector('.ai-bubble.sys');
                         if (sysEmpty) sysEmpty.remove();
@@ -23388,6 +23454,149 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
 })();
 </script>
 
+<style id="lumen-notes">
+/* Patch notes (uses the Gift Lux window's frame, .lgf-*). */
+.lgf-back.ptn-back { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.ptn-card { width: min(560px, 100%); display: flex; flex-direction: column; overflow: hidden; border-color: var(--border, rgba(255,255,255,0.12));
+  /* --lumen- colors stay the same in the Light theme: dark text on the tags and the button. */
+  --lumen-ptn-ink: #10141c; --lumen-ptn-new: #34d399; --lumen-ptn-better: #7cb8fc; --lumen-ptn-fixed: #fbbf24; }
+.ptn-card .lgf-head { margin-bottom: 12px; }
+.ptn-list { flex: 1 1 auto; max-height: min(56vh, 520px); min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px; outline: none;
+  scrollbar-width: thin; scrollbar-color: rgba(127, 127, 140, 0.5) transparent; }
+.ptn-day { padding: 14px 0; border-top: 1px solid var(--border, rgba(255,255,255,0.09)); }
+.ptn-day:first-child { padding-top: 0; border-top: 0; }
+.ptn-day time { font-size: 0.76rem; font-weight: 700; color: var(--muted, #9a9aa6); }
+.ptn-day h3 { margin: 2px 0 10px; font-size: 1rem; font-weight: 800; }
+.ptn-day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ptn-day li { display: flex; gap: 10px; align-items: baseline; font-size: 0.87rem; line-height: 1.45; }
+.ptn-tag { flex: 0 0 58px; text-align: center; padding: 1px 0; border-radius: 6px; font-size: 0.68rem; font-weight: 800; color: var(--lumen-ptn-ink); }
+.ptn-tag.new { background: var(--lumen-ptn-new); }
+.ptn-tag.better { background: var(--lumen-ptn-better); }
+.ptn-tag.fixed { background: var(--lumen-ptn-fixed); }
+.ptn-card .lgf-send { flex-shrink: 0; margin-top: 14px; color: var(--lumen-ptn-ink); }
+@media (max-height: 480px) { .ptn-card { padding: 12px 16px; } .ptn-card .lgf-head { margin-bottom: 6px; } .ptn-card .lgf-send { height: 34px; margin-top: 8px; } }
+</style>
+<script>
+/* Patch notes. Every change people can notice goes in NOTES: newest day first, one entry per day (add to today's if
+   there is one). The window opens by itself on the home screen when the newest entry is at most RECENT_DAYS old and
+   this person hasn't closed it yet (lumen_notes_seen, which follows them to our other domains); adding a line to the
+   newest entry shows it again. The home screen's Patch Notes button and Ctrl+K open it any time. */
+(function initLumenNotes() {
+    const RECENT_DAYS = 7, SEEN = 'lumen_notes_seen';
+    const NOTES = [
+        { date: '2026-12-23', title: 'Quests, trading and leaderboards', items: [
+            ['new', 'Patch notes: this window shows what changed when Lumen gets an update.'],
+            ['new', 'Daily quests in the Shop: three a day, paid in Lux, with a bonus for finishing all of them.'],
+            ['new', 'Streak rewards: bonus Lux at 5, 10, 20, 30, 50 and 100 days in a row.'],
+            ['new', 'Trading: swap items and Lux with other people from the Shop or their profile card.'],
+            ['new', 'Weekly shop items that change every Monday, plus 9 new expensive ones.'],
+            ['new', 'Lux drops: free Lux in chat for the first people to click.'],
+            ['new', 'Leaderboards for Lux, chat messages and streaks.'],
+            ['better', 'Game pictures are kept in your browser, so they show right away the next time.'],
+            ['fixed', 'Chat messages sent while you were connecting or reconnecting no longer go missing until you refresh.']
+        ] },
+        { date: '2026-12-21', title: 'Polls and better notifications', items: [
+            ['new', 'Polls on the home screen. Your vote counts once across all Lumen links.'],
+            ['new', 'Red badges count your unread DMs.'],
+            ['new', 'A green ring shows who is talking in a call.'],
+            ['better', 'Desktop notifications work across Lumen links once you turn them on.'],
+            ['better', 'Chat settings save by themselves.'],
+            ['fixed', 'Answering a call in one tab stops the ringing in your other tabs.']
+        ] },
+        { date: '2026-12-20', title: 'Search everything, and chat on phones', items: [
+            ['new', 'Search from anywhere with Ctrl+K or the Search button: the web, games, pages, tabs and bookmarks.'],
+            ['new', 'Favorite games, recently played games and game categories.'],
+            ['new', 'Lumen AI can open sites, start games and switch engines when you ask it to.'],
+            ['new', 'Daily Lux streaks, and “is typing” in chat.'],
+            ['new', 'The browser suggests another engine when a page looks blocked or blank.'],
+            ['better', 'Chat fits phones, with a Channels button.'],
+            ['better', 'Links in chat are blocked to stop spam.'],
+            ['fixed', 'YouTube on the Ultraviolet engine.']
+        ] },
+        { date: '2026-12-19', title: 'Faster cloud games', items: [
+            ['better', 'The cloud games list and covers show right away, and games are ready to start sooner.'],
+            ['fixed', 'YouTube on the Pepe engine.']
+        ] },
+        { date: '2026-12-18', title: 'Pepe engine', items: [
+            ['new', 'Pepe, a third browsing engine.'],
+            ['better', 'The dot next to each engine shows whether it’s really working.'],
+            ['better', 'The Games page uses the whole screen.'],
+            ['better', 'Profile cards show the username under the display name.']
+        ] },
+        { date: '2026-12-17', title: 'Lux gifts', items: [
+            ['new', 'Send Lux to other people with Gift Lux.'],
+            ['better', 'Smoother menu and glass effects on slow computers.']
+        ] },
+        { date: '2026-12-16', title: 'Lumen AI', items: [
+            ['new', 'Lumen AI, a free chatbot on the AI page.'],
+            ['new', 'Notifications for messages and calls even when Lumen is closed.'],
+            ['new', 'Three new links: lumenproxy.app, lumenproxy.me and lumenproxy.tech.']
+        ] },
+        { date: '2026-12-15', title: 'Notifications and themes', items: [
+            ['new', 'Pop-ups and sounds for messages, mentions and calls while you’re in games or browsing.'],
+            ['new', 'Desktop notifications, in Settings → Chat.'],
+            ['new', 'Customize in Settings: accent color, glass, corners and the Jet Black theme.'],
+            ['better', 'A cleaner Light theme.']
+        ] },
+        { date: '2026-12-14', title: 'Cloud games', items: [
+            ['new', 'Cloud games: play big mobile games in the browser with a CloudMoon account.'],
+            ['new', 'A right-click menu with Inspect for pages and games.']
+        ] }
+    ];
+    const NAMES = { new: 'New', better: 'Better', fixed: 'Fixed' }, version = NOTES[0].date + '.' + NOTES[0].items.length;
+    const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+    const get = () => { try { return localStorage.getItem(SEEN); } catch (e) { return null; } };
+    let back = null, before = null;
+
+    function close() {
+        if (!back) return;
+        const b = back; back = null;
+        try { localStorage.setItem(SEEN, version); } catch (e) {}
+        b.classList.remove('show');
+        setTimeout(() => b.remove(), 200);
+        if (before && before.isConnected && before !== document.body) before.focus({ preventScroll: true });
+    }
+    function open() {
+        if (back) return;
+        before = document.activeElement;
+        const mine = back = document.createElement('div');
+        back.className = 'lgf-back ptn-back';
+        back.innerHTML = '<div class="lgf-card ptn-card" role="dialog" aria-modal="true" aria-labelledby="ptnTitle"><div class="lgf-head"><h2 id="ptnTitle">Patch notes</h2>'
+            + '<button type="button" class="lgf-x" aria-label="Close">✕</button></div><div class="ptn-list" tabindex="0" role="region" aria-label="Changes by date"></div><button type="button" class="lgf-send">Got it</button></div>';
+        back.querySelector('.ptn-list').innerHTML = NOTES.map(n => '<section class="ptn-day"><time datetime="' + n.date + '">'
+            + day(n.date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) + '</time><h3>' + escapeHtml(n.title) + '</h3><ul>'
+            + n.items.map(([k, t]) => '<li><span class="ptn-tag ' + k + '">' + NAMES[k] + '</span><span>' + escapeHtml(t) + '</span></li>').join('') + '</ul></section>').join('');
+        document.body.appendChild(back);
+        requestAnimationFrame(() => mine.classList.add('show'));
+        back.addEventListener('click', e => { if (e.target === mine) close(); });
+        back.querySelector('.lgf-x').addEventListener('click', close);
+        back.querySelector('.lgf-send').addEventListener('click', close);
+        back.querySelector('.lgf-send').focus({ preventScroll: true });
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && back && [...document.querySelectorAll('.lgf-back')].pop() === back) { e.stopPropagation(); close(); }
+    }, true);
+
+    // By itself: once the settings sync is done (they may have closed it on another domain, or the page may be about to
+    // reload), on the home screen, with nothing else open and nobody typing.
+    let timer = null, waited = 0;
+    function check() {
+        clearTimeout(timer);
+        if (back || get() === version || Date.now() - day(NOTES[0].date) > RECENT_DAYS * 864e5) return;
+        const at = document.activeElement, typing = at && /^(INPUT|TEXTAREA)$/.test(at.tagName) && at.value;
+        const home = document.getElementById('view-home').classList.contains('active') && !document.getElementById('browserFrame').classList.contains('open');
+        if (!home) return; // looks again when home opens
+        if (typing || document.querySelector('.lgf-back, .modal-overlay.open, .modal-overlay.active, .modal-overlay.show') || (window.__lumenSyncSettled === false && (waited += 500) < 6000)) { timer = setTimeout(check, 500); return; }
+        open();
+    }
+    const mo = new MutationObserver(check);
+    ['view-home', 'browserFrame'].forEach(id => mo.observe(document.getElementById(id), { attributes: true, attributeFilter: ['class'] }));
+    timer = setTimeout(check, 400);
+
+    window.LumenNotes = { open };
+    document.getElementById('homeNotesBtn').addEventListener('click', open);
+})();
+</script>
 <style id="lumen-games-wide">
 /* Games: the grid runs the full width of the screen; Library/Cloud on the left (next to the title), a wider search on
    the right in the same glass pill style and height as the switch. */
@@ -23868,6 +24077,7 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
         { title: 'Leaderboard', words: 'leaderboard top ranking rank most lux messages chats streaks', run: () => window.LumenBoard && window.LumenBoard.open() },
         { title: 'Trade', words: 'trade swap items lux offers cosmetics', run: () => window.LumenEconomy && window.LumenEconomy.trade() },
         { title: 'Daily quests', words: 'daily quests streak rewards earn lux', run: () => setView('shop') },
+        { title: 'Patch notes', words: 'patch notes changelog whats new updates changes', run: () => window.LumenNotes && window.LumenNotes.open() },
         { title: 'Profile', words: 'profile account me avatar', run: () => setView('profile') },
         { title: 'Media', words: 'media movies tv vm', run: () => setView('vm') },
         { title: 'Settings', words: 'settings options preferences theme cloak panic', run: () => { const b = $('lhSettings'); if (b) b.click(); } },
