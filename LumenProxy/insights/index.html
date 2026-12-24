@@ -15,7 +15,9 @@
      ADSTERRA_API_KEY secret; until it's added that part shows the setup steps.
      Also for the owner only, how often popunder ads can show (GET and POST /~chat/insights/popunder).
      "Chat storage and servers" (GET /~chat/insights/chat) shows how many custom servers there are and how much the chat's
-     file bucket (R2) holds, from Cloudflare's R2 numbers, or the chat server's own count when those can't be read. -->
+     file bucket (R2) holds, from Cloudflare's R2 numbers, or the chat server's own count when those can't be read.
+     "Look inside servers" (the owner only; GET /~chat/insights/servers, then GET /~chat/messages) reads any custom
+     server's channels without joining it. It can't send, change or delete anything. -->
 
 <style>
   :root {
@@ -105,6 +107,28 @@
   .bar:focus-visible { box-shadow: 0 0 0 2px var(--info); border-radius: 4px; }
   .empty { color: var(--faint); font-size: 14px; }
   .note { color: var(--faint); font-size: 13px; }
+
+  /* Look inside servers */
+  #look input { height: 38px; width: 100%; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; }
+  #look :focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+  .srvs, .msgs { color-scheme: dark; scrollbar-width: thin; }
+  .srvs { display: flex; flex-direction: column; gap: 4px; max-height: 380px; overflow-y: auto; }
+  .srvs button { height: auto; flex-shrink: 0; width: 100%; padding: 10px 14px; border-radius: 10px; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .srvs b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .srvs span { color: var(--muted); font-weight: 400; }
+  .srvs .when { flex: none; }
+  .lookhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .lookhead b { overflow-wrap: anywhere; min-width: 0; }
+  .chans { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chans button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .msgs { max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background: var(--surface-2); border-radius: 12px; padding: 14px; }
+  .msgs > button { align-self: center; flex-shrink: 0; }
+  .msg { font-size: 14px; }
+  .msg b { font-weight: 600; } .msg time, .msg .re { color: var(--muted); font-size: 12px; }
+  .msg .re { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg img { display: block; max-width: min(320px, 100%); max-height: 260px; border-radius: 8px; margin-top: 6px; }
+  .msg a { color: var(--info); }
 
   details { font-size: 13px; color: var(--muted); }
   summary { cursor: pointer; width: fit-content; }
@@ -227,6 +251,20 @@
     </div>
     <div class="meter" id="r2Meter" role="meter" aria-valuemin="0" aria-label="R2 storage used of the free 10 GB"><i id="r2Fill" style="width:0"></i></div>
     <p class="note" id="r2Note"></p>
+  </section>
+
+  <section class="card" id="look" hidden aria-labelledby="lookTitle">
+    <h2 id="lookTitle">Look inside servers <small id="lookCount"></small></h2>
+    <div id="lookList">
+      <input type="search" id="lookFind" placeholder="Find a server or its owner" aria-label="Find a server or its owner" autocomplete="off">
+      <div class="srvs" id="lookServers" style="margin-top:12px"></div>
+    </div>
+    <div id="lookOne" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="lookhead"><button type="button" id="lookBack">All servers</button><b id="lookName"></b><span class="note" id="lookInfo"></span></div>
+      <div class="chans" id="lookChans"></div>
+      <div class="msgs" id="lookMsgs" tabindex="0" role="region" aria-label="Messages"></div>
+    </div>
+    <p class="note" id="lookNote">Only you can see this. It’s read-only and doesn’t add you to the server.</p>
   </section>
 
   <!-- Lumen AI, the chatbot on Lumen's AI page (the "ai" part of GET /~chat/insights/chat; router/src/ai.js) -->
@@ -709,6 +747,98 @@
     });
   }
 
+  // Look inside servers: the owner reads any custom server's channels without joining it. Messages load when asked for.
+  var lookAll = [], lookAsk = 0;
+  function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  function people(n) { return fmt(n) + (n === 1 ? ' member' : ' members'); }
+  function loadLook() {
+    if (!isOwner) return;
+    return api('insights/servers').then(function (r) {
+      lookAll = r.servers.sort(function (a, b) { return (b.last || b.created) - (a.last || a.created); });
+      $('lookCount').textContent = lookAll.length ? 'latest activity first' : '';
+      $('look').hidden = false;
+      drawLook();
+    }).catch(function (e) { $('look').hidden = false; $('lookNote').textContent = e.message; $('lookNote').className = 'error'; });
+  }
+  function drawLook() {
+    var q = $('lookFind').value.trim().toLowerCase(), box = $('lookServers'), at = box.scrollTop;
+    var list = lookAll.filter(function (s) { return (s.name + ' ' + s.owner).toLowerCase().indexOf(q) >= 0; });
+    box.textContent = '';
+    list.forEach(function (s) {
+      var b = el('button'), left = el('span');
+      b.type = 'button';
+      left.appendChild(el('b', null, s.name));
+      left.appendChild(el('span', null, 'by ' + (s.owner || 'a deleted account') + ' · ' + people(s.members)));
+      b.appendChild(left);
+      b.appendChild(el('span', 'when', s.last ? when(s.last) : 'No messages'));
+      b.addEventListener('click', function () { openLook(s); });
+      box.appendChild(b);
+    });
+    if (!list.length) box.appendChild(el('p', 'empty', lookAll.length ? 'No server matches that.' : 'No one has made a server yet.'));
+    box.scrollTop = at;
+  }
+  function openLook(s) {
+    $('lookList').hidden = true; $('lookOne').hidden = false;
+    $('lookName').textContent = s.name;
+    $('lookInfo').textContent = 'by ' + (s.owner || 'a deleted account') + ' · ' + people(s.members) + ' · made ' + when(s.created);
+    $('lookChans').textContent = '';
+    s.channels.forEach(function (c) {
+      var b = el('button', null, '#' + c.name);
+      b.type = 'button';
+      b.addEventListener('click', function () { openChannel(c, b); });
+      $('lookChans').appendChild(b);
+      c.button = b;
+    });
+    var first = s.channels.slice().sort(function (a, b) { return b.last - a.last; })[0];
+    if (first) openChannel(first, first.button);
+    $('lookBack').focus();
+  }
+  function openChannel(c, button) {
+    [].forEach.call($('lookChans').children, function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+    $('lookMsgs').textContent = '';
+    moreMessages(c, 0, ++lookAsk);
+  }
+  function moreMessages(c, before, ask) {
+    var box = $('lookMsgs'), old = box.querySelector(':scope > button'), wait = el('p', 'empty', 'Loading…');
+    if (old) old.remove();
+    box.prepend(wait);
+    api('messages?channel=' + encodeURIComponent(c.id) + '&limit=100' + (before ? '&before=' + before : '')).then(function (r) {
+      if (ask !== lookAsk) return;
+      wait.remove();
+      var tall = box.scrollHeight, top = box.scrollTop, part = document.createDocumentFragment();
+      if (r.messages.length === 100) {
+        var b = el('button', null, 'Show older messages');
+        b.type = 'button';
+        b.addEventListener('click', function () { moreMessages(c, r.messages[0].id, ask); });
+        part.appendChild(b);
+      }
+      r.messages.forEach(function (m) { part.appendChild(message(m)); });
+      if (!before && !r.messages.length) part.appendChild(el('p', 'empty', 'No messages in this channel.'));
+      box.prepend(part);
+      box.scrollTop = before ? top + box.scrollHeight - tall : box.scrollHeight;
+    }).catch(function (e) { if (ask === lookAsk) { wait.textContent = e.message; wait.className = 'error'; } });
+  }
+  function message(m) {
+    var d = el('div', 'msg'), head = el('div');
+    head.appendChild(el('b', null, m.username || 'Deleted account'));
+    head.appendChild(document.createTextNode(' '));
+    head.appendChild(el('time', null, when(Date.parse(m.created_at)) + (m.edited_at ? ' (edited)' : '')));
+    if (m.reply) d.appendChild(el('div', 're', m.reply.missing ? 'Reply to a deleted message' : 'Reply to ' + m.reply.username + ': ' + (m.reply.content || 'a file')));
+    d.appendChild(head);
+    var text = m.type === 'party' || m.type === 'party_ended' ? 'Started a call' : m.content;
+    if (text) d.appendChild(el('p', null, text));
+    (m.attachments || []).forEach(function (f) {
+      var a = el('a', null, /^image\//.test(f.type) ? null : f.name || 'File');
+      a.href = CHAT + 'file/' + String(f.key).split('/').map(encodeURIComponent).join('/');
+      a.target = '_blank'; a.rel = 'noopener';
+      if (/^image\//.test(f.type)) { var i = el('img'); i.loading = 'lazy'; i.alt = f.name || 'Picture'; i.src = a.href; a.appendChild(i); }
+      d.appendChild(a);
+    });
+    return d;
+  }
+  $('lookFind').addEventListener('input', drawLook);
+  $('lookBack').addEventListener('click', function () { lookAsk++; $('lookOne').hidden = true; $('lookList').hidden = false; $('lookFind').focus(); });
+
   function loadGa() {
     return api('insights/ga').then(function (g) {
       $('ga').hidden = false;
@@ -781,6 +911,7 @@
     loadPop();
     loadAds();
     loadChat();
+    loadLook();
     return api('insights').then(function (d) {
       if (d.setup) { $('app').hidden = true; $('setup').hidden = false; return; }
       if (d.error) throw new Error(d.error);
