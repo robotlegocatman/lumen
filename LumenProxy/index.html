@@ -5242,6 +5242,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div class="lux-pill" id="shopLuxBalance">✦ 100 Lux</div>
                     <button type="button" class="lux-daily-btn" id="shopDailyBtn">Claim Daily +100 Lux</button>
                     <button type="button" class="lux-daily-btn" id="shopGiftBtn" title="Give some of your Lux to someone"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg> Gift Lux</button>
+                    <button type="button" class="lux-daily-btn" id="shopTradeBtn" title="Trade items and Lux with someone"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Trade<span class="eco-dot eco-trades" hidden></span></button>
                     <button type="button" class="lux-daily-btn" id="shopBoardBtn" title="Who has the most Lux and messages"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg> Leaderboard</button>
                 </div>
             </div>
@@ -5266,6 +5267,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
 
             <div class="shop-cat-tabs" id="shopCatTabs">
                 <button type="button" class="shop-cat-btn active" data-shop-cat="all">All Items</button>
+                <button type="button" class="shop-cat-btn" data-shop-cat="weekly">⏳ This Week</button>
                 <button type="button" class="shop-cat-btn" data-shop-cat="locker">🔒 Locker</button>
                 <button type="button" class="shop-cat-btn" data-shop-cat="accessory">PFP Accessories</button>
                 <button type="button" class="shop-cat-btn" data-shop-cat="effect">PFP Effects</button>
@@ -5549,6 +5551,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                             <input type="file" id="chatAttachInput" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime" multiple hidden>
                             <input type="text" id="chatMessageInput" placeholder="Message #general-chat" autocomplete="off" maxlength="1000">
                             <div class="dc-right-actions">
+                                <button type="button" class="dc-icon-btn" id="dcDropBtn" title="Drop Lux in this channel" aria-label="Drop Lux" hidden>
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5l2.6 7.9 7.9 2.6-7.9 2.6L12 22.5l-2.6-7.9L1.5 12l7.9-2.6z"/></svg>
+                                </button>
                                 <button type="button" class="dc-icon-btn" id="dcGiftBtn" title="Christmas Gift / Shop" aria-label="Gift">
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-2.18A3 3 0 0 0 15 3a2.99 2.99 0 0 0-3 2.68A2.99 2.99 0 0 0 9 3a3 3 0 0 0-2.82 4H4a2 2 0 0 0-2 2v3a1 1 0 0 0 1 1h1v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7h1a1 1 0 0 0 1-1V9a2 2 0 0 0-2-2zm-5-2a1 1 0 1 1 0 2h-2V6a1 1 0 0 1 1-1h1zM9 5h1a1 1 0 0 1 1 1v1H9a1 1 0 1 1 0-2zm-5 4h7v2H4V9zm2 4h5v7H6v-7zm12 7h-5v-7h5v7zm2-9h-7V9h7v2z"/></svg>
                                 </button>
@@ -9008,6 +9013,7 @@ function getLoadingDurationMs() { return 0; }
             return on;
         }
         function noteRecentGame(entry) {
+            if (window.LumenEconomy) window.LumenEconomy.played();   // the "play a game" quest
             const l = gameList(GAME_RECENT_KEY).filter(e => !(e.k === entry.k && String(e.id) === String(entry.id)));
             l.unshift({ ...entry, at: Date.now() });
             gameListSave(GAME_RECENT_KEY, l.slice(0, 16));
@@ -10682,6 +10688,30 @@ function getLoadingDurationMs() { return 0; }
         const LUX_DAY_MS = 24 * 60 * 60 * 1000;
 
         const SHOP_CATALOG = [
+            // Things to save up for
+            { id: 'acc_diamond', category: 'accessory', name: 'Diamond Crown', desc: 'A crown cut from solid diamond', price: 3000, svg: `<svg viewBox="0 0 52 30" width="32" height="19"><path d="M4 26L6 9L16 17L26 3L36 17L46 9L48 26Z" fill="#a5f3fc" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><path d="M16 17L20 26M26 3L20 26M26 3L32 26M36 17L32 26M6 9L11 26M46 9L41 26" stroke="#22d3ee" stroke-width="1" opacity="0.75"/><circle cx="26" cy="3.4" r="2.4" fill="#fff"/><circle cx="6" cy="9" r="2" fill="#e0f2fe"/><circle cx="46" cy="9" r="2" fill="#e0f2fe"/><rect x="4" y="24" width="44" height="4" rx="2" fill="#0891b2"/></svg>` },
+            { id: 'acc_wings', category: 'accessory', name: 'Phoenix Wings', desc: 'Burning wings that rise behind you', price: 1600, svg: `<svg viewBox="0 0 72 30" width="46" height="19"><path d="M34 28C22 27 8 20 2 3C10 9 14 9 18 8C17 11 20 14 25 14C25 18 29 22 34 28Z" fill="#f97316" stroke="#fde047" stroke-width="1.3" stroke-linejoin="round"/><path d="M38 28C50 27 64 20 70 3C62 9 58 9 54 8C55 11 52 14 47 14C47 18 43 22 38 28Z" fill="#f97316" stroke="#fde047" stroke-width="1.3" stroke-linejoin="round"/><path d="M31 26C23 23 14 17 9 11M41 26C49 23 58 17 63 11" stroke="#ef4444" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>` },
+            { id: 'fx_orbit', category: 'effect', name: 'Orbit', desc: 'Two comets circling your picture', price: 1800, cssClass: 'pfp-fx-orbit' },
+            { id: 'fx_inferno', category: 'effect', name: 'Inferno', desc: 'Your picture is on fire', price: 1000, cssClass: 'pfp-fx-inferno' },
+            { id: 'tag_whale', category: 'tag', name: 'WHALE Tag', desc: 'The most expensive thing in the shop', price: 5000, cssClass: 'tag-whale', label: '🐳 WHALE' },
+            { id: 'tag_legend', category: 'tag', name: 'LEGEND Tag', desc: 'Moving gold, for legends only', price: 1200, cssClass: 'tag-legend', label: '★ LEGEND' },
+            { id: 'col_galaxy', category: 'color', name: 'Galaxy', desc: 'A glowing, moving galaxy in your name', price: 1500, cssClass: 'uname-galaxy' },
+            { id: 'col_inferno', category: 'color', name: 'Inferno', desc: 'Fast-moving flames in your name', price: 900, cssClass: 'uname-inferno' },
+            { id: 'col_aurora', category: 'color', name: 'Living Aurora', desc: 'Northern lights moving through your name', price: 600, cssClass: 'uname-aurora' },
+            // The rotating shop: for sale only in their week (WEEKLY in router/src/economy.js)
+            { id: 'acc_snowcap', category: 'accessory', name: 'Snow Beanie', desc: 'A warm knitted beanie', price: 350, weekly: true, svg: `<svg viewBox="0 0 48 30" width="30" height="19"><path d="M8 23C8 10 15 5 24 5S40 10 40 23Z" fill="#38bdf8"/><path d="M15 22C15 13 18 8 21 6M24 5V22M33 22C33 13 30 8 27 6" stroke="#0284c7" stroke-width="1.4" fill="none"/><rect x="5" y="20" width="38" height="8" rx="4" fill="#f8fafc"/><circle cx="24" cy="4.5" r="4" fill="#f8fafc"/></svg>` },
+            { id: 'fx_frost', category: 'effect', name: 'Frostbite', desc: 'A shimmering ring of ice', price: 400, cssClass: 'pfp-fx-frost', weekly: true },
+            { id: 'col_glacier', category: 'color', name: 'Glacier', desc: 'Ice slowly moving through your name', price: 450, cssClass: 'uname-glacier', weekly: true },
+            { id: 'tag_frosty', category: 'tag', name: 'FROSTY Tag', desc: 'Stay cool', price: 300, cssClass: 'tag-frosty', label: '❄ FROSTY', weekly: true },
+            { id: 'acc_tophat', category: 'accessory', name: 'Top Hat', desc: 'Very fancy', price: 400, weekly: true, svg: `<svg viewBox="0 0 48 32" width="28" height="19"><path d="M13 25L12 4H36L35 25Z" fill="#27272a" stroke="#71717a" stroke-width="1"/><path d="M12.8 19H35.2L35 25H13Z" fill="#dc2626"/><rect x="4" y="24" width="40" height="5" rx="2.5" fill="#27272a" stroke="#71717a" stroke-width="1"/></svg>` },
+            { id: 'fx_royal', category: 'effect', name: 'Royal Guard', desc: 'A double ring of gold and purple', price: 450, cssClass: 'pfp-fx-royal', weekly: true },
+            { id: 'col_sunset', category: 'color', name: 'Sunset', desc: 'Gold, pink and purple', price: 450, cssClass: 'uname-sunset', weekly: true },
+            { id: 'tag_boss', category: 'tag', name: 'BOSS Tag', desc: 'You’re in charge', price: 350, cssClass: 'tag-boss', label: 'BOSS', weekly: true },
+            { id: 'acc_bunny', category: 'accessory', name: 'Bunny Ears', desc: 'Soft and floppy', price: 350, weekly: true, svg: `<svg viewBox="0 0 48 32" width="28" height="19"><path d="M15 30C8 22 7 8 11 2C17 4 21 16 21 29Z" fill="#fafafa" stroke="#d4d4d8" stroke-width="1"/><path d="M15.5 27C11 20 10.5 11 12 6C15.5 9 18 18 18.4 27Z" fill="#f9a8d4"/><path d="M33 30C40 22 41 8 37 2C31 4 27 16 27 29Z" fill="#fafafa" stroke="#d4d4d8" stroke-width="1"/><path d="M32.5 27C37 20 37.5 11 36 6C32.5 9 30 18 29.6 27Z" fill="#f9a8d4"/></svg>` },
+            { id: 'fx_toxic', category: 'effect', name: 'Toxic Waste', desc: 'Don’t touch it', price: 400, cssClass: 'pfp-fx-toxic', weekly: true },
+            { id: 'col_toxic', category: 'color', name: 'Toxic Slime', desc: 'Slime moving through your name', price: 450, cssClass: 'uname-toxic', weekly: true },
+            { id: 'tag_gamer', category: 'tag', name: 'GAMER Tag', desc: 'For people who play all day', price: 300, cssClass: 'tag-gamer', label: 'GAMER', weekly: true },
+
             // PFP Accessories (Custom Vector SVGs)
             {
                 id: 'acc_crown',
@@ -10917,11 +10947,17 @@ function getLoadingDurationMs() { return 0; }
             // Render Catalog Grid
             const grid = document.getElementById('shopGrid');
             if (!grid) return;
+            // Weekly items show only in their week (or once you own them); this week's come first.
+            const week = (luxServerWallet && luxServerWallet.weekly) || { items: [], ends: 0 };
+            const nowOn = i => !!i.weekly && week.items.includes(i.id) && week.ends > Date.now();
+            const forSale = SHOP_CATALOG.filter(i => !i.weekly || nowOn(i) || st.owned.includes(i.id)).sort((a, b) => nowOn(b) - nowOn(a));
             const items = currentShopCategory === 'locker'
                 ? SHOP_CATALOG.filter(i => st.owned.includes(i.id))
+                : currentShopCategory === 'weekly' ? forSale.filter(nowOn)
                 : (currentShopCategory === 'all'
-                    ? SHOP_CATALOG
-                    : SHOP_CATALOG.filter(i => i.category === currentShopCategory));
+                    ? forSale
+                    : forSale.filter(i => i.category === currentShopCategory));
+            if (window.LumenEconomy) window.LumenEconomy.render();
 
             const catLabels = {
                 accessory: 'PFP Accessory',
@@ -10950,19 +10986,19 @@ function getLoadingDurationMs() { return 0; }
                 }
 
                 const card = document.createElement('div');
-                card.className = 'shop-item-card' + (isEquipped ? ' equipped' : '');
+                card.className = 'shop-item-card' + (isEquipped ? ' equipped' : '') + (nowOn(item) ? ' weekly' : '');
                 
                 let btnHtml = '';
                 if (item.unbuyable && !owned) {
                     btnHtml = `<button type="button" class="shop-item-btn" disabled style="opacity:0.5;cursor:not-allowed;">🔒 Code Only</button>`;
                 } else {
                     btnHtml = `<button type="button" class="shop-item-btn ${isEquipped ? 'equipped' : (owned ? 'equip' : 'buy')}">
-                        ${isEquipped ? '✓ Equipped' : (owned ? 'Equip' : `Buy • ✦ ${item.price} Lux`)}
+                        ${isEquipped ? '✓ Equipped' : (owned ? 'Equip' : `Buy • ✦ ${item.price.toLocaleString()} Lux`)}
                     </button>`;
                 }
 
                 card.innerHTML = `
-                    <div>
+                    ${nowOn(item) ? '<span class="eco-week">' + (d => d > 1 ? d + ' days left' : 'Last day')(Math.ceil((week.ends - Date.now()) / 86400000)) + '</span>' : ''}<div>
                         <div class="shop-item-visual">${visualHtml}</div>
                         <div style="margin-top:12px;">
                             <div class="shop-item-cat">${catLabels[item.category] || item.category}</div>
@@ -11480,6 +11516,7 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'MENTIONS') { window.dispatchEvent(new CustomEvent('lumen-mentions', { detail: msg })); return; }
                             if (msg.event === 'DMS') { window.dispatchEvent(new CustomEvent('lumen-dms', { detail: msg.dms })); return; }
                             if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
+                            if (msg.event === 'QUEST' || msg.event === 'TRADE' || msg.event === 'DROP') { window.dispatchEvent(new CustomEvent('lumen-' + msg.event.toLowerCase(), { detail: msg })); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
                             if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
                             if (msg.event === 'TYPING') { window.dispatchEvent(new CustomEvent('lumen-typing', { detail: msg })); return; }
@@ -11949,6 +11986,14 @@ function getLoadingDurationMs() { return 0; }
                 gift.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg> Gift Lux';
                 gift.addEventListener('click', () => { closeProfileCard(); window.LumenLuxGifts.open(p.username); });
                 body.appendChild(gift);
+                if (window.LumenEconomy) {
+                    const swap = document.createElement('button');
+                    swap.type = 'button';
+                    swap.className = 'lux-daily-btn pf-gift-btn';
+                    swap.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Trade';
+                    swap.addEventListener('click', () => { closeProfileCard(); window.LumenEconomy.trade(p.username); });
+                    body.appendChild(swap);
+                }
             }
             card.append(banner, top, body);
             return card;
@@ -13947,6 +13992,9 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     });
                 }
                 body.appendChild(card);
+            } else if (row.type === 'drop' && row.drop && window.LumenEconomy) {
+                body.appendChild(window.LumenEconomy.dropCard(row));
+                body.appendChild(renderReactionsBar(row));
             } else {
                 if (bodyText) {
                     const bubble = document.createElement('div');
@@ -16007,6 +16055,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (m.event === 'SIGNED_OUT') { close(); lumen().call('me'); return; }
                 if (m.event === 'NOTIFY_END') { endCall(m.party_id); return; }
                 if (m.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: m.gift })); return; }
+                if (m.event === 'QUEST' || m.event === 'TRADE' || m.event === 'DROP') { window.dispatchEvent(new CustomEvent('lumen-' + m.event.toLowerCase(), { detail: m })); return; }
                 if (m.event !== 'NOTIFY' || !m.message) return;
                 const msg = m.message, where = m.where || {}, p = prefs(), me = lumen().user();
                 if (!me || msg.user_id === me.id) return;
@@ -22672,15 +22721,16 @@ button.lbd-row:hover, button.lbd-row:focus-visible { background: rgba(127, 127, 
 }
 </style>
 <script>
-/* The leaderboard: who has the most Lux, and who has sent the most messages in Lumen Official's channels (router
-   src/chat.js, GET leaderboard; one request has both). Opened from the shop, the top of Lumen Official's channel list
+/* The leaderboard: who has the most Lux, who has sent the most messages in Lumen Official's channels, and who has the
+   longest daily streak (router src/chat.js, GET leaderboard; one request has all three). Opened from the shop, the top of Lumen Official's channel list
    and Ctrl+K. Clicking someone opens their profile card. */
 (function initLumenBoard() {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
     const fmt = n => Number(n || 0).toLocaleString();
     const TABS = {
         lux: { name: 'Lux', n: v => '✦ ' + fmt(v), note: 'Ranked by how much Lux people have right now.', none: 'Nobody has any Lux yet.', out: 'You have no Lux right now' },
-        chats: { name: 'Chats', n: v => fmt(v) + (v === 1 ? ' message' : ' messages'), note: 'Counts messages in Lumen Official’s channels, not DMs or other servers.', none: 'No messages yet.', out: 'You haven’t sent any messages yet' }
+        chats: { name: 'Chats', n: v => fmt(v) + (v === 1 ? ' message' : ' messages'), note: 'Counts messages in Lumen Official’s channels, not DMs or other servers.', none: 'No messages yet.', out: 'You haven’t sent any messages yet' },
+        streak: { name: 'Streaks', n: v => fmt(v) + (v === 1 ? ' day' : ' days'), note: 'Claim your daily Lux every day to keep your streak going.', none: 'Nobody has a streak yet.', out: 'You have no streak yet. Claim your daily Lux to start one' }
     };
     const TROPHY = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg>';
     let back = null, data = null, tab = 'lux';
@@ -22715,7 +22765,7 @@ button.lbd-row:hover, button.lbd-row:focus-visible { background: rgba(127, 127, 
         back.querySelectorAll('.lbd-tab').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
         list.setAttribute('aria-labelledby', 'lbdTab-' + tab);
         if (!data) return;
-        const d = data[tab], me = getSupabase().lumen.user();
+        const d = data[tab] || { top: [], people: 0, me: {} }, me = getSupabase().lumen.user();
         list.innerHTML = '';
         if (d.top.length) d.top.forEach(p => list.appendChild(rowFor(p, me)));
         else list.innerHTML = '<div class="lbd-msg">' + t.none + '</div>';
@@ -22762,7 +22812,8 @@ button.lbd-row:hover, button.lbd-row:focus-visible { background: rgba(127, 127, 
             b.addEventListener('keydown', e => {
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
                 e.preventDefault();
-                pick(tab === 'lux' ? 'chats' : 'lux');
+                const all = Object.keys(TABS);
+                pick(all[(all.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]);
                 back.querySelector('.lbd-tab[data-tab="' + tab + '"]').focus();
             });
         });
@@ -22782,6 +22833,446 @@ button.lbd-row:hover, button.lbd-row:focus-visible { background: rgba(127, 127, 
     window.LumenBoard = { open };
     document.getElementById('shopBoardBtn')?.addEventListener('click', () => open('lux'));
     document.getElementById('dcBoardBtn')?.addEventListener('click', () => open('chats'));
+})();
+</script>
+
+<style id="lumen-economy">
+/* The new shop items' looks, daily quests, Lux drops and trades (uses the Gift Lux window's frame, .lgf-*). */
+@keyframes luxNameFlow { to { background-position: 200% center; } }
+.uname-aurora, .uname-inferno, .uname-galaxy, .uname-glacier, .uname-sunset, .uname-toxic {
+  background-size: 200% auto !important; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent; font-weight: 800;
+  animation: luxNameFlow 5s linear infinite; }
+.uname-aurora { background-image: linear-gradient(90deg, #34d399, #22d3ee, #a78bfa, #34d399) !important; }
+.uname-inferno { background-image: linear-gradient(90deg, #fde047, #f97316, #ef4444, #f97316, #fde047) !important; animation-duration: 3s; }
+.uname-galaxy { background-image: linear-gradient(90deg, #818cf8, #e879f9, #f9a8d4, #67e8f9, #818cf8) !important; filter: drop-shadow(0 0 5px rgba(192, 132, 252, 0.65)); }
+.uname-glacier { background-image: linear-gradient(90deg, #e0f2fe, #7dd3fc, #38bdf8, #e0f2fe) !important; }
+.uname-sunset { background-image: linear-gradient(90deg, #fbbf24, #fb7185, #c084fc, #fbbf24) !important; }
+.uname-toxic { background-image: linear-gradient(90deg, #bef264, #22c55e, #a3e635, #bef264) !important; }
+
+@keyframes luxInferno {
+  0%, 100% { box-shadow: 0 0 0 2px #f97316, 0 -3px 12px 2px rgba(239, 68, 68, 0.85), 0 -8px 18px rgba(250, 204, 21, 0.45); }
+  40% { box-shadow: 0 0 0 2px #facc15, 0 -5px 16px 3px rgba(249, 115, 22, 0.9), 0 -12px 22px rgba(239, 68, 68, 0.55); }
+  70% { box-shadow: 0 0 0 2px #ef4444, 0 -2px 11px 2px rgba(250, 204, 21, 0.75), 0 -9px 16px rgba(249, 115, 22, 0.5); }
+}
+@keyframes luxSpin { to { transform: rotate(360deg); } }
+@keyframes luxFrost { 0%, 100% { box-shadow: 0 0 0 2px #bae6fd, 0 0 10px rgba(125, 211, 252, 0.7); } 50% { box-shadow: 0 0 0 2px #fff, 0 0 18px rgba(186, 230, 253, 0.95); } }
+@keyframes luxRoyal { 0%, 100% { box-shadow: 0 0 0 2px #facc15, 0 0 0 4px #7c3aed, 0 0 14px rgba(124, 58, 237, 0.7); } 50% { box-shadow: 0 0 0 2px #fde68a, 0 0 0 4px #9333ea, 0 0 20px rgba(250, 204, 21, 0.6); } }
+@keyframes luxToxic { 0%, 100% { box-shadow: 0 0 0 2px #a3e635, 0 0 10px rgba(163, 230, 53, 0.7); } 50% { box-shadow: 0 0 0 3px #65a30d, 0 0 20px rgba(132, 204, 22, 0.9); } }
+.pfp-fx-inferno { animation: luxInferno 1.1s ease-in-out infinite; }
+.pfp-fx-frost { animation: luxFrost 3s ease-in-out infinite; }
+.pfp-fx-royal { animation: luxRoyal 2.8s ease-in-out infinite; }
+.pfp-fx-toxic { animation: luxToxic 2s ease-in-out infinite; }
+.pfp-fx-orbit { position: relative; box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+.pfp-fx-orbit::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 8%, #38bdf8 34%, #fff 38%, transparent 39% 58%, #e879f9 84%, #fff 88%, transparent 89%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  animation: luxSpin 2.4s linear infinite; }
+
+.tag-legend, .tag-whale, .tag-boss { background-size: 220% auto; animation: luxNameFlow 4s linear infinite; }
+.tag-legend { background-image: linear-gradient(90deg, #f59e0b, #fbbf24, #fef3c7, #fbbf24, #f59e0b); border-color: #fde68a; color: #2a1502; }
+.tag-whale { background-image: linear-gradient(90deg, #22d3ee, #67e8f9, #cffafe, #67e8f9, #22d3ee); border-color: #a5f3fc; color: #04202c; box-shadow: 0 0 10px rgba(34, 211, 238, 0.5); }
+.tag-boss { background-image: linear-gradient(90deg, #7f1d1d, #dc2626, #7f1d1d); border-color: #f87171; color: #fff; }
+.tag-frosty { background: rgba(186, 230, 253, 0.2); border-color: rgba(186, 230, 253, 0.7); color: #e0f2fe; }
+.tag-gamer { background: rgba(163, 230, 53, 0.16); border-color: rgba(163, 230, 53, 0.55); color: #bef264; }
+@media (prefers-reduced-motion: reduce) {
+  .uname-aurora, .uname-inferno, .uname-galaxy, .uname-glacier, .uname-sunset, .uname-toxic, .tag-legend, .tag-whale, .tag-boss,
+  .pfp-fx-orbit::after { animation: none; }
+}
+body.low-detail .uname-galaxy { filter: none; }
+
+/* Items from the rotating shop */
+.shop-item-card { position: relative; }
+.shop-item-card.weekly { border-color: rgba(125, 211, 252, 0.45); }
+.eco-week { position: absolute; top: 10px; right: 10px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 800; --lumen-eco-ink: #04202c;
+  background: #7dd3fc; color: var(--lumen-eco-ink); }
+
+/* Quests and the streak, in the shop */
+.eco-panel { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; flex-shrink: 0; }
+.eco-panel[hidden] { display: none; }
+.eco-box { padding: 16px 20px; border-radius: 18px; background: rgba(18, 19, 26, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); min-width: 0; }
+.eco-box h2 { margin: 0; font-size: 0.98rem; font-weight: 800; }
+.eco-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.eco-top span { font-size: 0.76rem; color: #a1a1aa; white-space: nowrap; }
+.eco-quest { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.eco-check { flex: 0 0 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(127, 127, 140, 0.55); display: flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 900; }
+.eco-quest.done .eco-check { background: #22c55e; border-color: #22c55e; color: #fff; }
+.eco-qmain { flex: 1; min-width: 0; }
+.eco-qtext { display: flex; justify-content: space-between; gap: 10px; font-size: 0.86rem; font-weight: 600; }
+.eco-qtext span:last-child { color: #a1a1aa; font-size: 0.78rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eco-quest.done .eco-qtext span:first-child { opacity: 0.6; }
+.eco-bar { height: 5px; margin-top: 6px; border-radius: 9px; background: rgba(127, 127, 140, 0.25); overflow: hidden; }
+.eco-bar i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #facc15, #f59e0b); transition: width 0.4s; }
+.eco-quest.done .eco-bar i { background: #22c55e; }
+.eco-lux { flex: 0 0 auto; min-width: 52px; text-align: right; font-size: 0.82rem; font-weight: 800; color: #fde047; }
+.eco-foot { margin-top: 8px; font-size: 0.78rem; color: #a1a1aa; }
+.eco-foot b { color: #fde047; }
+.eco-steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.eco-step { padding: 8px 2px; border-radius: 10px; text-align: center; background: rgba(127, 127, 140, 0.13); border: 1px solid transparent; font-size: 0.68rem; color: #a1a1aa; }
+.eco-step b { display: block; font-size: 0.95rem; color: var(--text, #fff); }
+.eco-step.got { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); }
+.eco-step.next { border-color: rgba(250, 204, 21, 0.6); background: rgba(250, 204, 21, 0.1); }
+@media (max-width: 860px) { .eco-panel { grid-template-columns: minmax(0, 1fr); } }
+
+#shopTradeBtn { position: relative; }
+.eco-dot { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ef4444; color: #fff; font-size: 0.68rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.eco-dot[hidden] { display: none; }
+
+/* Trades */
+.trd-card { width: min(640px, 100%); --lumen-lbd-ink: #1c1206; scrollbar-width: thin; scrollbar-color: rgba(127, 127, 140, 0.5) transparent; }
+.trd-card .lgf-head { margin-bottom: 14px; }
+.trd-card .lgf-status:empty { display: none; }
+.trd-card .lbd-tab { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.trd-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.trd-side { min-width: 0; padding: 12px; border-radius: 14px; background: rgba(127, 127, 140, 0.1); border: 1px solid rgba(127, 127, 140, 0.2); }
+.trd-side h3 { margin: 0 0 8px; font-size: 0.8rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trd-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 218px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(127, 127, 140, 0.5) transparent; }
+.trd-item { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px 6px; min-width: 0; border-radius: 10px; border: 1.5px solid transparent; background: rgba(127, 127, 140, 0.13); color: var(--text, #fff);
+  font: inherit; font-size: 0.68rem; font-weight: 600; text-align: center; }
+button.trd-item { cursor: pointer; }
+button.trd-item:hover:not(:disabled) { background: rgba(127, 127, 140, 0.24); }
+button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(250, 204, 21, 0.14); }
+.trd-item:disabled { opacity: 0.42; }
+.trd-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trd-pic { height: 34px; display: flex; align-items: center; justify-content: center; max-width: 100%; overflow: visible; }
+.trd-pic .fx { width: 24px; height: 24px; border-radius: 50%; background: rgba(127, 127, 140, 0.35); }
+.trd-pic .lumen-nametag { margin: 0; font-size: 0.56rem; padding: 1px 5px; white-space: nowrap; }
+.trd-pic .nm { font-size: 0.92rem; font-weight: 700; }
+.trd-lux { margin: 10px 0 0 !important; }
+.trd-lux input { height: 34px !important; }
+.trd-none { font-size: 0.78rem; color: var(--muted, #9a9aa6); padding: 8px 2px; grid-column: 1 / -1; }
+.trd-fee { margin: 12px 0; font-size: 0.8rem; color: var(--muted, #9a9aa6); }
+.trd-fee b { color: var(--text, #fff); }
+.trd-offer { padding: 12px 14px; border-radius: 14px; background: rgba(127, 127, 140, 0.1); border: 1px solid rgba(127, 127, 140, 0.2); margin-bottom: 10px; }
+.trd-offer.in { border-color: rgba(250, 204, 21, 0.45); }
+.trd-who { display: flex; justify-content: space-between; gap: 10px; font-size: 0.86rem; margin-bottom: 8px; }
+.trd-who time { color: var(--muted, #9a9aa6); font-size: 0.74rem; white-space: nowrap; }
+.trd-swap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trd-swap h4 { margin: 0 0 6px; font-size: 0.72rem; color: var(--muted, #9a9aa6); font-weight: 700; }
+.trd-swap .trd-items { max-height: none; }
+.trd-luxed { grid-column: 1 / -1; font-weight: 800; color: #fde047; font-size: 0.92rem; }
+.trd-acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.trd-acts button { height: 34px; }
+.trd-acts .no { border: 1px solid rgba(127, 127, 140, 0.4); background: transparent; color: var(--text, #fff); border-radius: 999px; padding: 0 14px; font-weight: 700; font-size: 0.78rem; cursor: pointer; }
+.trd-acts small { color: var(--muted, #9a9aa6); }
+.trd-h { margin: 14px 0 8px; font-size: 0.78rem; font-weight: 800; color: var(--muted, #9a9aa6); }
+@media (max-width: 520px) { .trd-card { padding: 16px 14px; } .trd-sides, .trd-swap { gap: 8px; } .trd-side { padding: 10px 8px; } .trd-items { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); } }
+
+/* A Lux drop in chat */
+.eco-drop { border-color: rgba(250, 204, 21, 0.55) !important; background: linear-gradient(135deg, rgba(250, 204, 21, 0.18), rgba(245, 158, 11, 0.06)) !important; margin-top: 4px; }
+.eco-drop .eco-gem { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; font-weight: 800; --lumen-eco-ink: #1c1206;
+  background: linear-gradient(135deg, #facc15, #f59e0b); color: var(--lumen-eco-ink); }
+.eco-drop.over { opacity: 0.72; }
+.eco-drop .chat-party-info > div:last-child { min-width: 0; }
+.eco-drop .chat-party-sub { overflow-wrap: anywhere; }
+#dcDropBtn[hidden] { display: none !important; }
+.drp-sum { font-size: 0.86rem; margin: 2px 0 12px; }
+.drp-sum b { color: #fde047; }
+</style>
+<script>
+/* The rest of the Lux economy (router src/economy.js): daily quests and streak rewards in the shop, Lux drops in chat, and
+   trades. Quests, drops and trades arrive live on the chat and notification sockets (lumen-quest, lumen-drop, lumen-trade). */
+(function initLumenEconomy() {
+    const lumen = () => getSupabase().lumen, $id = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const fmt = n => Number(n || 0).toLocaleString();
+    const toast = t => { if (window.LumenPlus) window.LumenPlus.toast(t); };
+    const wallet = () => (typeof luxServerWallet !== 'undefined' && luxServerWallet) || null;
+    const itemById = id => SHOP_CATALOG.find(i => i.id === id);
+    const inTime = ms => { const m = Math.max(1, Math.round((ms - Date.now()) / 60000)); return m < 60 ? m + 'm' : m < 2880 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + ' days'; };
+
+    // ---- Quests and the streak, in the shop ----
+    const STEPS = [[5, 100], [10, 200], [20, 400], [30, 750], [50, 1250], [100, 3000]];   // STREAK_REWARDS in economy.js
+    const panel = document.createElement('div');
+    panel.className = 'eco-panel'; panel.id = 'shopQuests'; panel.hidden = true;
+    document.querySelector('#shopShell .shop-preview-bar')?.before(panel);
+    function render() {
+        const w = wallet(), n = (w && w.trades) || 0;
+        document.querySelectorAll('.eco-trades').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; });
+        panel.hidden = !(w && w.quests);
+        if (panel.hidden) return;
+        const q = w.quests, s = w.streak || 0;
+        const html = `<section class="eco-box"><div class="eco-top"><h2>Daily quests</h2><span>New ones in ${inTime(q.ends)}</span></div>`
+            + q.list.map(x => `<div class="eco-quest${x.done ? ' done' : ''}"><span class="eco-check" aria-hidden="true">${x.done ? '✓' : ''}</span><div class="eco-qmain"><div class="eco-qtext"><span>${esc(x.text)}</span><span>${x.done ? 'Done' : x.goal > 1 ? x.have + ' / ' + x.goal : ''}</span></div>
+                <div class="eco-bar"><i style="width:${Math.round(x.have / x.goal * 100)}%"></i></div></div><span class="eco-lux">+✦ ${fmt(x.lux)}</span></div>`).join('')
+            + `<div class="eco-foot">${q.bonusDone ? 'All three done. You got the <b>✦ ' + q.bonus + '</b> bonus!' : 'Finish all three for a <b>✦ ' + q.bonus + '</b> bonus.'}</div></section>`
+            + `<section class="eco-box"><div class="eco-top"><h2>Daily streak</h2><span>${s ? '🔥 ' + s + (s === 1 ? ' day' : ' days') : 'No streak yet'}</span></div><div class="eco-steps">`
+            + STEPS.map(([day, lux]) => `<div class="eco-step${s >= day ? ' got' : w.streakNext && w.streakNext.day === day ? ' next' : ''}"><b>${day}</b>${s >= day ? '✓' : '✦ ' + (lux >= 1000 ? lux / 1000 + 'k' : lux)}</div>`).join('')
+            + `</div><div class="eco-foot">${w.streakNext ? (d => d + (d === 1 ? ' more day' : ' more days') + ' to get <b>✦ ' + fmt(w.streakNext.lux) + '</b>. Claim your daily Lux every day to keep your streak.')(w.streakNext.day - s) : 'You got every streak reward!'}</div></section>`;
+        if (panel.innerHTML !== html) panel.innerHTML = html;
+    }
+    // Opening the shop: get the newest wallet if this one is over a minute old (quests and the weekly items change by themselves).
+    const shopView = $id('view-shop');
+    let walletAt = Date.now(), shopOpen = false;
+    if (shopView) new MutationObserver(() => {
+        const open = shopView.classList.contains('active');
+        if (open && !shopOpen && lumen().signedIn() && Date.now() - walletAt > 60000) { walletAt = Date.now(); refreshLuxWallet(); }
+        shopOpen = open;
+    }).observe(shopView, { attributes: true, attributeFilter: ['class'] });
+
+    const told = new Set();
+    window.addEventListener('lumen-quest', e => {   // both sockets say it: show each finished quest once
+        const d = e.detail, w = wallet();
+        if (w && d.quests) { w.quests = d.quests; w.lux = d.lux; renderLuxShop(); }
+        if (!d.done || told.has(d.quests.day + d.done.id)) return;
+        told.add(d.quests.day + d.done.id);
+        toast('✓ Quest done: ' + d.done.text + '. +✦ ' + d.done.lux + (d.bonus ? '. All three done: +✦ ' + d.bonus + ' more!' : ''));
+    });
+
+    // The "play a game" quest: time counts while the game stays open and this tab is showing.
+    let game = null;
+    function played() {
+        if (game) clearInterval(game.timer);
+        const quest = () => { const w = wallet(); return w && w.quests && w.quests.ends > Date.now() && w.quests.list.find(q => q.kind === 'play' && !q.done); };
+        if (!quest()) { game = null; return; }
+        const g = game = { open: false, waited: 0, ms: 0, last: Date.now() };
+        g.timer = setInterval(async () => {
+            const q = quest(), up = $id('browserFrame').classList.contains('open'), gone = Date.now() - g.last;
+            g.last = Date.now();
+            if (!q || (g.open && !up) || (!g.open && !up && (g.waited += gone) > 600000)) { clearInterval(g.timer); return; }
+            if (!up) return;
+            if (!g.open) { g.open = true; lumen().call('quests/play', { method: 'POST', body: { start: true } }); return; }
+            if (document.visibilityState === 'visible') g.ms += Math.min(gone, 65000);
+            if (g.ms < q.minutes * 60000 + 3000) return;
+            clearInterval(g.timer);
+            luxCall('quests/play', {});
+        }, 5000);
+    }
+
+    // ---- A small picture of an item ----
+    function picture(item) {
+        if (item.category === 'accessory') return item.svg || '';
+        if (item.category === 'effect') return '<span class="fx ' + item.cssClass + '"></span>';
+        if (item.category === 'tag') return '<span class="lumen-nametag ' + item.cssClass + '">' + esc(item.label) + '</span>';
+        return '<span class="nm ' + item.cssClass + '">Name</span>';
+    }
+    const tileInside = item => '<span class="trd-pic" aria-hidden="true">' + picture(item) + '</span><span>' + esc(item.name) + '</span>';
+
+    // ---- Windows (one at a time) ----
+    let back = null, onClose = null;
+    function close() {
+        if (!back) return;
+        const b = back; back = null; if (onClose) onClose(); onClose = null;
+        b.classList.remove('show');
+        setTimeout(() => b.remove(), 200);
+    }
+    function windowFor(cls, title, icon, inside) {
+        close();
+        back = document.createElement('div');
+        back.className = 'lgf-back';
+        back.innerHTML = `<div class="lgf-card ${cls}" role="dialog" aria-modal="true" aria-labelledby="ecoTitle"><div class="lgf-head"><span style="font-size:1.3rem" aria-hidden="true">${icon}</span><h2 id="ecoTitle">${title}</h2><button type="button" class="lgf-x" aria-label="Close">✕</button></div>${inside}</div>`;
+        document.body.appendChild(back);
+        const b = back;
+        requestAnimationFrame(() => b.classList.add('show'));
+        b.addEventListener('click', e => { if (e.target === b) close(); });
+        b.querySelector('.lgf-x').addEventListener('click', close);
+        return b;
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && back && !document.querySelector('.pf-pop') && [...document.querySelectorAll('.lgf-back')].pop() === back) close();
+    }, true);
+
+    // ---- Trades ----
+    let lists = null, refreshOffers = null;
+    async function trade(toName, tab) {
+        if (luxNeedsSignIn()) return;
+        const b = windowFor('trd-card', 'Trade', '🔄', `<div class="lbd-tabs" role="tablist">
+              <button type="button" class="lbd-tab" role="tab" data-tab="new">New trade</button><button type="button" class="lbd-tab" role="tab" data-tab="offers">Offers <span class="eco-dot eco-trades" hidden></span></button></div>
+            <div class="trd-body"></div><div class="lgf-status" role="status"></div>`);
+        const body = b.querySelector('.trd-body'), status = b.querySelector('.lgf-status');
+        const say = (t, bad) => { status.className = 'lgf-status ' + (bad ? 'err' : 'ok'); status.textContent = t || ''; };
+        let which = tab || (!toName && wallet().trades ? 'offers' : 'new'), them = null, give = new Set(), get = new Set(), seq = 0, to = toName || '';
+        lists = null;
+        const take = r => { if (r.data && r.data.incoming) lists = r.data; };
+        render();
+        onClose = () => { lists = null; refreshOffers = null; };
+
+        async function load() {
+            const r = await luxCall('trades');
+            if (back !== b) return;
+            if (r.error) { body.innerHTML = ''; say(r.error.message, true); return; }
+            take(r); draw();
+        }
+        refreshOffers = () => { if (back === b && which === 'offers') load(); };
+        refreshOffers.showing = () => back === b && which === 'offers';
+
+        const chips = (items, lux, none) => '<div class="trd-items">' + items.map(id => { const i = itemById(id); return i ? '<div class="trd-item" title="' + esc(i.name) + '">' + tileInside(i) + '</div>' : ''; }).join('')
+            + (lux ? '<div class="trd-luxed">✦ ' + fmt(lux) + ' Lux</div>' : '') + '</div>';
+        const nameOf = p => p ? '<b>' + esc(p.displayName || p.username) + '</b>' + (p.displayName ? ' <small style="opacity:.65">@' + esc(p.username) + '</small>' : '') : '<b>Deleted account</b>';
+
+        function drawOffers() {
+            const me = lumen().user().id;
+            const card = (t, kind) => {
+                const mine = t.from && t.from.id === me, other = mine ? t.to : t.from;
+                const youGive = mine ? [t.give, t.giveLux] : [t.get, t.getLux], youGet = mine ? [t.get, t.getLux] : [t.give, t.giveLux];
+                return `<div class="trd-offer ${kind}" data-id="${t.id}"><div class="trd-who"><span>${kind === 'in' ? nameOf(other) + ' wants to trade' : kind === 'out' ? 'Waiting for ' + nameOf(other) : 'Traded with ' + nameOf(other)}</span><time>${kind === 'past' ? new Date(t.doneAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'ends in ' + inTime(t.ends)}</time></div>
+                    <div class="trd-swap"><div><h4>${kind === 'past' ? 'You gave' : 'You give'}</h4>${chips(...youGive)}</div><div><h4>${kind === 'past' ? 'You got' : 'You get'}</h4>${chips(...youGet)}</div></div>
+                    ${kind === 'in' ? '<div class="trd-acts"><button type="button" class="lux-daily-btn" data-do="accept">Accept</button><button type="button" class="no" data-do="decline">Decline</button></div>'
+                    : kind === 'out' ? '<div class="trd-acts"><button type="button" class="no" data-do="cancel">Cancel offer</button><small>Fee when accepted: ✦ ' + fmt(t.fee) + '</small></div>' : ''}</div>`;
+            };
+            body.innerHTML = (lists.fees !== undefined ? '<div class="trd-fee">Trade fees so far: <b>✦ ' + fmt(lists.fees) + '</b></div>' : '')
+                + (lists.incoming.map(t => card(t, 'in')).join('') + lists.outgoing.map(t => card(t, 'out')).join('') || '<div class="lbd-msg">No offers right now.</div>')
+                + (lists.past.length ? '<h3 class="trd-h">Finished trades</h3>' + lists.past.map(t => card(t, 'past')).join('') : '');
+            body.querySelectorAll('[data-do]').forEach(x => x.addEventListener('click', async () => {
+                if (x.dataset.do === 'accept' && !x.dataset.sure) { x.dataset.sure = '1'; x.textContent = 'Yes, trade'; setTimeout(() => { if (x.isConnected && !x.disabled) { delete x.dataset.sure; x.textContent = 'Accept'; } }, 5000); return; }
+                x.disabled = true;
+                const r = await luxCall('trades/answer', { id: Number(x.closest('.trd-offer').dataset.id), answer: x.dataset.do });
+                if (back !== b) return;
+                if (r.error) { await load(); if (back === b) say(r.error.message, true); return; }
+                take(r); draw(); say(r.data.message);
+            }));
+        }
+
+        function drawNew() {
+            body.innerHTML = `<label class="lgf-field"><span>Trade with</span><input type="text" class="lgf-to" placeholder="Their username" autocomplete="off" spellcheck="false" maxlength="40"><div class="lgf-sugg" hidden></div></label><div class="trd-pick"></div>`;
+            const input = body.querySelector('.lgf-to'), sugg = body.querySelector('.lgf-sugg');
+            input.value = to;
+            const find = async name => {
+                to = name.trim().replace(/^@/, ''); sugg.hidden = true;
+                if (!to || (them && them.person.username.toLowerCase() === to.toLowerCase())) return;
+                const my = ++seq, r = await lumen().call('trades/with?name=' + encodeURIComponent(to));
+                if (my !== seq || back !== b || which !== 'new') return;
+                if (r.error) { them = null; pick(); say(r.error.message, true); return; }
+                them = r.data; give.clear(); get.clear(); input.value = to = them.person.username; say(''); pick();
+            };
+            let timer = 0, sq = 0;
+            input.addEventListener('input', () => {
+                clearTimeout(timer); const q = input.value.trim().replace(/^@/, '').toLowerCase();
+                if (!/^[a-z0-9._-]+$/.test(q)) { sugg.hidden = true; return; }
+                timer = setTimeout(async () => {
+                    const my = ++sq, r = await lumen().call('users?q=' + encodeURIComponent(q));
+                    if (my !== sq || back !== b || document.activeElement !== input) return;
+                    const users = ((r.data && r.data.users) || []).filter(u => u.id !== lumen().user().id);
+                    sugg.hidden = !users.length;
+                    sugg.innerHTML = users.map(u => `<button type="button" data-name="${esc(u.username)}">${esc(u.displayName || u.username)}${u.displayName ? ' <small>@' + esc(u.username) + '</small>' : ''}</button>`).join('');
+                    sugg.querySelectorAll('button').forEach(x => x.addEventListener('mousedown', e => { e.preventDefault(); clearTimeout(timer); sq++; input.value = x.dataset.name; find(x.dataset.name); }));
+                }, 200);
+            });
+            input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); sq++; find(input.value); } });
+            input.addEventListener('blur', () => { clearTimeout(timer); sq++; sugg.hidden = true; find(input.value); });
+            if (them) pick(); else if (to) find(to); else { pick(); input.focus(); }
+        }
+
+        function pick() {
+            const box = body.querySelector('.trd-pick');
+            if (!box) return;
+            if (!them) { box.innerHTML = lists && lists.canTradeAt > Date.now() ? '<div class="trd-none">New accounts can trade 3 days after they’re made. You can in ' + inTime(lists.canTradeAt) + '.</div>' : '<div class="trd-none">Pick someone to see what they have.</div>'; return; }
+            const own = wallet().owned, mine = own.filter(id => { const i = itemById(id); return i && !i.unbuyable; }), who = them.person.displayName || them.person.username;
+            const side = (ids, has, set, why) => ids.length ? ids.map(id => { const i = itemById(id); if (!i) return ''; const no = has.includes(id);
+                return `<button type="button" class="trd-item" data-side="${set}" data-id="${id}" aria-pressed="false" title="${esc(i.name)}${no ? ' (' + why + ')' : ''}"${no ? ' disabled' : ''}>${tileInside(i)}</button>`; }).join('') : '<div class="trd-none">' + (set === 'give' ? 'You have no items to trade.' : 'They have no items to trade.') + '</div>';
+            box.innerHTML = `<div class="trd-sides"><div class="trd-side"><h3>You give</h3><div class="trd-items">${side(mine, them.items, 'give', 'they already have it')}</div><label class="lgf-field trd-lux"><span>Add Lux</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" class="trd-give"></label></div>
+                <div class="trd-side"><h3>You get from ${esc(who)}</h3><div class="trd-items">${side(them.items, own, 'get', 'you already have it')}</div><label class="lgf-field trd-lux"><span>Ask for Lux</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" class="trd-get"></label></div></div>
+                <div class="trd-fee"></div><button type="button" class="lgf-send">Send offer</button>`;
+            const gl = box.querySelector('.trd-give'), tl = box.querySelector('.trd-get'), send = box.querySelector('.lgf-send'), fee = box.querySelector('.trd-fee');
+            const count = () => {
+                gl.disabled = Number(tl.value) > 0; tl.disabled = Number(gl.value) > 0;
+                const lux = Math.max(0, Number(gl.value) || 0) + Math.max(0, Number(tl.value) || 0), f = (lists && lists.fee) || { min: 10, part: 0.05, to: [] };
+                const n = Math.max(f.min, 2 * Math.ceil(lux * f.part / 2 - 1e-9));   // tradeFee in economy.js
+                fee.innerHTML = 'You pay a <b>✦ ' + fmt(n) + '</b> fee if they accept (' + Math.round(f.part * 100) + '% of the Lux, at least ✦ ' + f.min + ')' + (f.to.length ? '. It goes to ' + f.to.map(esc).join(' and ') + '.' : '.');
+                send.disabled = !((give.size || Number(gl.value) > 0) && (get.size || Number(tl.value) > 0));
+            };
+            box.querySelectorAll('button.trd-item').forEach(x => x.addEventListener('click', () => {
+                const set = x.dataset.side === 'give' ? give : get, on = !set.has(x.dataset.id);
+                if (on && set.size >= 8) { say('At most 8 items on each side.', true); return; }
+                if (on) set.add(x.dataset.id); else set.delete(x.dataset.id);
+                x.setAttribute('aria-pressed', String(on)); say(''); count();
+            }));
+            [gl, tl].forEach(x => x.addEventListener('input', count));
+            count();
+            send.addEventListener('click', async () => {
+                send.disabled = true; say('');
+                const r = await luxCall('trades/offer', { to: them.person.username, give: [...give], get: [...get], giveLux: Number(gl.value) || 0, getLux: Number(tl.value) || 0 });
+                if (back !== b) return;
+                if (r.error) { send.disabled = false; say(r.error.message, true); return; }
+                take(r); them = null; to = ''; give.clear(); get.clear(); which = 'offers'; draw(); say(r.data.message);
+            });
+        }
+
+        function draw() {
+            b.querySelectorAll('.lbd-tab').forEach(x => { x.setAttribute('aria-selected', String(x.dataset.tab === which)); x.tabIndex = x.dataset.tab === which ? 0 : -1; });
+            if (which === 'new') { if (!body.querySelector('.trd-pick')) drawNew(); else if (!them) pick(); }
+            else if (lists) drawOffers(); else body.innerHTML = '<div class="lbd-msg">Loading…</div>';
+        }
+        const go = t => { which = t; say(''); body.innerHTML = ''; draw(); };
+        b.querySelectorAll('.lbd-tab').forEach(x => {
+            x.addEventListener('click', () => go(x.dataset.tab));
+            x.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); go(which === 'new' ? 'offers' : 'new'); b.querySelector('.lbd-tab[data-tab="' + which + '"]').focus(); });
+        });
+        draw();
+        load();
+    }
+    let lastTrade = '';
+    window.addEventListener('lumen-trade', e => {   // both sockets say it: show it once
+        const d = e.detail, w = wallet(), key = d.what + d.by + d.waiting + Math.round(Date.now() / 3000);
+        if (w) { w.trades = d.waiting; render(); }
+        if (key === lastTrade) return;
+        lastTrade = key;
+        if (refreshOffers) refreshOffers();
+        if (d.what === 'offer' && refreshOffers && refreshOffers.showing()) { /* it's on screen already */ }
+        else if (d.what === 'offer') toast('🔄 ' + d.by + ' sent you a trade offer. Open Trade in the Shop to see it.');
+        else if (d.what === 'accepted') toast('🔄 ' + d.by + ' accepted your trade!');
+        else if (d.what === 'declined') toast(d.by + ' declined your trade.');
+        if (d.what === 'accepted') refreshLuxWallet();
+    });
+
+    // ---- Lux drops ----
+    function dropCard(row) {
+        const card = document.createElement('div');
+        card.className = 'chat-party-card eco-drop';
+        const paint = () => {
+            const d = row.drop, me = lumen().user(), got = !!me && d.got.some(p => p.id === me.id), own = !!me && row.user_id === me.id, over = !d.left || Date.now() > d.ends;
+            const names = d.got.slice(0, 5).map(p => p.name || 'someone').join(', ') + (d.got.length > 5 ? ' and ' + (d.got.length - 5) + ' more' : '');
+            card.classList.toggle('over', over);
+            card.innerHTML = `<div class="chat-party-info"><div class="eco-gem" aria-hidden="true">✦</div><div><div class="chat-party-title">${fmt(d.lux)} Lux ${d.spots === 1 ? 'for one person' : 'each'}</div>
+                <div class="chat-party-sub">${d.left ? (over ? 'This drop is over' : d.left + ' of ' + d.spots + ' left') : 'All gone'}${names ? ' · ' + esc(names) + ' got it' : ''}</div></div></div>`
+                + (own ? '<button type="button" class="chat-party-join-btn joined">Remove</button>' : `<button type="button" class="chat-party-join-btn"${got || over ? ' disabled' : ''}>${got ? 'You got it ✓' : over ? 'Too late' : 'Get it'}</button>`);
+            card.querySelector('button').addEventListener('click', async e => {
+                e.currentTarget.disabled = true;
+                if (own) { const r = await lumen().call('delete-message', { method: 'POST', body: { id: row.id } }); if (r.error) { toast(r.error.message); paint(); } return; }
+                const r = await luxCall('lux/drop/claim', { id: row.id });
+                if (r.data && r.data.drop) row.drop = r.data.drop;
+                toast(r.error ? r.error.message : '🎉 ' + r.data.message);
+                paint();
+            });
+        };
+        card._paint = d => { row.drop = d; paint(); };
+        paint();
+        return card;
+    }
+    window.addEventListener('lumen-drop', e => {
+        const card = document.querySelector('#chatFeed .chat-msg[data-msg-id="' + Number(e.detail.message_id) + '"] .eco-drop');
+        if (card && e.detail.drop) card._paint(e.detail.drop);
+    });
+    function dropWindow() {
+        const room = typeof currentChatRoom === 'string' ? currentChatRoom : '';
+        if (!room || /^(dm_|srv_|__)/.test(room)) { toast('Open one of Lumen Official’s channels first.'); return; }
+        const chip = (cls, list, sign) => '<div class="lgf-chips">' + list.map(n => `<button type="button" class="lgf-chip" data-for="${cls}" data-n="${n}">${sign}${n}</button>`).join('') + '</div>';
+        const b = windowFor('drp-card', 'Drop Lux in #' + esc(room), '✦', `<div class="lgf-bal">The first people to click get it. It’s free Lux: it doesn’t come out of yours.</div>
+            <label class="lgf-field"><span>Lux for each person</span><input type="number" class="drp-lux" min="1" max="10000" step="1" inputmode="numeric" value="50">${chip('drp-lux', [25, 50, 100, 250], '✦ ')}</label>
+            <label class="lgf-field"><span>How many people</span><input type="number" class="drp-n" min="1" max="100" step="1" inputmode="numeric" value="5">${chip('drp-n', [1, 5, 10, 25], '')}</label>
+            <div class="drp-sum"></div><button type="button" class="lgf-send">Drop it</button><div class="lgf-status" role="status"></div>`);
+        const lux = b.querySelector('.drp-lux'), n = b.querySelector('.drp-n'), send = b.querySelector('.lgf-send'), status = b.querySelector('.lgf-status');
+        const sum = () => {
+            b.querySelector('.drp-sum').innerHTML = 'Gives away up to <b>✦ ' + fmt((Number(lux.value) || 0) * (Number(n.value) || 0)) + ' Lux</b>.';
+            b.querySelectorAll('.lgf-chip').forEach(c => c.classList.toggle('on', b.querySelector('.' + c.dataset.for).value === c.dataset.n));
+        };
+        b.querySelectorAll('.lgf-chip').forEach(c => c.addEventListener('click', () => { b.querySelector('.' + c.dataset.for).value = c.dataset.n; sum(); }));
+        [lux, n].forEach(x => x.addEventListener('input', sum));
+        sum(); lux.focus();
+        send.addEventListener('click', async () => {
+            send.disabled = true;
+            const r = await lumen().call('lux/drop', { method: 'POST', body: { channel: room, lux: Number(lux.value), spots: Number(n.value) } });
+            if (back !== b) return;
+            if (r.error) { send.disabled = false; status.className = 'lgf-status err'; status.textContent = r.error.message; return; }
+            close();
+        });
+    }
+    const dropBtn = $id('dcDropBtn');
+    if (dropBtn) dropBtn.addEventListener('click', dropWindow);
+    function ownerButtons() { const u = lumen().user(); if (dropBtn) dropBtn.hidden = !(u && u.role === 'owner'); }
+
+    window.LumenEconomy = { render: () => { render(); ownerButtons(); }, trade, played, dropCard };
+    $id('shopTradeBtn')?.addEventListener('click', () => trade());
+    renderLuxShop();
 })();
 </script>
 
@@ -23374,7 +23865,9 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
         { title: 'Lumen AI', words: 'ai chatbot ask lumen ai assistant', run: () => setView('ai') },
         { title: 'Chat', words: 'chat messages friends servers dm', run: () => setView('chat') },
         { title: 'Shop', words: 'shop lux store cosmetics buy daily', run: () => setView('shop') },
-        { title: 'Leaderboard', words: 'leaderboard top ranking rank most lux messages chats', run: () => window.LumenBoard && window.LumenBoard.open() },
+        { title: 'Leaderboard', words: 'leaderboard top ranking rank most lux messages chats streaks', run: () => window.LumenBoard && window.LumenBoard.open() },
+        { title: 'Trade', words: 'trade swap items lux offers cosmetics', run: () => window.LumenEconomy && window.LumenEconomy.trade() },
+        { title: 'Daily quests', words: 'daily quests streak rewards earn lux', run: () => setView('shop') },
         { title: 'Profile', words: 'profile account me avatar', run: () => setView('profile') },
         { title: 'Media', words: 'media movies tv vm', run: () => setView('vm') },
         { title: 'Settings', words: 'settings options preferences theme cloak panic', run: () => { const b = $('lhSettings'); if (b) b.click(); } },
