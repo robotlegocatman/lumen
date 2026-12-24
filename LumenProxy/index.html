@@ -3351,8 +3351,12 @@
             gap: 5px;
         }
 
+        .chat-user-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .chat-user-status-text.own { color: #b5bac1; }
+
         .chat-user-status::before {
             content: '';
+            flex-shrink: 0;
             width: 6px;
             height: 6px;
             border-radius: 50%;
@@ -4505,6 +4509,7 @@ body.low-detail #loadingStarCanvas {
     font-size: 0.78rem;
     color: #f4f4f5;
 }
+.friend-status { display: block; margin-top: 1px; font-size: 0.7rem; font-weight: 400; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend-dm-item {
     cursor: pointer;
     transition: background 0.14s, border-color 0.14s;
@@ -11526,7 +11531,14 @@ function getLoadingDurationMs() { return 0; }
                             if (msg.event === 'LUX_GIFT') { window.dispatchEvent(new CustomEvent('lumen-lux-gift', { detail: msg.gift })); return; }
                             if (msg.event === 'QUEST' || msg.event === 'TRADE' || msg.event === 'DROP') { window.dispatchEvent(new CustomEvent('lumen-' + msg.event.toLowerCase(), { detail: msg })); return; }
                             if (msg.event === 'REACT') { window.dispatchEvent(new CustomEvent('lumen-react', { detail: msg })); return; }
-                            if (msg.event === 'LOOK') { window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user })); return; }
+                            if (msg.event === 'LOOK') {
+                                if ('status' in msg.user) {
+                                    if (session && session.user.id === msg.user.id) session.user.status = msg.user.status;
+                                    window.dispatchEvent(new CustomEvent('lumen-status', { detail: { id: msg.user.id, status: msg.user.status } }));
+                                }
+                                window.dispatchEvent(new CustomEvent('lumen-look', { detail: msg.user }));
+                                return;
+                            }
                             if (msg.event === 'TYPING') { window.dispatchEvent(new CustomEvent('lumen-typing', { detail: msg })); return; }
                             if (msg.event === 'INSERT' && msg.new) window.dispatchEvent(new CustomEvent('lumen-typing-done', { detail: { channel: msg.new.channel, user: msg.new.user_id } }));
                             handlers.forEach(h => { if (!h.event || h.event === '*' || h.event === msg.event) { try { h.cb({ new: msg.new || null, old: msg.old || null }); } catch (x) {} } });
@@ -11580,6 +11592,11 @@ function getLoadingDurationMs() { return 0; }
                 clearBanner: () => api('banner/clear', { method: 'POST', body: {} }),
                 async editProfile(body) {
                     const r = await api('profile/edit', { method: 'POST', body });
+                    if (r.data && session && 'status' in r.data) {
+                        session.user.status = r.data.status;
+                        save(session);
+                        window.dispatchEvent(new CustomEvent('lumen-status', { detail: { id: session.user.id, status: r.data.status } }));
+                    }
                     if (r.data && session && 'displayName' in r.data && (session.user.displayName || null) !== r.data.displayName) {
                         session.user.displayName = r.data.displayName;
                         save(session);
@@ -11893,6 +11910,8 @@ function getLoadingDurationMs() { return 0; }
                 .pf-name { font-size: 1.25rem; font-weight: 800; }
                 .pf-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
                 .pf-handle { font-size: 0.86rem; font-weight: 500; color: #a1a1aa; overflow-wrap: anywhere; user-select: text; }
+                .pf-status { align-self: flex-start; max-width: 100%; box-sizing: border-box; margin-top: 6px; padding: 6px 12px; border-radius: 4px 14px 14px 14px;
+                    background: rgba(255,255,255,0.08); color: #f2f3f5; font-size: 0.86rem; line-height: 1.35; overflow-wrap: anywhere; user-select: text; }
                 .pf-box { padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px; }
                 .pf-box h3 { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #b5bac1; margin-bottom: 4px; }
                 .pf-bio { font-size: 0.88rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; color: #dbdee1; }
@@ -11910,6 +11929,15 @@ function getLoadingDurationMs() { return 0; }
 
         const PROFILE_DEFAULT_COLOR = '#5865f2';
         const profileCache = new Map(); // user id -> {at, profile}
+
+        // A status ({text, until} or null, from the server) as text: '' when there's none or it has cleared since.
+        const statusText = s => s && s.text && (!s.until || s.until > Date.now()) ? s.text : '';
+        // Runs draw() when the first of these statuses clears.
+        function whenStatusClears(timer, statuses, draw) {
+            clearTimeout(timer);
+            const next = Math.min(...statuses.map(s => statusText(s) && s.until || Infinity));
+            return next === Infinity ? null : setTimeout(draw, Math.min(next - Date.now() + 500, 2147483647));
+        }
 
         function profileRoleBadge(p) {
             if (!p.role || p.role === 'member') return '';
@@ -11977,6 +12005,12 @@ function getLoadingDurationMs() { return 0; }
                 handle.textContent = '@' + p.username;
                 handle.title = 'Username';
                 names.appendChild(handle);
+            }
+            if (statusText(p.status)) {
+                const st = document.createElement('div');
+                st.className = 'pf-status';
+                st.textContent = statusText(p.status);
+                names.appendChild(st);
             }
             body.append(names, box);
             if (opts.editButton) {
@@ -13114,6 +13148,20 @@ function getLoadingDurationMs() { return 0; }
             return sbProfile;
         }
 
+        // Your status under your name at the bottom of the chat's sidebar ("Online" when you have none).
+        let ownStatusTimer = null;
+        function paintOwnStatus() {
+            const el = document.getElementById('chatUserStatus'), u = sbUser && getSupabase().lumen.user();
+            if (!el || !u) return;
+            const text = statusText(u.status), span = document.createElement('span');
+            span.className = 'chat-user-status-text' + (text ? ' own' : '');
+            span.textContent = text || 'Online';
+            el.replaceChildren(span);
+            el.title = text;
+            ownStatusTimer = whenStatusClears(ownStatusTimer, [u.status], paintOwnStatus);
+        }
+        window.addEventListener('lumen-status', paintOwnStatus);
+
         function updateChatUserUI() {
             const avatarEl = document.getElementById('chatUserAvatar');
             const accEl = document.getElementById('chatUserAcc');
@@ -13132,7 +13180,7 @@ function getLoadingDurationMs() { return 0; }
                 applyChatAvatar(avatarEl, myChatAvatarKey(), name);
                 nameEl.textContent = name;
                 nameEl.className = 'chat-username' + (eq.color ? ' ' + eq.color.cssClass : '') + (eq.font ? ' ' + eq.font.cssClass : '');
-                statusEl.textContent = 'Online';
+                paintOwnStatus();
                 statusEl.classList.remove('offline');
                 statusEl.style.color = 'var(--success)';
                 editBtn.hidden = false;
@@ -15096,6 +15144,17 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 .lpm-name:focus { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.6); }
                 .lpm-name:empty::before { content: attr(data-placeholder); opacity: 0.45; }
                 .lpm-pencil { color: #b5bac1; display: inline-flex; cursor: pointer; }
+                .lpm-status-row { display: flex; align-items: center; gap: 6px; }
+                .lpm-mood { flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 12px; border-radius: 4px 14px 14px 14px; font: inherit;
+                    font-size: 0.88rem; color: #f2f3f5; background: rgba(255, 255, 255, 0.08); border: 1px solid transparent; outline: none; text-overflow: ellipsis; }
+                .lpm-mood::placeholder { color: #949ba4; }
+                .lpm-mood:hover { border-color: rgba(255, 255, 255, 0.12); }
+                .lpm-mood:focus { border-color: rgba(138, 180, 248, 0.7); }
+                .lpm-mood-x { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: none; color: #b5bac1; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+                .lpm-mood-x:hover { background: rgba(255, 255, 255, 0.1); }
+                .lpm-mood-x[hidden], .lpm-mood-when[hidden] { display: none; }
+                .lpm-mood-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.78rem; color: #b5bac1; }
+                .lpm-mood-when select { height: 28px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: #2b2d31; color: #f2f3f5; font: inherit; cursor: pointer; }
                 .lpm-bio { width: 100%; box-sizing: border-box; min-height: 74px; resize: vertical; padding: 8px 10px; border-radius: 8px; font: inherit;
                     font-size: 0.88rem; line-height: 1.4; color: #dbdee1; background: rgba(0, 0, 0, 0.25); border: 1px solid transparent; outline: none; }
                 .lpm-bio:hover { border-color: rgba(255, 255, 255, 0.12); }
@@ -15143,6 +15202,23 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                             <span class="lpm-pencil" title="Change your display name">${PENCIL}</span>
                             <span class="lpm-badges"></span>
                         </div>
+                        <div class="lpm-mood-wrap">
+                            <div class="lpm-status-row">
+                                <input type="text" class="lpm-mood" maxlength="120" autocomplete="off" placeholder="Set a status, like “playing Slope”" aria-label="Your status">
+                                <button type="button" class="lpm-mood-x" title="Clear your status" aria-label="Clear your status" hidden>&times;</button>
+                            </div>
+                            <label class="lpm-mood-when" hidden>Clear after
+                                <select class="lpm-mood-for">
+                                    <option value="0">Don’t clear</option>
+                                    <option value="set" hidden>Timer on</option>
+                                    <option value="30">30 minutes</option>
+                                    <option value="60">1 hour</option>
+                                    <option value="240">4 hours</option>
+                                    <option value="day">Today</option>
+                                </select>
+                                <span class="lpm-mood-until"></span>
+                            </label>
+                        </div>
                         <div class="pf-box">
                             <div>
                                 <h3>About me</h3>
@@ -15175,6 +15251,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             const banner = $('.lpm-banner'), bannerLabel = $('.lpm-banner-label'), avatar = $('.lpm-avatar .chat-avatar');
             const acc = $('.lumen-pfp-acc'), nameEl = $('.lpm-name'), badges = $('.lpm-badges'), bio = $('.lpm-bio'), count = $('.lpm-count');
             const color = $('.lpm-color'), status = $('.lpm-status');
+            const mood = $('.lpm-mood'), moodX = $('.lpm-mood-x'), moodWhen = $('.lpm-mood-when'), moodFor = $('.lpm-mood-for'), moodUntil = $('.lpm-mood-until');
             let mine = null; // your saved profile from the server
             let opener = null;
 
@@ -15203,6 +15280,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     + streakFlame(luxServerWallet && luxServerWallet.streak, true);
                 if (document.activeElement !== bio) bio.value = p.bio || '';
                 countBio();
+                paintMood();
                 color.value = p.bannerColor || PROFILE_DEFAULT_COLOR;
                 $('.lpm-color-reset').hidden = !p.bannerColor;
                 $('.lpm-banner-clear').hidden = !p.banner;
@@ -15222,7 +15300,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 if (!u) return;
                 try {
                     const p = await loadProfile(u.id, true);
-                    if (p && me() && me().id === p.id) { mine = p; paint(); }
+                    // Your status too: pages outside Chat aren't told when it changes on another one.
+                    if (p && me() && me().id === p.id) { mine = p; if ('status' in p) me().status = p.status; paint(); }
                 } catch (e) { say(e.message, 'bad'); }
             }
             function changed(id) {
@@ -15246,7 +15325,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             }
             function closeProfileMenu() {
                 if (menu.hidden) return;
-                if (document.activeElement === nameEl || document.activeElement === bio) document.activeElement.blur(); // saves
+                if ([nameEl, bio, mood].includes(document.activeElement)) document.activeElement.blur(); // saves
                 menu.hidden = true;
                 if (opener && opener.focus && document.contains(opener)) opener.focus();
             }
@@ -15257,7 +15336,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             menu.addEventListener('mousedown', e => { if (e.target === menu) closeProfileMenu(); });
             document.addEventListener('keydown', e => {
                 if (e.key !== 'Escape' || menu.hidden || document.querySelector('.lcrop')) return;
-                if (document.activeElement === nameEl) return; // Escape there undoes the rename instead
+                if (document.activeElement === nameEl || document.activeElement === mood) return; // Escape there undoes the change instead
                 e.stopPropagation();
                 closeProfileMenu();
             }, true);
@@ -15289,6 +15368,49 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 say(r.data.displayName ? 'Display name saved.' : 'Display name removed: people see your username.', 'ok');
                 changed(u.id);
                 paint();
+            });
+
+            // Your status: type it, then press Enter or click away. "Clear after" counts from when you pick it.
+            const MOOD_MAX = 60;
+            let moodTimer = null;
+            function paintMood() {
+                const u = me(), now = u && u.status, text = statusText(now);
+                if (document.activeElement !== mood) mood.value = text;
+                moodX.hidden = moodWhen.hidden = !text;
+                if (!text || !now.until) moodFor.value = '0';
+                else if (moodFor.value === '0') moodFor.value = 'set'; // timed on another page or an earlier visit
+                moodUntil.textContent = text && now.until ? 'Clears ' + (new Date(now.until).toDateString() === new Date().toDateString() ? 'at ' : new Date(now.until).toLocaleDateString([], { weekday: 'short' }) + ' at ')
+                    + new Date(now.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+                moodTimer = whenStatusClears(moodTimer, [now], paintMood);
+            }
+            window.addEventListener('lumen-status', () => { if (!menu.hidden) paintMood(); });
+            async function saveMood(text, until) {
+                const u = me();
+                if (!u) return;
+                say('Saving…');
+                const r = await getSupabase().lumen.editProfile({ status: text, statusUntil: until || 0 });
+                if (r.error) { say(r.error.message, 'bad'); paintMood(); return; }
+                say(r.data.status ? 'Status saved.' : 'Status cleared.', 'ok');
+                profileCache.delete(u.id);
+                paintMood();
+            }
+            mood.addEventListener('keydown', e => {
+                if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); mood.blur(); }
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mood.value = statusText((me() || {}).status); mood.blur(); }
+            });
+            mood.addEventListener('input', () => {
+                const chars = [...mood.value];
+                if (chars.length > MOOD_MAX) { mood.value = chars.slice(0, MOOD_MAX).join(''); say('A status can be at most ' + MOOD_MAX + ' characters.', 'bad'); }
+            });
+            mood.addEventListener('blur', () => {
+                const next = mood.value.replace(/\s+/g, ' ').trim();
+                if (next !== statusText((me() || {}).status)) saveMood(next, 0);
+                else mood.value = next;
+            });
+            moodX.addEventListener('click', () => { mood.value = ''; saveMood('', 0); });
+            moodFor.addEventListener('change', () => {
+                const v = moodFor.value, text = statusText((me() || {}).status);
+                if (text) saveMood(text, v === 'day' ? new Date().setHours(24, 0, 0, 0) : +v ? Date.now() + v * 60e3 : 0);
             });
 
             // About me: saved when you click away.
@@ -15592,7 +15714,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             const addForm = document.getElementById('friendAddForm');
             const addInput = document.getElementById('friendAddInput');
             const statusMsg = document.getElementById('friendStatusMsg');
-            let statusTimer = null;
+            let statusTimer = null, clearTimer = null;
             const say = (text) => {
                 if (!statusMsg) return;
                 statusMsg.textContent = text || '';
@@ -15629,12 +15751,19 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             }
             window.removeFriend = (id) => act('remove', { id });
 
-            function row(cls, name, avatar, buttons) {
+            function row(cls, name, avatar, buttons, sub) {
                 const el = document.createElement('div');
                 el.className = cls;
                 el.innerHTML = `<span style="display:flex;align-items:center;gap:6px;min-width:0;"><span class="chat-avatar" style="width:20px;height:20px;font-size:0.6rem;flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span></span><div style="display:flex;gap:4px;flex-shrink:0;"></div>`;
                 applyChatAvatar(el.querySelector('.chat-avatar'), avatar || null, name.replace(/^@ /, ''));
-                el.querySelector('span span:last-child').textContent = name;
+                const nameEl = el.querySelector('span span:last-child');
+                nameEl.textContent = name;
+                if (sub) {
+                    const line = document.createElement('span');
+                    line.className = 'friend-status';
+                    line.textContent = line.title = sub;
+                    nameEl.appendChild(line);
+                }
                 const box = el.querySelector('div');
                 buttons.forEach(([label, kind, title, fn]) => {
                     const b = document.createElement('button');
@@ -15658,7 +15787,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 document.querySelectorAll('.chat-channel-btn').forEach(b => b.classList.remove('active'));
                 currentChatRoom = getPrivateDmRoom(u.id, fr.id);
                 document.getElementById('chatChannelTitle').textContent = '@ ' + shownName(fr);
-                document.getElementById('chatChannelSub').textContent = 'Private Direct Message & Voice';
+                dmSub(fr);
                 document.getElementById('chatMessageInput').placeholder = 'Message @' + shownName(fr) + '...';
                 setChatComposer(true);
                 setChatAttach(true);
@@ -15667,6 +15796,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 subscribeToChatRoom();
                 if (call) document.getElementById('chatStartPartyBtn')?.click();
             }
+            // Under the name at the top of an open DM: their status.
+            const dmSub = fr => { document.getElementById('chatChannelSub').textContent = statusText(fr.status) || 'Private Direct Message & Voice'; };
             window.__lumenOpenDm = openDm;   // chat notifications open a DM from here
 
             function render() {
@@ -15689,13 +15820,14 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                     const el = row('friend-dm-item', '@ ' + shownName(fr), fr.avatar, [
                         ['Call', 'accept', 'Start Private Voice Call', () => openDm(fr, true)],
                         ['✕', 'decline', 'Remove friend', () => { if (confirm('Remove ' + shownName(fr) + ' from your friends?')) act('remove', { id: fr.id }); }]
-                    ]);
+                    ], statusText(fr.status));
                     if (u) el.dataset.room = getPrivateDmRoom(u.id, fr.id);
-                    if (u && currentChatRoom === el.dataset.room) el.classList.add('active');
+                    if (u && currentChatRoom === el.dataset.room) { el.classList.add('active'); dmSub(fr); }
                     el.addEventListener('click', () => openDm(fr, false));
                     dmList.appendChild(el);
                 });
                 window.__lumenDmDraw?.();   // put the unread counts back
+                clearTimer = whenStatusClears(clearTimer, lists.friends.map(f => f.status), render);
             }
 
             addForm?.addEventListener('submit', async () => {
@@ -15707,6 +15839,10 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 addInput.value = '';
             });
 
+            window.addEventListener('lumen-status', e => {
+                const fr = lists.friends.find(f => f.id === e.detail.id);
+                if (fr) { fr.status = e.detail.status; render(); }
+            });
             window.addEventListener('lumen-friends', refresh);
             window.addEventListener('lumen-channel-open', () => { render(); refresh(); });
             refresh();
@@ -23567,6 +23703,9 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
 (function initLumenNotes() {
     const RECENT_DAYS = 7, SEEN = 'lumen_notes_seen';
     const NOTES = [
+        { date: '2026-12-24', title: 'Custom status', items: [
+            ['new', 'Set a status like “playing Slope” in your profile. It shows on your profile card and in your friends’ lists, and it can clear by itself.']
+        ] },
         { date: '2026-12-23', title: 'Quests, trading and leaderboards', items: [
             ['new', 'Patch notes: this window shows what changed when Lumen gets an update.'],
             ['new', 'Daily quests: three a day, paid in Lux, with a bonus for finishing all of them. Open them from the home screen.'],
