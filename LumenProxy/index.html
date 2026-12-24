@@ -5038,6 +5038,9 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     </aside>
     <button type="button" id="lumenNavNotch" title="Show the menu" aria-label="Show the menu"><span class="lnn-hit"></span><span class="lnn-grip"></span></button>
 
+    <!-- Home screen, above the "Hello" button: opens your profile at the daily quests (initLumenEconomy fills it in) -->
+    <button type="button" id="homeQuestsBtn" aria-haspopup="dialog" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l1.5 1.5L8 5M4 12.5L5.5 14 8 11.5M4 19l1.5 1.5L8 18M12 6h8M12 13h8M12 19.5h8"/></svg><span><span class="hq-long">Daily quests</span><span class="hq-short">Quests</span></span><b class="hq-n"></b></button>
+
     <!-- SPACE STARFIELD HOME VIEW (WHITE DOTS) -->
     <div class="view active" id="view-home">
         <button type="button" class="rail-engine-pill" id="railEnginePill" title="Choose proxy engine" aria-haspopup="listbox" aria-expanded="false" aria-controls="railEngineMenu">
@@ -14621,7 +14624,16 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 body:has(#view-home.active):not(:has(.browser-frame.open)) #lumenHello { display: flex; }
                 #lumenHello:hover { background: rgba(32, 33, 40, 0.75); border-color: rgba(255, 255, 255, 0.2); }
                 #lumenHello:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
-                #lumenHello .lumen-hello-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.45s ease; }
+                #lumenHello .lumen-hello-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.45s ease; min-width: 0; }
+                /* Signed in: your name as you decorated it, your tag, and your daily streak. */
+                #lumenHello .lumen-hello-text.deco { display: flex; align-items: center; gap: 6px; line-height: 1.5; }
+                .lumen-hello-text.deco > * { flex-shrink: 0; margin: 0; }
+                .lumen-hello-text.deco > .lumen-hello-name { flex-shrink: 1; min-width: 2.5ch; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+                .lumen-hello-av.deco { overflow: visible; }
+                #lumenHello .lumen-pfp-wrap { margin-right: 2px; }
+                @media (max-width: 480px) { .lumen-hello-text.deco > span:first-child { display: none; } }
+                @media (max-width: 759px) { #lumenHello { max-width: calc(100vw - 172px); } #lumenHello .lumen-nametag { display: none; } }
+                @media (max-width: 1599px) { body:has(#view-home.active .lumen-ad:not([hidden])) #lumenHello .lumen-nametag { display: none; } }
                 #lumenHello .lumen-hello-text.fade { opacity: 0; }
                 #lumenHello a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; }
                 #lumenHello:hover a { color: #aecbfa; }
@@ -14786,9 +14798,9 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             badge.id = 'lumenHello';
             badge.tabIndex = 0;
             badge.setAttribute('role', 'button');
-            badge.innerHTML = '<span class="lumen-hello-text"></span><span class="lumen-hello-av"></span>';
+            badge.innerHTML = '<span class="lumen-hello-text"></span><span class="lumen-pfp-wrap sm"><span class="lumen-pfp-acc"></span><span class="lumen-hello-av"></span></span>';
             const text = badge.querySelector('.lumen-hello-text');
-            const av = badge.querySelector('.lumen-hello-av');
+            const av = badge.querySelector('.lumen-hello-av'), acc = badge.querySelector('.lumen-pfp-acc');
             document.body.appendChild(badge);
             function activate(e) {
                 if (e) e.preventDefault();
@@ -14806,8 +14818,25 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             }
             let shown = undefined; // what the corner shows now: '' (signed out) or "<id>|<username>|<picture>"
             let fadeTimers = [];
+            let greeting = false; // "Automatically signed in." is still showing
             function sayHello(user) {
-                text.textContent = 'Hello, ' + shownName(user) + '.';
+                greeting = false;
+                const eq = getEquippedCosmetics(), n = document.createElement('span');
+                n.className = ['lumen-hello-name', eq.color && eq.color.cssClass, eq.font && eq.font.cssClass].filter(Boolean).join(' ');
+                n.textContent = shownName(user);
+                text.classList.add('deco');
+                text.innerHTML = '<span>Hello,</span>' + (eq.tag ? '<span class="lumen-nametag ' + eq.tag.cssClass + '">' + escapeHtml(eq.tag.label) + '</span>' : '')
+                    + streakFlame(luxServerWallet && luxServerWallet.streak, true);
+                text.firstChild.after(n);
+            }
+            // What you have on from the Shop: around the picture right away, on the name with the hello.
+            function decorate() {
+                const user = readSession();
+                if (!user || !shown) return;
+                const eq = getEquippedCosmetics();
+                av.className = 'lumen-hello-av deco' + (eq.effect ? ' ' + eq.effect.cssClass : '');
+                acc.innerHTML = eq.accessory ? (eq.accessory.svg || '') : '';
+                if (!greeting) sayHello(user);
             }
             function render(auto) {
                 const user = readSession();
@@ -14817,8 +14846,11 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 shown = key;
                 fadeTimers.forEach(clearTimeout);
                 fadeTimers = [];
-                text.classList.remove('fade');
+                text.classList.remove('fade', 'deco');
+                greeting = false;
                 if (!user) {
+                    av.className = 'lumen-hello-av';
+                    acc.innerHTML = '';
                     text.textContent = 'Hello, ';
                     const link = document.createElement('a');
                     link.href = '#';
@@ -14837,13 +14869,16 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 av.innerHTML = '';
                 applyChatAvatar(av, user.avatar || null, shownName(user));
                 if (auto && wasSignedOut) {
+                    greeting = true;
                     text.textContent = 'Automatically signed in.';
                     fadeTimers.push(setTimeout(() => text.classList.add('fade'), 2200));
                     fadeTimers.push(setTimeout(() => { sayHello(user); text.classList.remove('fade'); }, 2700));
                 } else {
                     sayHello(user);
                 }
+                decorate();
             }
+            window.addEventListener('lumen-wallet', decorate);
 
             // Opening Lumen already signed in counts as automatic; so does a sign-in that arrives without you typing it
             // (settings sync bringing it over from another link, or another tab).
@@ -15022,7 +15057,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
         /* ========== 11d. PROFILE MENU ========== */
         /* Your profile, edited in place: it looks like the card people see when they click you in chat. Click the
          * banner or your picture to change them (the cropper opens first); click your display name to rename (saved
-         * when you click away or press Enter); the bio saves when you click away. The Shop and Sign out are here too.
+         * when you click away or press Enter); the bio saves when you click away. The Shop and Sign out are here too,
+         * and beside them your daily quests and streak (initLumenEconomy).
          * Opened by the Home screen's "Hello" corner, "Edit profile" on the chat sidebar and on your own profile card
          * in chat, and the Profile button in the navigation rail. Signed out, those open the sign-in window instead. */
         (function lumenProfileMenu() {
@@ -15163,7 +15199,8 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 nameEl.dataset.placeholder = u.username;
                 if (document.activeElement !== nameEl) nameEl.textContent = u.displayName || u.username;
                 badges.innerHTML = profileRoleBadge({ role: u.role, roleName: p.roleName, roleColor: p.roleColor })
-                    + (eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '');
+                    + (eq.tag ? `<span class="lumen-nametag ${eq.tag.cssClass}">${escapeHtml(eq.tag.label)}</span>` : '')
+                    + streakFlame(luxServerWallet && luxServerWallet.streak, true);
                 if (document.activeElement !== bio) bio.value = p.bio || '';
                 countBio();
                 color.value = p.bannerColor || PROFILE_DEFAULT_COLOR;
@@ -15205,6 +15242,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
                 menu.hidden = false;
                 setTimeout(() => $('.lpm-close').focus(), 0);
                 refresh();
+                if (window.LumenEconomy) window.LumenEconomy.fresh(5000);
             }
             function closeProfileMenu() {
                 if (menu.hidden) return;
@@ -15341,6 +15379,7 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
             window.addEventListener('lumen-session', () => { if (!menu.hidden) { if (!me()) closeProfileMenu(); else paint(); } });
             // Cosmetics changed in the Shop: the menu shows them next time it paints.
             window.addEventListener('lumen-friends', () => { if (!menu.hidden) paint(); });
+            window.addEventListener('lumen-wallet', () => { if (!menu.hidden) paint(); });
         })();
 
         /* ========== 12. WALLPAPER PICTURE PICKER, LOW DETAIL MODE & SHOP PROMO CODES ========== */
@@ -21135,7 +21174,7 @@ body.low-detail .glass-reveal::before, body.low-detail .glass-reveal::after { di
 <script>
 /* Cursor glow on the glass surfaces (mouse only; off in Low Detail Mode). */
 (function initGlassReveal() {
-    const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill, #view-games .games-mode';
+    const SEL = '#globalRail, #lumenNavNotch, #lumenHello, #homeQuestsBtn, #view-home .lh-online-pill, #view-home .lh-blank-link, #view-home .lh-search, #view-home .rail-engine-pill, #view-games .games-mode';
     const NEAR = 140; // px: how close the cursor must be for an edge to start lighting up
     let x = -1e4, y = -1e4, raf = 0, cleared = false;
     // Kept cheap for slow computers (school laptops): all sizes are read first and only then are values written,
@@ -22444,9 +22483,10 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         if (cs.display === 'none' || cs.position !== 'absolute') { pill.style.left = ''; pill.style.bottom = ''; return; }
         const bottom = parseFloat(cs.bottom) || 0;
         let left = enginePill.offsetLeft + enginePill.offsetWidth + 8, stacked = false;
-        if (hello && hello.getClientRects().length && getComputedStyle(hello).visibility !== 'hidden') {
-            const hr = hello.getBoundingClientRect(), homeLeft = home.getBoundingClientRect().left;
-            const nearBottom = hr.bottom > innerHeight - bottom - enginePill.offsetHeight - 24;
+        for (const el of [hello, document.getElementById('homeQuestsBtn')]) {
+            if (!el || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+            const hr = el.getBoundingClientRect(), homeLeft = home.getBoundingClientRect().left;
+            const nearBottom = hr.bottom > innerHeight - bottom - enginePill.offsetHeight + (el === hello ? -24 : 8);
             if (nearBottom && homeLeft + left + pill.offsetWidth > hr.left - 8) stacked = true;
         }
         if (stacked) {
@@ -22486,6 +22526,8 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
         .observe(home, { attributes: true, attributeFilter: ['class'] });
     if (enginePill) new ResizeObserver(place).observe(enginePill);
     if (hello) new ResizeObserver(place).observe(hello);   // its width changes when you sign in
+    const questsBtn = document.getElementById('homeQuestsBtn');
+    if (questsBtn) new ResizeObserver(place).observe(questsBtn);
 
     place();
     drawPill();
@@ -22952,10 +22994,33 @@ body.low-detail .uname-galaxy { filter: none; }
 .eco-week { position: absolute; top: 10px; right: 10px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 800; --lumen-eco-ink: #04202c;
   background: #7dd3fc; color: var(--lumen-eco-ink); }
 
-/* Quests and the streak, in the shop */
-.eco-panel { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; flex-shrink: 0; }
+/* Quests and the streak, in your profile window: beside the profile, or under it on narrow screens */
+.eco-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 0 16px 16px; }
 .eco-panel[hidden] { display: none; }
-.eco-box { padding: 16px 20px; border-radius: 18px; background: rgba(18, 19, 26, 0.85); border: 1px solid rgba(255, 255, 255, 0.1); min-width: 0; }
+@media (min-width: 761px) {
+  #lumenProfileMenu .pf-card.wide { max-width: 880px; display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  .pf-card.wide > .pf-banner, .pf-card.wide > .pf-top, .pf-card.wide > .pf-body { grid-column: 1; }
+  .pf-card.wide > .eco-panel { grid-column: 2; grid-row: 1 / span 3; padding: 16px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+  .pf-card.wide > .eco-panel .eco-box:first-child .eco-top { padding-right: 34px; }
+}
+.eco-box { padding: 14px 16px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); min-width: 0; }
+.eco-claim { width: 100%; margin-top: 12px; }
+
+/* The home screen's quests button, above "Hello" (beside it where the banner or a short screen needs the room) */
+#homeQuestsBtn { position: fixed; right: 16px; bottom: 70px; z-index: 12500; display: none; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 0.84rem; font-weight: 600; white-space: nowrap; color: var(--text, #f5f6fa); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.25);
+  -webkit-backdrop-filter: blur(5px) saturate(145%); backdrop-filter: blur(5px) saturate(145%); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.26s var(--spring-pop, ease), background 0.2s ease, border-color 0.2s ease; }
+body:has(#view-home.active):not(:has(.browser-frame.open)) #homeQuestsBtn:not([hidden]) { display: flex; }
+#homeQuestsBtn:hover { transform: translate3d(0, -2px, 0) scale(1.03); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.48); }
+#homeQuestsBtn:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+#homeQuestsBtn .hq-n { font-weight: 800; font-variant-numeric: tabular-nums; color: #fde047; }
+#homeQuestsBtn.all .hq-n { color: #4ade80; }
+#homeQuestsBtn .hq-short { display: none; }
+@media (max-width: 480px), (max-height: 499px) { #homeQuestsBtn .hq-long { display: none; } #homeQuestsBtn .hq-short { display: inline; } }
+@media (max-width: 370px) { #homeQuestsBtn { bottom: 124px; } }   /* the Wisp pill is in the other corner */
+@media (max-height: 499px) { #homeQuestsBtn { right: calc(24px + var(--hello-w, 160px)); bottom: 17px; } }
+@media (min-width: 760px) and (max-width: 1219px) { body:has(#view-home.active .lumen-ad:not([hidden])) #homeQuestsBtn { right: calc(24px + var(--hello-w, 160px)); bottom: 17px; } }
 .eco-box h2 { margin: 0; font-size: 0.98rem; font-weight: 800; }
 .eco-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .eco-top span { font-size: 0.76rem; color: #a1a1aa; white-space: nowrap; }
@@ -22974,10 +23039,10 @@ body.low-detail .uname-galaxy { filter: none; }
 .eco-foot b { color: #fde047; }
 .eco-steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .eco-step { padding: 8px 2px; border-radius: 10px; text-align: center; background: rgba(127, 127, 140, 0.13); border: 1px solid transparent; font-size: 0.68rem; color: #a1a1aa; }
+@media (max-width: 480px) { .eco-step { font-size: 0.6rem; white-space: nowrap; } }
 .eco-step b { display: block; font-size: 0.95rem; color: var(--text, #fff); }
 .eco-step.got { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); }
 .eco-step.next { border-color: rgba(250, 204, 21, 0.6); background: rgba(250, 204, 21, 0.1); }
-@media (max-width: 860px) { .eco-panel { grid-template-columns: minmax(0, 1fr); } }
 
 #shopTradeBtn { position: relative; }
 .eco-dot { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ef4444; color: #fff; font-size: 0.68rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
@@ -23035,7 +23100,7 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
 .drp-sum b { color: #fde047; }
 </style>
 <script>
-/* The rest of the Lux economy (router src/economy.js): daily quests and streak rewards in the shop, Lux drops in chat, and
+/* The rest of the Lux economy (router src/economy.js): daily quests and streak rewards in the profile window, Lux drops in chat, and
    trades. Quests, drops and trades arrive live on the chat and notification sockets (lumen-quest, lumen-drop, lumen-trade). */
 (function initLumenEconomy() {
     const lumen = () => getSupabase().lumen, $id = id => document.getElementById(id);
@@ -23046,34 +23111,52 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
     const itemById = id => SHOP_CATALOG.find(i => i.id === id);
     const inTime = ms => { const m = Math.max(1, Math.round((ms - Date.now()) / 60000)); return m < 60 ? m + 'm' : m < 2880 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + ' days'; };
 
-    // ---- Quests and the streak, in the shop ----
+    // ---- Quests and the streak, in the profile window, and the home screen's quests button ----
     const STEPS = [[5, 100], [10, 200], [20, 400], [30, 750], [50, 1250], [100, 3000]];   // STREAK_REWARDS in economy.js
     const panel = document.createElement('div');
-    panel.className = 'eco-panel'; panel.id = 'shopQuests'; panel.hidden = true;
-    document.querySelector('#shopShell .shop-preview-bar')?.before(panel);
+    panel.className = 'eco-panel'; panel.id = 'profileQuests'; panel.hidden = true;
+    const card = document.querySelector('#lumenProfileMenu .pf-card'), homeBtn = $id('homeQuestsBtn'), hello = $id('lumenHello');
+    card.appendChild(panel);
+    panel.addEventListener('click', e => { if (e.target.closest('.eco-claim')) claimDailyLuxReward(); });
+    homeBtn.addEventListener('click', () => quests());
+    new ResizeObserver(() => { if (hello.offsetWidth) homeBtn.style.setProperty('--hello-w', hello.offsetWidth + 'px'); }).observe(hello);
+    // Your profile, at the quests (on a phone they're under the rest of it).
+    function quests() {
+        window.openProfileMenu();
+        if (!panel.hidden) setTimeout(() => { if (panel.offsetTop > 40) card.scrollTop = panel.offsetTop - 12; }, 30);   // after the window puts the focus on its close button
+    }
     function render() {
         const w = wallet(), n = (w && w.trades) || 0;
         document.querySelectorAll('.eco-trades').forEach(d => { d.hidden = !n; d.textContent = n > 9 ? '9+' : n; });
-        panel.hidden = !(w && w.quests);
+        window.dispatchEvent(new Event('lumen-wallet'));   // the home screen's "Hello" and the profile window show what you have on
+        panel.hidden = homeBtn.hidden = !(w && w.quests);
+        card.classList.toggle('wide', !panel.hidden);
         if (panel.hidden) return;
-        const q = w.quests, s = w.streak || 0;
+        const q = w.quests, s = w.streak || 0, done = q.list.filter(x => x.done).length, all = done === q.list.length, st = loadLuxState();
+        homeBtn.querySelector('.hq-n').textContent = all ? '✓' : done + '/' + q.list.length;
+        homeBtn.classList.toggle('all', all);
+        homeBtn.setAttribute('aria-label', 'Daily quests: ' + done + ' of ' + q.list.length + ' done');
         const html = `<section class="eco-box"><div class="eco-top"><h2>Daily quests</h2><span>New ones in ${inTime(q.ends)}</span></div>`
             + q.list.map(x => `<div class="eco-quest${x.done ? ' done' : ''}"><span class="eco-check" aria-hidden="true">${x.done ? '✓' : ''}</span><div class="eco-qmain"><div class="eco-qtext"><span>${esc(x.text)}</span><span>${x.done ? 'Done' : x.goal > 1 ? x.have + ' / ' + x.goal : ''}</span></div>
                 <div class="eco-bar"><i style="width:${Math.round(x.have / x.goal * 100)}%"></i></div></div><span class="eco-lux">+✦ ${fmt(x.lux)}</span></div>`).join('')
             + `<div class="eco-foot">${q.bonusDone ? 'All three done. You got the <b>✦ ' + q.bonus + '</b> bonus!' : 'Finish all three for a <b>✦ ' + q.bonus + '</b> bonus.'}</div></section>`
             + `<section class="eco-box"><div class="eco-top"><h2>Daily streak</h2><span>${s ? '🔥 ' + s + (s === 1 ? ' day' : ' days') : 'No streak yet'}</span></div><div class="eco-steps">`
             + STEPS.map(([day, lux]) => `<div class="eco-step${s >= day ? ' got' : w.streakNext && w.streakNext.day === day ? ' next' : ''}"><b>${day}</b>${s >= day ? '✓' : '✦ ' + (lux >= 1000 ? lux / 1000 + 'k' : lux)}</div>`).join('')
-            + `</div><div class="eco-foot">${w.streakNext ? (d => d + (d === 1 ? ' more day' : ' more days') + ' to get <b>✦ ' + fmt(w.streakNext.lux) + '</b>. Claim your daily Lux every day to keep your streak.')(w.streakNext.day - s) : 'You got every streak reward!'}</div></section>`;
+            + `</div><div class="eco-foot">${w.streakNext ? (d => d + (d === 1 ? ' more day' : ' more days') + ' to get <b>✦ ' + fmt(w.streakNext.lux) + '</b>. Claim your daily Lux every day to keep your streak.')(w.streakNext.day - s) : 'You got every streak reward!'}</div>${canClaimDailyLux(st) ? '<button type="button" class="lux-daily-btn eco-claim">Claim Daily +' + (w.nextDaily || LUX_DAILY_AMOUNT) + ' Lux</button>' : ''}</section>`;
         if (panel.innerHTML !== html) panel.innerHTML = html;
     }
-    // Opening the shop: get the newest wallet if this one is over a minute old (quests and the weekly items change by themselves).
+    // Opening the shop or the profile window: get the newest wallet if this one is over a minute old (5 seconds for the profile: a quest
+    // finished before the live connection was up isn't in it yet).
     const shopView = $id('view-shop');
     let walletAt = Date.now(), shopOpen = false;
     if (shopView) new MutationObserver(() => {
         const open = shopView.classList.contains('active');
-        if (open && !shopOpen && lumen().signedIn() && Date.now() - walletAt > 60000) { walletAt = Date.now(); refreshLuxWallet(); }
+        if (open && !shopOpen) fresh();
         shopOpen = open;
     }).observe(shopView, { attributes: true, attributeFilter: ['class'] });
+    function fresh(ms = 60000) { if (lumen().signedIn() && Date.now() - walletAt > ms) { walletAt = Date.now(); refreshLuxWallet(); } }
+    // New quests at midnight UTC, for a page left open.
+    setInterval(() => { const w = wallet(); if (w && w.quests && w.quests.ends < Date.now() && document.visibilityState === 'visible') fresh(); }, 60000);
 
     const told = new Set();
     window.addEventListener('lumen-quest', e => {   // both sockets say it: show each finished quest once
@@ -23336,7 +23419,7 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
     if (dropBtn) dropBtn.addEventListener('click', dropWindow);
     function ownerButtons() { const u = lumen().user(); if (dropBtn) dropBtn.hidden = !(u && u.role === 'owner'); }
 
-    window.LumenEconomy = { render: () => { render(); ownerButtons(); }, trade, played, dropCard };
+    window.LumenEconomy = { render: () => { render(); ownerButtons(); }, trade, played, dropCard, quests, fresh };
     $id('shopTradeBtn')?.addEventListener('click', () => trade());
     renderLuxShop();
 })();
@@ -23486,12 +23569,14 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
     const NOTES = [
         { date: '2026-12-23', title: 'Quests, trading and leaderboards', items: [
             ['new', 'Patch notes: this window shows what changed when Lumen gets an update.'],
-            ['new', 'Daily quests in the Shop: three a day, paid in Lux, with a bonus for finishing all of them.'],
+            ['new', 'Daily quests: three a day, paid in Lux, with a bonus for finishing all of them. Open them from the home screen.'],
             ['new', 'Streak rewards: bonus Lux at 5, 10, 20, 30, 50 and 100 days in a row.'],
             ['new', 'Trading: swap items and Lux with other people from the Shop or their profile card.'],
             ['new', 'Weekly shop items that change every Monday, plus 9 new expensive ones.'],
             ['new', 'Lux drops: free Lux in chat for the first people to click.'],
             ['new', 'Leaderboards for Lux, chat messages and streaks.'],
+            ['better', 'Your profile now shows your daily quests and streak, and your streak is next to your name on the home screen.'],
+            ['better', 'Your name color, font, tag and picture decorations show on the home screen.'],
             ['better', 'Game pictures are kept in your browser, so they show right away the next time.'],
             ['fixed', 'Chat messages sent while you were connecting or reconnecting no longer go missing until you refresh.']
         ] },
@@ -24076,7 +24161,7 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
         { title: 'Shop', words: 'shop lux store cosmetics buy daily', run: () => setView('shop') },
         { title: 'Leaderboard', words: 'leaderboard top ranking rank most lux messages chats streaks', run: () => window.LumenBoard && window.LumenBoard.open() },
         { title: 'Trade', words: 'trade swap items lux offers cosmetics', run: () => window.LumenEconomy && window.LumenEconomy.trade() },
-        { title: 'Daily quests', words: 'daily quests streak rewards earn lux', run: () => setView('shop') },
+        { title: 'Daily quests', words: 'daily quests streak rewards earn lux', run: () => window.LumenEconomy && window.LumenEconomy.quests() },
         { title: 'Patch notes', words: 'patch notes changelog whats new updates changes', run: () => window.LumenNotes && window.LumenNotes.open() },
         { title: 'Profile', words: 'profile account me avatar', run: () => setView('profile') },
         { title: 'Media', words: 'media movies tv vm', run: () => setView('vm') },
