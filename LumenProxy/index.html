@@ -2220,69 +2220,6 @@
             word-break: break-all;
         }
 
-        /* ========== Lumen AI (chatbot on the AI page; router src/ai.js) ========== */
-        .lai {
-            display: flex; flex-direction: column;
-            height: min(64vh, 620px); min-height: 380px;
-            border: 1px solid var(--border); border-radius: 20px;
-            background: var(--surface); overflow: hidden; margin-bottom: 30px;
-        }
-        .lai-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--border); }
-        .lai-title { font-weight: 700; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
-        .lai-title svg { opacity: 0.9; }
-        .lai-left { margin-left: auto; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
-        .lai-new {
-            border: 1px solid var(--border); background: transparent; color: var(--text);
-            border-radius: 10px; padding: 6px 11px; font: inherit; font-size: 0.78rem; cursor: pointer;
-        }
-        .lai-new:hover { border-color: var(--border-bright); }
-        .lai-thread { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
-        .lai-empty { margin: auto; text-align: center; color: var(--muted); max-width: 420px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
-        .lai-empty h3 { color: var(--text); font-size: 1.15rem; margin: 0; }
-        .lai-empty p { font-size: 0.85rem; line-height: 1.5; margin: 0; }
-        .lai-ideas { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-        .lai-idea {
-            border: 1px solid var(--border); background: transparent; color: var(--text);
-            border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 0.8rem; cursor: pointer;
-        }
-        .lai-idea:hover { border-color: var(--border-bright); }
-        .lai-msg { max-width: 86%; padding: 10px 14px; border-radius: 16px; font-size: 0.9rem; line-height: 1.55; word-break: break-word; }
-        .lai-msg.user {
-            align-self: flex-end; white-space: pre-wrap; border-bottom-right-radius: 4px;
-            background: color-mix(in srgb, var(--text) 13%, transparent);
-        }
-        .lai-msg.bot { align-self: flex-start; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-        .lai-msg.note { align-self: center; font-size: 0.78rem; color: var(--muted); text-align: center; padding: 4px 10px; max-width: 92%; }
-        .lai-msg.note.bad { color: var(--danger); }
-        .lai-msg.bot p { margin: 0 0 8px; } .lai-msg.bot p:last-child { margin-bottom: 0; }
-        .lai-msg.bot ul, .lai-msg.bot ol { margin: 4px 0 8px 20px; padding: 0; }
-        .lai-msg.bot li { margin: 2px 0; }
-        .lai-msg.bot h4 { font-size: 0.95rem; margin: 10px 0 6px; }
-        .lai-msg.bot hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
-        .lai-msg.bot code { font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--text) 10%, transparent); }
-        .lai-msg.bot pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: 10px; overflow-x: auto; background: color-mix(in srgb, var(--text) 8%, transparent); }
-        .lai-msg.bot pre code { padding: 0; background: none; font-size: 0.8rem; white-space: pre; }
-        .lai-msg.bot.typing::after { content: '▍'; animation: laiBlink 1s steps(2) infinite; margin-left: 1px; }
-        @keyframes laiBlink { 50% { opacity: 0; } }
-        .lai-compose { display: flex; gap: 8px; align-items: flex-end; padding: 12px; border-top: 1px solid var(--border); }
-        .lai-input {
-            flex: 1; resize: none; max-height: 160px; min-height: 42px; padding: 10px 14px;
-            border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text);
-            font: inherit; font-size: 0.9rem; line-height: 1.4; outline: none;
-        }
-        .lai-input:focus { border-color: var(--border-bright); }
-        .lai-send {
-            width: 42px; height: 42px; flex: none; border-radius: 13px; border: none; cursor: pointer;
-            background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center;
-        }
-        .lai-send:disabled { opacity: 0.35; cursor: default; }
-        .lai-signin { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; color: var(--muted); padding: 20px; }
-        .lai-signin h3 { color: var(--text); margin: 0; font-size: 1.15rem; }
-        .lai-signin p { margin: 0; font-size: 0.85rem; max-width: 360px; line-height: 1.5; }
-        .lai-signin button { border: none; border-radius: 12px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; background: var(--text); color: var(--bg); }
-        .ai-hub-more { font-size: 1rem; font-weight: 600; margin: 0 0 12px; }
-        @media (max-width: 640px) { .lai { height: calc(100vh - 210px); border-radius: 16px; } .lai-msg { max-width: 92%; } }
-
         /* ========== VM View ========== */
         .vm-app {
             display: flex;
@@ -5126,28 +5063,6 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
     <!-- AI VIEW -->
     <div class="view" id="view-ai">
         <div class="ai-hub">
-            <div class="ai-hub-header">
-                <h2>AI</h2>
-                <p class="ai-hub-sub">Ask Lumen AI, or open another AI through the proxy</p>
-            </div>
-            <section class="lai" id="lai" aria-label="Lumen AI">
-                <div class="lai-top">
-                    <div class="lai-title">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
-                        Lumen AI
-                    </div>
-                    <span class="lai-left" id="laiLeft"></span>
-                    <button type="button" class="lai-new" id="laiNew" title="Start a new conversation">New chat</button>
-                </div>
-                <div class="lai-thread" id="laiThread" aria-live="polite"></div>
-                <form class="lai-compose" id="laiForm">
-                    <textarea class="lai-input" id="laiInput" rows="1" maxlength="2000" placeholder="Ask Lumen AI anything…" aria-label="Message Lumen AI"></textarea>
-                    <button type="submit" class="lai-send" id="laiSend" title="Send" aria-label="Send">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-                    </button>
-                </form>
-            </section>
-            <h3 class="ai-hub-more">Other AIs, through the proxy</h3>
             <div class="ai-hub-grid" id="aiHubGrid">
                 <button type="button" class="ai-hub-card" data-ai-url="https://gemini.google.com">
                     <img class="ai-hub-icon-img" src="https://www.google.com/s2/favicons?domain=gemini.google.com&sz=128" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">
@@ -16780,247 +16695,6 @@ function upsertPartyTile(userId, username, stream, isLocal, muted, camOn, avatar
         })();
 
         log('Lumen Starfield UI initialized.', 'ok');
-        /* ========== 11z. Lumen AI: the chatbot on the AI page ==========
-         * Answered by Cloudflare Workers AI through the router (robotlegocatman/singlefile, router/src/ai.js):
-         * POST LUMEN_CHAT_BASE + 'ai' with the conversation streams the answer; GET says how many answers are left.
-         * Needs a Lumen account: each one gets a number of answers a day (the router sets it), back at 00:00 UTC.
-         * The conversation stays in this browser only (localStorage lumen_ai_chat), never on the server. */
-        (function () {
-            const $ = (id) => document.getElementById(id);
-            const box = $('lai'), thread = $('laiThread'), form = $('laiForm'), input = $('laiInput'), send = $('laiSend'), leftEl = $('laiLeft');
-            if (!box) return;
-            const KEY = 'lumen_ai_chat';
-            const MAX_KEPT = 40;           // messages kept in this browser
-            const IDEAS = ['Open YouTube', 'Explain photosynthesis simply', 'Play Slope', 'Help me outline an essay'];
-            let messages = [];
-            try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && Array.isArray(saved.messages)) messages = saved.messages.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'); } catch (e) {}
-            let busy = null;               // the AbortController of the answer being written
-            let loaded = false;            // today's count asked for once since the page opened (or sign-in)
-
-            function session() {
-                try { const s = JSON.parse(localStorage.getItem(LUMEN_CHAT_SESSION) || 'null'); return s && s.token ? s : null; } catch (e) { return null; }
-            }
-            function save() {
-                try { localStorage.setItem(KEY, JSON.stringify({ messages: messages.slice(-MAX_KEPT) })); } catch (e) {}
-            }
-            function untilReset(at) {
-                const ms = Math.max(0, (at || 0) - Date.now()), h = Math.floor(ms / 3600e3), m = Math.ceil((ms % 3600e3) / 60e3);
-                const local = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-                return (h ? h + 'h ' : '') + m + 'm (' + local + ')';
-            }
-            function showLeft(left, limit) {
-                if (limit === 0 || left === null || left < 0) leftEl.textContent = '';
-                else if (typeof left === 'number') leftEl.textContent = left + ' of ' + limit + ' left today';
-            }
-
-            // A small, safe Markdown: everything is escaped first, then code, bold/italic, headings and lists.
-            function esc(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-            function inline(t) {
-                return t.replace(/`([^`\n]+)`/g, '<code>$1</code>')
-                    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-                    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
-            }
-            function markdown(src) {
-                const parts = esc(src).split(/```[\w+-]*\n?/);
-                let html = '';
-                parts.forEach((part, i) => {
-                    if (i % 2) { html += '<pre><code>' + part.replace(/\n$/, '') + '</code></pre>'; return; }
-                    let list = null;
-                    const close = () => { if (list) { html += '</' + list + '>'; list = null; } };
-                    for (const block of part.split(/\n{2,}/)) {
-                        const lines = block.split('\n').filter(l => l.trim());
-                        if (!lines.length) continue;
-                        let para = [];
-                        const flush = () => { if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; } };
-                        for (const line of lines) {
-                            let m;
-                            if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); close(); html += '<hr>'; }
-                            else if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) { flush(); close(); html += '<h4>' + inline(m[1]) + '</h4>'; }
-                            else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += '<li>' + inline(m[1]) + '</li>'; }
-                            else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += '<li>' + inline(m[1]) + '</li>'; }
-                            else { close(); para.push(line); }
-                        }
-                        flush();
-                    }
-                    close();
-                });
-                return html;
-            }
-
-            function bubble(role, text) {
-                const el = document.createElement('div');
-                el.className = 'lai-msg ' + (role === 'user' ? 'user' : 'bot');
-                if (role === 'user') el.textContent = text; else el.innerHTML = markdown(text);
-                thread.appendChild(el);
-                return el;
-            }
-            function note(text, bad) {
-                const el = document.createElement('div');
-                el.className = 'lai-msg note' + (bad ? ' bad' : '');
-                el.textContent = text;
-                thread.appendChild(el);
-                thread.scrollTop = thread.scrollHeight;
-                return el;
-            }
-            function render() {
-                thread.innerHTML = '';
-                if (!session()) {
-                    thread.innerHTML = '<div class="lai-signin"><h3>Sign in to use Lumen AI</h3><p>Lumen AI is free with a Lumen account: ask questions, get help with homework, brainstorm, or just chat.</p><button type="button">Sign in</button></div>';
-                    thread.querySelector('button').addEventListener('click', () => { if (window.openLumenSignIn) window.openLumenSignIn(); });
-                    input.disabled = send.disabled = true;
-                    leftEl.textContent = '';
-                    $('laiNew').hidden = true;
-                    return;
-                }
-                $('laiNew').hidden = false;
-                input.disabled = false;
-                paintSend();
-                if (!messages.length) {
-                    const empty = document.createElement('div');
-                    empty.className = 'lai-empty';
-                    empty.innerHTML = '<h3>What can I help with?</h3><p>Lumen AI answers right here, and can open sites and games for you: try “open YouTube” or “play Slope”. Your conversation stays in this browser.</p><div class="lai-ideas"></div>';
-                    const ideas = empty.querySelector('.lai-ideas');
-                    IDEAS.forEach(t => {
-                        const b = document.createElement('button');
-                        b.type = 'button'; b.className = 'lai-idea'; b.textContent = t;
-                        b.addEventListener('click', () => ask(t));
-                        ideas.appendChild(b);
-                    });
-                    thread.appendChild(empty);
-                    return;
-                }
-                messages.forEach(m => bubble(m.role, m.content));
-                thread.scrollTop = thread.scrollHeight;
-            }
-            function paintSend() {
-                send.disabled = !busy && !input.value.trim();
-                send.title = busy ? 'Stop' : 'Send';
-                send.setAttribute('aria-label', send.title);
-                send.innerHTML = busy
-                    ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'
-                    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-            }
-            function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; }
-
-            async function loadLeft() {
-                const s = session();
-                if (!s) return;
-                loaded = true;
-                try {
-                    const r = await fetch(LUMEN_CHAT_BASE + 'ai', { headers: { authorization: 'Bearer ' + s.token } });
-                    if (!r.ok) { loaded = false; return; }
-                    const u = await r.json();
-                    showLeft(u.left, u.limit);
-                } catch (e) { loaded = false; }
-            }
-
-            async function ask(text) {
-                text = String(text || '').trim();
-                const s = session();
-                if (!text || busy || !s) return;
-                if (!messages.length) thread.innerHTML = '';
-                // Commands Lumen can do right here (Lumen Plus, LumenAIActions): done without asking the AI.
-                const act = window.LumenAIActions && window.LumenAIActions.match(text);
-                if (act) {
-                    messages.push({ role: 'user', content: text }, { role: 'assistant', content: act.say });
-                    save();
-                    bubble('user', text);
-                    bubble('assistant', act.say).classList.add('lai-action');
-                    input.value = ''; grow(); paintSend();
-                    thread.scrollTop = thread.scrollHeight;
-                    setTimeout(() => { try { act.run(); } catch (e) { note('That didn’t work: ' + (e.message || e), true); } }, 450);
-                    return;
-                }
-                messages.push({ role: 'user', content: text });
-                save();
-                const mine = bubble('user', text);
-                input.value = ''; grow();
-                // Not answered: take the message back out, and put its text back in the box to send again.
-                const unsend = () => { out.remove(); mine.remove(); messages.pop(); save(); input.value = text; grow(); };
-                const out = bubble('assistant', '');
-                out.classList.add('typing');
-                thread.scrollTop = thread.scrollHeight;
-                busy = new AbortController();
-                paintSend();
-                let answer = '';
-                try {
-                    const r = await fetch(LUMEN_CHAT_BASE + 'ai', {
-                        method: 'POST', signal: busy.signal,
-                        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.token },
-                        body: JSON.stringify({ messages })
-                    });
-                    if (!r.ok) {
-                        let err = {};
-                        try { err = await r.json(); } catch (e) {}
-                        unsend();
-                        if (err.limited || err.pool) { note((err.limited ? 'You’ve used today’s Lumen AI answers.' : 'Lumen AI is out of free answers for today, for everyone.') + ' More in ' + untilReset(err.resetAt) + '.', true); if (err.limited) showLeft(0, err.limit); }
-                        else if (r.status === 401) note(err.error || 'Sign in again to use Lumen AI.', true);
-                        else note(err.error || 'Lumen AI couldn’t answer. Try again.', true);
-                        return;
-                    }
-                    showLeft(Number(r.headers.get('x-lumen-ai-left')), Number(r.headers.get('x-lumen-ai-limit')));
-                    const reader = r.body.getReader(), dec = new TextDecoder();
-                    let buf = '', queued = false;
-                    const paint = () => {
-                        queued = false;
-                        const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
-                        out.innerHTML = markdown(answer);
-                        if (atEnd) thread.scrollTop = thread.scrollHeight;
-                    };
-                    for (;;) {
-                        const { value, done } = await reader.read();
-                        if (done) break;
-                        buf += dec.decode(value, { stream: true });
-                        const lines = buf.split('\n');
-                        buf = lines.pop();
-                        for (const line of lines) {
-                            if (!line.startsWith('data:')) continue;
-                            const data = line.slice(5).trim();
-                            if (!data || data === '[DONE]') continue;
-                            try {
-                                const j = JSON.parse(data);
-                                const piece = (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) || j.response || '';
-                                if (piece) { answer += piece; if (!queued) { queued = true; requestAnimationFrame(paint); } }
-                            } catch (e) {}
-                        }
-                    }
-                    paint();
-                } catch (e) {
-                    if (e.name !== 'AbortError' && !answer) { unsend(); note('Lumen AI couldn’t be reached. Check your connection and try again.', true); return; }
-                } finally {
-                    out.classList.remove('typing');
-                    busy = null;
-                    paintSend();
-                }
-                if (answer.trim()) { messages.push({ role: 'assistant', content: answer.trim() }); save(); }
-                else if (out.isConnected) { unsend(); note('No answer came back. Try again.', true); }
-            }
-
-            form.addEventListener('submit', (e) => {
-                e.preventDefault();
-                if (busy) { busy.abort(); return; }
-                ask(input.value);
-            });
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
-            });
-            input.addEventListener('input', () => { grow(); paintSend(); });
-            $('laiNew').addEventListener('click', () => {
-                if (busy) busy.abort();
-                messages = []; save(); render();
-                input.focus();
-            });
-            window.addEventListener('lumen-session', () => { loaded = false; render(); if (box.offsetParent) loadLeft(); });
-
-            render();
-            window.LumenAI = {
-                shown() {
-                    if (!loaded) loadLeft();
-                    if (session() && window.matchMedia('(pointer: fine)').matches) setTimeout(() => input.focus(), 50);
-                },
-                ask
-            };
-        })();
     </script>
 
     <!-- WALLPAPER GALLERY & OS LIVE WALLPAPERS MODAL -->
@@ -23703,8 +23377,9 @@ button.trd-item[aria-pressed="true"] { border-color: #facc15; background: rgba(2
 (function initLumenNotes() {
     const RECENT_DAYS = 7, SEEN = 'lumen_notes_seen';
     const NOTES = [
-        { date: '2026-12-24', title: 'Custom status', items: [
-            ['new', 'Set a status like “playing Slope” in your profile. It shows on your profile card and in your friends’ lists, and it can clear by itself.']
+        { date: '2026-12-24', title: 'Custom status and a new AI page', items: [
+            ['new', 'Set a status like “playing Slope” in your profile. It shows on your profile card and in your friends’ lists, and it can clear by itself.'],
+            ['new', 'New AI page: Lumen AI plus 7 more models like Sonnet 5.6 and GPT-6 Luna. Most of them can look at pictures too.']
         ] },
         { date: '2026-12-23', title: 'Quests, trading and leaderboards', items: [
             ['new', 'Patch notes: this window shows what changed when Lumen gets an update.'],
@@ -24029,7 +23704,6 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55); color: #fafafa; font-size: 0.86rem; font-weight: 600;
     transition: opacity 0.2s ease, transform 0.2s ease !important; }
 .lumen-plus-toast.show { opacity: 1; transform: translate(-50%, 0); }
-.lai-msg.lai-action { border: 1px solid rgba(34, 197, 94, 0.35); }
 </style>
 
 <div class="lp-backdrop" id="lumenPalette" hidden>
@@ -24673,6 +24347,396 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
     })();
 
     window.LumenPlus = { toast, siteEngine, setSiteEngine, reopenIn, paintPill };
+})();
+</script>
+<!-- AI page, from a friend's Lumen. Two kinds of model:
+     - Lumen AI (the default): Cloudflare Workers AI through the router (robotlegocatman/singlefile, router/src/ai.js). POST LUMEN_CHAT_BASE + 'ai'
+       streams the answer, GET says how many are left. Needs a Lumen account; it can also open sites and games (LumenAIActions).
+     - The Nook models: an outside service, through the friend's Worker (API below), which only takes messages from Lumen's own domains.
+       Nook answers one question at a time per key, so the Worker waits its turn.
+     Conversations stay in this browser (localStorage nk_chats). -->
+<style>
+.zs-i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#view-ai>.ai-hub{display:none!important}
+/* z-index below Dynamic Island (12000–21000) so the island stays visible on the AI page. */
+#nk{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;z-index:11000;display:grid;grid-template-columns:264px minmax(0,1fr);grid-template-rows:minmax(0,1fr);background:#000;color:#eee;font-size:15px;text-align:left;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#nk[hidden],#nk [hidden],#nk dialog:not([open]){display:none}
+#nk button{-webkit-appearance:none;appearance:none;font:inherit;color:inherit;background:#111;border:1px solid #1d1d1d;border-radius:14px;padding:9px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:10px}
+#nk button:focus-visible{outline:2px solid #888;outline-offset:2px}
+#nk img[src*=favicons]{width:18px;height:18px;border-radius:4px}
+#nk .glow{background:#0a0a0a;border-color:#222}
+#nk .model{position:absolute;top:calc(70px + env(safe-area-inset-top));left:12px;border-radius:30px;font-weight:600;z-index:3}
+#nk .models{position:absolute;top:calc(118px + env(safe-area-inset-top));left:12px;z-index:4;width:240px;background:#0a0a0a;border:1px solid #222;border-radius:18px;padding:6px;display:grid}
+#nk .models button{border:0;background:none}
+#nk .models [aria-selected=true]{background:#1a1a1a}
+#nk aside{margin:120px 12px 12px;padding:12px;border:1px solid #161616;border-radius:22px;background:#040404;display:flex;flex-direction:column;gap:8px;min-height:0}
+#nk .new{justify-content:center;padding:14px;border-color:#333;font-weight:600}
+#nk .chats{flex:1;min-height:0;overflow:auto;color:#777}
+#nk .side{display:flex;flex:none;width:100%;border:0;background:none;white-space:nowrap;overflow:hidden}
+#nk .side.on{background:#141414}
+#nk .use{padding:8px;color:#888;font-size:13px}
+#nk .use div{display:flex;justify-content:space-between}
+#nk .bar{display:block;height:8px;margin:8px 0;border-radius:4px;background:#1a1a1a;overflow:hidden}
+#nk .bar u{display:block;height:100%;background:#eee}
+#nk main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 24px}
+#nk .log{flex:1;min-height:0;overflow:auto;padding-top:24px;width:100%;max-width:740px;margin:0 auto}
+#nk .hi{min-height:100%;display:flex;flex-direction:column;justify-content:center}
+#nk .hi h1{font-size:clamp(32px,6vw,58px);line-height:1.1;margin:0 0 14px;color:#fff;overflow-wrap:anywhere}
+#nk .hi p{color:#999;margin:0 0 28px}
+#nk .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+#nk .card{align-items:flex-start;text-align:left;padding:18px;border-radius:20px;min-height:76px}
+#nk .card .zs-i{color:#aaa}
+#nk .msg{margin:0 0 18px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+#nk .me{margin-left:auto;width:fit-content;max-width:85%;background:#111;border-radius:18px;padding:10px 16px}
+#nk .msg img,#nk .pre img{display:block;max-width:200px;border-radius:12px}
+#nk .st{display:flex;gap:10px;align-items:center;color:#999;font-size:14px}
+#nk .orb{width:12px;height:12px;border-radius:50%;border:2px solid #333;border-top-color:#fff;animation:nk .8s linear infinite}
+@keyframes nk{to{transform:rotate(360deg)}}
+#nk details{color:#888;font-size:13px}
+#nk pre{background:#0b0b0b;border:1px solid #222;border-radius:12px;padding:12px;overflow:auto;white-space:pre}
+#nk .copy{display:flex;margin:6px 0 6px auto;font-size:12px;padding:4px 10px}
+#nk .ask{width:100%;max-width:760px;box-sizing:border-box;margin:8px auto 0;background:#040404;border:1px solid #1c1c1c;border-radius:26px;padding:12px}
+#nk textarea{width:100%;box-sizing:border-box;background:none;border:0;outline:0;color:#eee;font:inherit;font-size:16px;resize:none;padding:6px;box-shadow:none}
+#nk .row{display:flex;gap:8px;align-items:center}
+#nk .row span{flex:1;font-size:12px;color:#999}
+#nk .up{background:none;border:0}
+#nk .send{border-radius:50%;width:44px;height:44px;justify-content:center;padding:0}
+#nk .warn{text-align:center;color:#777;font-size:13px;margin:10px 0}
+#nk dialog{position:fixed;inset:0;margin:auto;height:fit-content;background:#0a0a0a;color:#eee;border:1px solid #333;border-radius:20px;width:min(420px,86vw);padding:20px}
+#nk dialog::backdrop{background:#000a}
+#nk dialog .row{flex-wrap:wrap;justify-content:flex-end}
+#nk dialog .row button{white-space:nowrap}
+#nk dialog p{font-size:13px;color:#999}
+#nk dialog input{width:100%;box-sizing:border-box;margin:6px 0 14px;padding:12px;font-size:16px;background:#000;color:#eee;border:1px solid #333;border-radius:12px}
+#nk .burger{display:none}
+@media(max-width:720px){#nk{grid-template-columns:minmax(0,1fr)}#nk aside{display:none}#nk.open aside{display:flex;position:absolute;inset:120px 0 0;margin:8px;z-index:2}#nk .burger{display:flex;position:absolute;right:12px;top:calc(70px + env(safe-area-inset-top));z-index:3}#nk main{padding:120px 12px 0}}
+/* AI: smaller pieces, more room */
+#nk{font-size:13.5px}
+#nk main{padding-left:44px;padding-right:44px}
+#nk button{padding:8px 13px;transition:transform .18s,border-color .18s,background-color .18s}
+#nk button:hover{transform:translateY(-2px)}#nk button:active{transform:scale(.95)}
+#nk aside{gap:14px;padding:16px}
+#nk .hi h1{font-size:clamp(28px,4vw,42px);margin-bottom:18px}
+#nk .hi p{margin-bottom:44px}
+#nk .cards{gap:22px}
+#nk .card{padding:18px 20px;min-height:68px}
+#nk .msg{margin-bottom:30px;line-height:1.75;animation:nk-in .35s ease both}
+#nk .ask{margin-top:18px;padding:14px 16px}
+#nk textarea{font-size:16px}
+#nk .warn{font-size:11.5px;margin:14px 0}
+#nk .send{width:38px;height:38px}
+#nk .hi>*,#nk .card{animation:nk-in .5s ease both}
+#nk .card:nth-child(2){animation-delay:.08s}#nk .card:nth-child(3){animation-delay:.16s}#nk .card:nth-child(4){animation-delay:.24s}
+#nk .models,#nk dialog[open]{animation:nk-in .22s ease both}
+#nk .flake{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;animation:nk-turn 2.4s cubic-bezier(.6,0,.4,1) infinite}
+#nk .flake path{transform-origin:12px 12px;animation:nk-breathe 1.2s ease-in-out infinite alternate}
+#nk .st b{font-weight:500;background:linear-gradient(90deg,#777 30%,#fff 50%,#777 70%) 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nk-shine 1.6s linear infinite}
+@keyframes nk-in{from{opacity:0;transform:translateY(12px)}}
+@keyframes nk-turn{to{transform:rotate(360deg)}}
+@keyframes nk-breathe{from{transform:scale(.55)}to{transform:scale(1)}}
+@keyframes nk-shine{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes nk-snow{to{background-position:40px 420px,-60px 600px,0 0,0 0,0 0}}
+/* Christmas */
+body.theme-christmas #nk{background:radial-gradient(1.5px 1.5px at 30px 40px,#fffb 60%,#0000) 0 0/190px 210px,radial-gradient(1px 1px at 90px 130px,#fff8 60%,#0000) 0 0/130px 150px,radial-gradient(circle at 10% 20%,#5a1418aa,#0000 45%),radial-gradient(circle at 90% 70%,#0f4a2aaa,#0000 45%),#0a0607;animation:nk-snow 14s linear infinite}
+body.theme-christmas #nk::before{content:'';position:absolute;top:env(safe-area-inset-top);left:0;right:0;height:3px;background:repeating-linear-gradient(90deg,#ff4d4d 0 18px,#ffd978 18px 36px,#3ddc84 36px 54px);animation:nk-lights 1.5s steps(3) infinite}
+@keyframes nk-lights{to{background-position:54px 0}}
+body.theme-christmas #nk aside,body.theme-christmas #nk .ask{background:#140a0bd9;border-color:#4a1f22}
+body.theme-christmas #nk .glow{background:#1c0d0f;border-color:#5a2428}
+body.theme-christmas #nk .new{background:repeating-linear-gradient(45deg,#8f1d22 0 12px,#a8272d 12px 24px);border-color:#ffd97866}
+body.theme-christmas #nk .send{background:#b4232a;border-color:#ffd97888}
+body.theme-christmas #nk .card:nth-child(odd) .zs-i,body.theme-christmas #nk .flake{color:#ff6b6b}
+body.theme-christmas #nk .card:nth-child(even) .zs-i{color:#5fe39a}
+body.theme-christmas #nk .hi h1{color:#ffd978}
+body.theme-christmas #nk .bar u{background:linear-gradient(90deg,#ff5a5f,#3ddc84)}
+@media(max-width:720px){#nk main{padding-left:14px;padding-right:14px}}
+@media(prefers-reduced-motion:reduce){#nk,#nk *,#nk::before{animation:none!important;transition:none!important}}
+/* white on red in light mode too: --lumen- values are left alone by the light theme */
+body.theme-christmas #nk{--lumen-nk-ink:#fff}body.theme-christmas #nk .new,body.theme-christmas #nk .send{color:var(--lumen-nk-ink)}
+#nk .md{white-space:normal}
+#nk .md p{margin:0 0 10px;color:inherit;font-size:inherit}
+#nk .md ul,#nk .md ol{margin:4px 0 10px 22px;padding:0}
+#nk .md h4{font-size:1.08em;margin:14px 0 6px}
+#nk .md hr{border:0;border-top:1px solid #222;margin:12px 0}
+#nk .md code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+#nk .md :not(pre)>code{background:#161616;border-radius:5px;padding:1px 5px}
+/* A site or game opened from here ("open YouTube") goes on top */
+body:has(#browserFrame.open:not(.closing)) #nk{display:none}
+#nk pre .copy{float:right;margin:0 0 4px 10px}
+@media(min-width:721px){#nk main{padding-top:72px}#nk .log{padding-top:8px}}
+#nk .others{display:flex;flex-direction:column;gap:20px;padding-bottom:20px}
+#nk .others .ai-hub-grid{margin:0}
+#nk .others .ai-hub-card{flex-direction:column;gap:8px;padding:18px 12px;border-radius:20px;background:#0a0a0a;border-color:#222}
+#nk .others .ai-hub-icon-img{width:36px;height:36px;border-radius:9px}
+</style>
+<script>
+(() => {
+  // Never put an API key in this file: the Worker holds it.
+  const API = 'https://sweet-frost-213b.accaltaccalt6.workers.dev';
+  const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+  const go = (v) => document.querySelector(`[data-view="${v}"]`)?.click();
+
+  const svg = (d) => `<svg class="zs-i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    games: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6L2 16a3 3 0 0 0 5.1 2.1L9 16h6l1.9 2.1A3 3 0 0 0 22 16l-.7-7.4a4 4 0 0 0-4-3.6z"/>',
+    ai: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16v5M16.5 18.5h5"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    shop: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/>',
+    down: '<path d="m6 9 6 6 6-6"/>', go: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'
+  };
+  const view = document.getElementById('view-ai');
+  if (!view) return;
+  const I = {
+    home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9M16 7l3 3"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    image: '<path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7M16 5h6M19 2v6"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3-3-9 9"/>',
+    stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+    book: '<path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0 0 4h14"/>',
+    code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>'
+  };
+  const ic = (n) => svg(I[n] || ICON[n]);
+  const MODELS = [['Lumen AI', 'lumen', '', 0], ['Sonnet 5.6', 'anthropic/claude-sonnet-5.6', 'claude.ai', 45e4], ['Haiku 5.5', 'anthropic/claude-haiku-5.5', 'claude.ai', 15e4], ['GPT-6 Luna', 'openai/gpt-6-luna', 'chatgpt.com', 15e4], ['DeepSeek V4.1 Flash', 'deepseek/deepseek-v4.1-flash', 'deepseek.com', 45e4], ['DeepSeek Flash 1214', 'deepseek/deepseek-v4.1-flash-1214', 'deepseek.com', 3e5], ['Muse Ember 1.1', 'meta/muse-ember-1.1', 'meta.ai', 45e4], ['Solar Mini 4.5', 'upstage/solar-mini-4-5', 'upstage.ai', 45e4]];
+  const LUMEN = MODELS[0], onLumen = () => model === LUMEN;
+  const logo = (d) => !d ? svg(ICON.ai) : `<img alt="" src="https://www.google.com/s2/favicons?domain=${d}&sz=64">`;
+  const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const json = (k, d) => { try { return JSON.parse(store.get(k)) || d; } catch { return d; } };
+  const app = $(`<div id="nk" hidden>
+  <button type="button" class="pill glow model" aria-haspopup="listbox"></button><div class="models" role="listbox" hidden></div>
+  <button type="button" class="burger" aria-label="Chats">${ic('menu')}</button>
+  <aside><button type="button" class="glow new">${ic('plus')} New chat</button><div class="chats"></div>
+    <button type="button" class="side key"></button><button type="button" class="side more">${ic('ai')} Other AIs</button><button type="button" class="side home">${ic('home')} Back to Lumen</button>
+    <div class="use"><div><span>Questions today</span><b></b></div><i class="bar"><u></u></i><small></small></div></aside>
+  <main><div class="log" aria-live="polite"></div>
+    <form class="ask"><textarea rows="2" maxlength="4000" placeholder="Ask anything" aria-label="Message"></textarea><div class="pre"></div>
+      <div class="row"><button type="button" class="up" aria-label="Add image">${ic('image')}</button><input type="file" accept="image/*" hidden><span></span><button class="send" aria-label="Send">${ic('up')}</button></div></form>
+    <p class="warn">AI can be wrong. Check anything important.</p></main>
+  <dialog><form method="dialog"><b>Choose how to chat</b><p>Guest needs no key and gets 25 questions a day. Or add your own Nook key (Nook → Settings → API keys). Your key is saved on this device only, so don’t add it on a shared one.</p>
+    <label>Your API key<input name="k" type="password" autocomplete="off" autocapitalize="off"></label>
+    <div class="row"><button value="guest">Use guest key</button><span></span><button value="cancel">Cancel</button><button value="save">Connect my key</button></div></form></dialog></div>`);
+  document.body.append(app);
+  const sync = () => { app.hidden = !view.classList.contains('active'); if (!app.hidden && !log.querySelector('.me')) draw(); };
+  const q = (s) => app.querySelector(s);
+  const log = q('.log'), ta = q('textarea'), file = q('input[type=file]'), pre = q('.pre'), note = q('.ask .row span'), send = q('.send'), dlg = q('dialog'), menu = q('.models');
+  let chats = json('nk_chats', []), cur = null, image = null, stop = null;
+  if (!chats.length) { const old = (json('lumen_ai_chat', {}).messages || []).filter((m) => m && typeof m.content === 'string'); if (old.length) chats = [{ id: 1, title: old[0].content.slice(0, 40), m: old }]; }
+  if (!chats.length) { const old = json('nk_chat', []); if (old.length) chats = [{ id: 1, title: String(old[0].content).slice(0, 40), m: old }]; }
+  let model = MODELS.find((m) => m[1] === store.get('nk_model')) || LUMEN;
+  const LIMIT = 25, today = () => 'nk_day:' + Math.floor(Date.now() / 864e5);
+  const session = () => { const s = json('lumen_chat_session', null); return s && s.token ? s : null; };
+  let left = null;               // Lumen AI: {left, limit} for today, from the router (limit 0: no limit)
+  const askLeft = async () => {
+    const s = session();
+    if (!s) { left = null; return paint(); }
+    try { const r = await fetch(LUMEN_CHAT_BASE + 'ai', { headers: { authorization: 'Bearer ' + s.token } }); if (r.ok) left = await r.json(); } catch {}
+    paint();
+  };
+  const paint = () => {
+    q('.key').hidden = onLumen();
+    ta.maxLength = onLumen() ? 2000 : 4000;
+    q('.warn').textContent = 'AI can be wrong. Check anything important.' + (onLumen() ? '' : ' This model runs on Nook, an outside service.');
+    q('.model').innerHTML = `${logo(model[2])}<span>${model[0]}</span>${ic('down')}`;
+    const own = !!store.get('nk_key'), n = Number(store.get(today())) || 0;
+    q('.use b').textContent = own ? 'Your key' : `${Math.min(n, LIMIT)} / ${LIMIT}`;
+    q('.bar u').style.width = own ? '0%' : Math.min(100, n / LIMIT * 100) + '%';
+    q('.use small').textContent = own ? 'Nook’s own limits apply.' : 'Resets at midnight UTC.';
+    if (onLumen()) {
+      const s = session(), n = s && left && left.limit > 0 ? Math.max(0, left.limit - left.left) : 0;
+      q('.use b').textContent = !s ? 'Not signed in' : !left ? '' : left.limit > 0 ? `${n} / ${left.limit}` : 'No limit';
+      q('.bar u').style.width = s && left && left.limit > 0 ? Math.min(100, n / left.limit * 100) + '%' : '0%';
+      q('.use small').textContent = s ? 'Resets at midnight UTC.' : 'Lumen AI is free with a Lumen account.';
+    }
+    q('.key').innerHTML = ic('key') + (store.get('nk_key') ? ' Your key' : ' Guest key');
+  };
+  const copier = (text) => { const b = $('<button type="button" class="copy">Copy</button>'); b.onclick = () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; }); return b; };
+  // A small, safe Markdown: everything is escaped first, then code, bold/italic, headings and lists.
+  function esc(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function inline(t) {
+      return t.replace(/`([^`\n]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+  }
+  function markdown(src) {
+      const parts = esc(src).split(/```[\w+-]*\n?/);
+      let html = '';
+      parts.forEach((part, i) => {
+          if (i % 2) { html += '<pre><code>' + part.replace(/\n$/, '') + '</code></pre>'; return; }
+          let list = null;
+          const close = () => { if (list) { html += '</' + list + '>'; list = null; } };
+          for (const block of part.split(/\n{2,}/)) {
+              const lines = block.split('\n').filter(l => l.trim());
+              if (!lines.length) continue;
+              let para = [];
+              const flush = () => { if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; } };
+              for (const line of lines) {
+                  let m;
+                  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); close(); html += '<hr>'; }
+                  else if ((m = line.match(/^\s*#{1,6}\s+(.*)/))) { flush(); close(); html += '<h4>' + inline(m[1]) + '</h4>'; }
+                  else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += '<li>' + inline(m[1]) + '</li>'; }
+                  else if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += '<li>' + inline(m[1]) + '</li>'; }
+                  else { close(); para.push(line); }
+              }
+              flush();
+          }
+          close();
+      });
+      return html;
+  }
+  // Answers go through markdown(), which escapes everything first, so model output can never run as HTML.
+  const render = (el, text, done) => {
+    el.classList.add('md');
+    el.innerHTML = markdown(text);
+    el.querySelectorAll('pre').forEach((p) => p.prepend(copier(p.textContent)));
+    if (done) el.append(copier(text));
+  };
+  const list = () => q('.chats').replaceChildren(...(chats.length ? chats.map((c) => {
+    const b = $('<button type="button" class="side"></button>'); b.textContent = c.title; b.classList.toggle('on', c === cur);
+    b.onclick = () => { if (stop) return; cur = c; app.classList.remove('open'); draw(); };
+    return b;
+  }) : [$('<p>Your chats will be listed here.</p>')]));
+  const draw = () => {
+    list();
+    if (cur) {
+      log.replaceChildren(...cur.m.map((m) => { const d = $(`<div class="msg${m.role === 'user' ? ' me' : ''}"></div>`); if (m.role === 'user') d.textContent = m.content; else render(d, m.content, true); return d; }));
+      return;
+    }
+    const who = document.getElementById('chatUserName')?.textContent.trim();
+    const hi = $('<div class="hi"><h1></h1><p></p><div class="cards"></div></div>');
+    hi.children[1].textContent = onLumen() ? 'Ask a question, get help with homework, or tell me to open a site or a game.' : 'Ask a question, drop in a picture, or get help with homework.';
+    hi.firstChild.textContent = who && who !== 'Guest' ? `What’s up, ${who}?` : 'What’s up?';
+    [['book', 'Explain photosynthesis like I’m new to it'], ...(onLumen() ? [['search', 'Open YouTube'], ['games', 'Play Slope']] : [['image', 'Help me understand a picture of my homework'], ['code', 'Find the bug in my code']]), ['pen', 'Write a one-page study guide on the French Revolution']].forEach(([n, text]) => {
+      const b = $(`<button type="button" class="glow card">${ic(n)}<span>${text}</span></button>`);
+      b.onclick = () => { if (n === 'image') file.click(); ta.value = text; ta.focus(); };
+      hi.lastChild.append(b);
+    });
+    log.replaceChildren(hi);
+  };
+  q('.model').onclick = (e) => {
+    e.stopPropagation();
+    menu.replaceChildren(...MODELS.map((m) => {
+      const b = $(`<button type="button" role="option" aria-selected="${m === model}">${logo(m[2])}<span>${m[0]}</span></button>`);
+      b.onclick = () => { model = m; store.set('nk_model', m[1]); menu.hidden = true; note.textContent = ''; paint(); if (onLumen()) askLeft(); if (!stop && !cur) draw(); };
+      return b;
+    }));
+    menu.hidden = !menu.hidden;
+  };
+  app.onclick = (e) => { if (!menu.contains(e.target)) menu.hidden = true; };
+  q('.burger').onclick = () => app.classList.toggle('open');
+  q('.home').onclick = () => go('home');
+  // The other AIs' own sites, through the proxy (the cards and their clicks are the page's own #aiHubGrid)
+  const grid = document.getElementById('aiHubGrid');
+  q('.more').hidden = !grid;
+  q('.more').onclick = () => { if (stop) return; cur = null; app.classList.remove('open'); list(); const d = $('<div class="others"><h3>Other AIs, opened through the proxy</h3></div>'); d.append(grid); log.replaceChildren(d); };
+  q('.new').onclick = () => { if (stop) return; cur = null; app.classList.remove('open'); draw(); };
+  q('.key').onclick = () => { const f = dlg.querySelector('form'); f.k.value = store.get('nk_key'); dlg.returnValue = ''; dlg.showModal(); };
+  dlg.onclose = () => {
+    const f = dlg.querySelector('form');
+    if (dlg.returnValue === 'save') { store.set('nk_key', f.k.value.trim()); }
+    if (dlg.returnValue === 'guest') store.set('nk_key', '');
+    paint();
+  };
+  const load = async (f) => {
+    try {
+      if (onLumen()) { model = MODELS[2]; store.set('nk_model', model[1]); paint(); if (!cur) draw(); note.textContent = `Lumen AI can’t see pictures, so this goes to ${model[0]}.`; }
+      const bmp = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = bmp.width * k; c.height = bmp.height * k;
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      image = c.toDataURL('image/jpeg', .85);
+      pre.replaceChildren($(`<img alt="Attached image" src="${image}">`));
+    } catch { note.textContent = 'Could not read that image.'; }
+    file.value = '';
+  };
+  q('.up').onclick = () => file.click();
+  file.onchange = () => { if (file.files[0]) load(file.files[0]); };
+  ta.onpaste = (e) => { const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); load(f); } };
+  ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); q('.ask').requestSubmit(); } };
+  send.onclick = (e) => { if (stop) { e.preventDefault(); stop.abort(); } };
+  // The newest messages that fit what the router takes (it trims the same way)
+  const fit = (all) => { const out = []; let n = 0; for (const m of all.reverse()) { n += m.content.length; if (out.length && (n > 8000 || out.length >= 12)) break; out.unshift({ role: m.role, content: m.content }); } return out; };
+  q('.ask').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (stop || (!text && !image)) return;
+    const lumen = onLumen(), user = session();
+    const act = lumen && !image && window.LumenAIActions && window.LumenAIActions.match(text);
+    if (lumen && !act && !user) { note.textContent = 'Sign in to use Lumen AI. It’s free with a Lumen account.'; if (window.openLumenSignIn) window.openLumenSignIn(); return; }
+    if (!lumen && !store.get('nk_key') && Number(store.get(today())) >= LIMIT) { note.textContent = 'You’ve used all 25 questions for today.'; return; }
+    // Things Lumen can do right here ("open YouTube", "play Slope"): done without asking the AI
+    if (act) {
+      if (!cur) { log.replaceChildren(); cur = { id: Date.now(), title: text.slice(0, 40), m: [] }; chats.unshift(cur); chats = chats.slice(0, 20); }
+      cur.m.push({ role: 'user', content: text }, { role: 'assistant', content: act.say }); store.set('nk_chats', JSON.stringify(chats));
+      ta.value = ''; note.textContent = ''; draw(); log.scrollTop = log.scrollHeight;
+      setTimeout(() => { try { act.run(); } catch (err) { note.textContent = 'That didn’t work: ' + (err.message || err); } }, 450);
+      return;
+    }
+    stop = new AbortController(); note.textContent = ''; send.innerHTML = ic('stop'); send.setAttribute('aria-label', 'Stop');
+    const content = image ? [{ type: 'text', text: text || 'Describe this image.' }, { type: 'image_url', image_url: { url: image } }] : text;
+    const past = cur ? cur.m : [];
+    if (!cur) log.replaceChildren();
+    const mine = $('<div class="msg me"></div>'); mine.textContent = text;
+    if (image) mine.prepend($(`<img alt="" src="${image}">`));
+    const bot = $('<div class="msg"><div class="st"><svg class="flake" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/></svg><b></b></div><details hidden><summary>Thoughts</summary><div></div></details><div class="out"></div></div>');
+    log.append(mine, bot);
+    const status = bot.querySelector('b'), out = bot.querySelector('.out'), det = bot.querySelector('details');
+    const t0 = Date.now(); let step = image ? 'Sending your image' : 'Sending your question', reply = '';
+    const tick = () => { status.textContent = `${step} · ${Math.round((Date.now() - t0) / 1000)}s`; };
+    const timer = setInterval(tick, 500); tick();
+    ta.value = ''; image = null; pre.replaceChildren(); log.scrollTop = log.scrollHeight;
+    try {
+      const key = store.get('nk_key'), worker = API;
+      const payload = { model: model[1], messages: [...past, { role: 'user', content }].slice(-12), stream: true };
+      const post = (url, headers) => fetch(url, { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(payload) });
+      let res;
+      try {
+        res = lumen ? await fetch(LUMEN_CHAT_BASE + 'ai', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + user.token }, body: JSON.stringify({ messages: fit([...past, { role: 'user', content: text }]) }) }) : key ? await post('https://nookaiservices.ridgewoodstem.org/v1/chat/completions', { Authorization: 'Bearer ' + key }).catch((x) => { if (x.name === 'AbortError') throw x; return post(worker, { 'X-Nook-Key': key }); }) : await post(worker, {});
+      } catch (x) { if (x.name === 'AbortError') throw x; throw new Error(lumen ? 'Lumen AI couldn’t be reached. Check your connection and try again.' : `Can’t reach ${model[0]} from here right now. Try again in a minute, or switch to Lumen AI.`); }
+      if (!res.ok) { const j = await res.json().catch(() => ({})); if (lumen) {
+          if (j.limited) { left = { left: 0, limit: j.limit || (left && left.limit) || 25 }; paint(); }
+          throw new Error(j.limited ? 'You’ve used today’s Lumen AI answers. More at midnight UTC, or pick another model.' : j.pool ? 'Lumen AI is out of free answers for today, for everyone. Back at midnight UTC, or pick another model.' : j.error || 'Lumen AI couldn’t answer. Try again.');
+        }
+        const why = String(j.error?.message || j.error || '');
+        if (/in progress/i.test(why)) throw new Error(`${model[0]} is busy with other people’s questions. Try again in a moment, or switch to Lumen AI.`);
+        if (/image input/i.test(why)) throw new Error(`${model[0]} can’t see pictures. Pick another model.`);
+        throw new Error(res.status === 401 ? (key ? 'Nook rejected your key. Check it and connect it again.' : 'Guest access isn’t working right now.') : j.error?.message || j.error || 'Error ' + res.status); }
+      if (lumen) { left = { left: Number(res.headers.get('x-lumen-ai-left')), limit: Number(res.headers.get('x-lumen-ai-limit')) }; paint(); }
+      step = 'Waiting for ' + model[0];
+      const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n'); buf = lines.pop();
+        for (const l of lines) {
+          if (!l.startsWith('data:') || l.includes('[DONE]')) continue;
+          let d; try { const j = JSON.parse(l.slice(5)); d = j.choices?.[0]?.delta || { content: j.response }; } catch { continue; }
+          const think = d?.reasoning_content || d?.reasoning;
+          if (think) { step = 'Thinking'; det.hidden = false; det.lastChild.textContent += think; }
+          if (d?.content) { step = 'Writing the answer'; reply += d.content; render(out, reply); log.scrollTop = log.scrollHeight; }
+        }
+      }
+      if (!reply) throw new Error('The model sent no answer. Try another one.');
+      render(out, reply, true);
+      if (!cur) { cur = { id: Date.now(), title: (text || 'Image').slice(0, 40), m: [] }; chats.unshift(cur); chats = chats.slice(0, 20); }
+      cur.m.push({ role: 'user', content: text || '(image)' }, { role: 'assistant', content: reply });
+      store.set('nk_chats', JSON.stringify(chats)); list();
+      if (!lumen && !key) store.set(today(), (Number(store.get(today())) || 0) + 1); paint();
+    } catch (err) {
+      if (err.name === 'AbortError') render(out, reply + '\n(Stopped)');
+      else { out.textContent = err.message; ta.value = text; }
+    }
+    clearInterval(timer); bot.querySelector('.st').remove();
+    stop = null; send.innerHTML = ic('up'); send.setAttribute('aria-label', 'Send');
+  };
+  paint(); draw();
+  window.addEventListener('lumen-session', () => { left = null; if (app.hidden) return; note.textContent = ''; askLeft(); if (!cur && !stop && log.querySelector('.hi')) draw(); });
+  window.LumenAI = {
+    // The AI page was opened: today's count, and the box ready to type in
+    shown() { paint(); if (onLumen()) askLeft(); if (matchMedia('(pointer: fine)').matches) setTimeout(() => ta.focus(), 50); },
+    // From the search box (Ctrl+K): a new conversation with Lumen AI
+    ask(text) { if (stop) return; model = LUMEN; store.set('nk_model', 'lumen'); cur = null; paint(); draw(); ta.value = text; q('.ask').requestSubmit(); }
+  };
+  new MutationObserver(sync).observe(view, { attributes: true, attributeFilter: ['class'] }); sync();
 })();
 </script>
 </body>
