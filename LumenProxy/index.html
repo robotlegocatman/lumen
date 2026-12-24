@@ -5242,6 +5242,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                     <div class="lux-pill" id="shopLuxBalance">✦ 100 Lux</div>
                     <button type="button" class="lux-daily-btn" id="shopDailyBtn">Claim Daily +100 Lux</button>
                     <button type="button" class="lux-daily-btn" id="shopGiftBtn" title="Give some of your Lux to someone"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg> Gift Lux</button>
+                    <button type="button" class="lux-daily-btn" id="shopBoardBtn" title="Who has the most Lux and messages"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg> Leaderboard</button>
                 </div>
             </div>
 
@@ -5366,6 +5367,7 @@ html:not(.lumen-xmas-season) .wallpaper-opt[data-wp-id="christmas"] {
                         </div>
                     </div>
                     <div class="dc-scroll-list">
+                        <button type="button" class="dc-voice-ch-btn" id="dcBoardBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg><span>Leaderboard</span></button>
                         <div class="dc-section-cap">TEXT CHANNELS</div>
                         <div id="chatChannelList">
                             <button type="button" class="chat-channel-btn active" data-channel="general"># general-chat</button>
@@ -8737,6 +8739,96 @@ function getLoadingDurationMs() { return 0; }
             return fetch(url, { cache: 'no-store' });
         }
 
+        // Game thumbnails: small copies of every cover and cloud game icon, in a few pack files on Lumen's own site
+        // (Scramjet/game-thumbs/, made by tools/game-thumbs). Opening Games downloads all of them once (about 10 MB) and
+        // keeps them in this browser's Cache Storage (lumen-thumbs); after that they show with no requests. People who
+        // have played games before get them soon after Lumen opens. A picture that isn't in the packs (a game added
+        // since they were made) loads the way described under "Covers" below.
+        const gameThumbs = (() => {
+            const BASE = new URL('Scramjet/game-thumbs/', location.href).href, INDEX = BASE + 'index.json';
+            const store = ('caches' in window) ? caches.open('lumen-thumbs-v1').catch(() => null) : Promise.resolve(null);
+            const kept = async url => { const c = await store; try { const hit = c && await c.match(url); return hit ? await hit.blob() : null; } catch (e) { return null; } };
+            const keep = async (url, blob) => { const c = await store; if (c) await c.put(url, new Response(blob)).catch(() => {}); };
+            let packs = [], where = new Map(), text = '';       // where: picture -> [its pack, start, length]
+            const asked = new Map(), got = new Map(), urls = new Map();   // pack file -> promise of it / it; picture -> blob: URL
+            const keyOf = url => url.startsWith(GN_COVER + '/') ? 'gn/' + url.slice(GN_COVER.length + 1).replace(/[?#].*$/, '') : url;
+
+            function use(t) {
+                const list = JSON.parse(t).packs, map = new Map();
+                for (const p of list) for (const [key, at, len] of p.items) map.set(key, [p, at, len]);
+                packs = list; where = map; text = t;
+            }
+            async function refresh() {
+                const r = await fetch(INDEX, { cache: 'no-cache' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const t = await r.text();
+                if (t === text) return;
+                use(t);
+                await keep(INDEX, new Blob([t], { type: 'application/json' }));
+                const c = await store, now = new Set(packs.map(p => BASE + p.file).concat(INDEX));   // packs that were replaced
+                if (c) for (const q of await c.keys()) if (!now.has(q.url)) c.delete(q);
+            }
+            let ready = null;
+            const start = () => ready || (ready = (async () => {
+                const saved = await kept(INDEX);
+                if (saved) { try { use(await saved.text()); refresh().catch(() => {}); return; } catch (e) {} }
+                await refresh();
+            })().catch(e => { ready = null; throw e; }));
+
+            // Three downloads at a time, in the order they were asked for, so the top of the page comes first.
+            let busy = 0;
+            const line = [];
+            const turn = () => new Promise(r => { if (busy < 3) { busy++; r(); } else line.push(r); });
+            const next = () => { const r = line.shift(); if (r) r(); else busy--; };
+            function pack(p) {
+                if (!asked.has(p.file)) asked.set(p.file, (async () => {
+                    const url = BASE + p.file;
+                    let b = await kept(url);
+                    if (!b || b.size !== p.size) {
+                        await turn();
+                        try {
+                            const r = await fetch(url, { cache: 'no-store' });
+                            if (!r.ok) throw new Error('HTTP ' + r.status);
+                            b = await r.blob();
+                        } finally { next(); }
+                        if (b.size !== p.size) throw new Error('not a whole pack');
+                        keep(url, b);
+                    }
+                    got.set(p.file, b);
+                    return b;
+                })().catch(e => { setTimeout(() => asked.delete(p.file), 30000); throw e; }));   // tried again later, not by every card
+                return asked.get(p.file);
+            }
+            function cut(key) {   // the picture's blob: URL, if its pack is here
+                if (urls.has(key)) return urls.get(key);
+                const w = where.get(key), b = w && got.get(w[0].file);
+                if (!b) return null;
+                const u = URL.createObjectURL(b.slice(w[1], w[1] + w[2], 'image/webp'));
+                urls.set(key, u);
+                return u;
+            }
+            return {
+                now: url => urls.get(keyOf(url)) || null,   // shown before on this page
+                had: async () => !!(await kept(INDEX)),
+                async get(url) {   // null: no small copy
+                    const key = keyOf(url);
+                    try { await start(); const w = where.get(key); if (w) await pack(w[0]); } catch (e) { return null; }
+                    return cut(key);
+                },
+                async all() {
+                    await start();
+                    await Promise.all(packs.map(pack));
+                    // The full-size covers kept before there were small ones.
+                    const old = await caches.open(GN_COVER_STORE);
+                    for (const q of await old.keys()) if (where.has(keyOf(q.url))) old.delete(q);
+                }
+            };
+        })();
+        window.addEventListener('load', () => setTimeout(async () => {
+            const plays = gameList(GAME_RECENT_KEY).length || gameList(GAME_FAVS_KEY).length || await gameThumbs.had();
+            if (plays && !(navigator.connection && navigator.connection.saveData)) gameThumbs.all().catch(() => {});
+        }, 5000));
+
         // Covers: fetched over Wisp a few at a time as they scroll into view, and kept in this browser's Cache Storage
         // (lumen-covers), so the next visit shows them straight away instead of fetching them all over Wisp again.
         const gnCoverCache = new Map();
@@ -8781,6 +8873,24 @@ function getLoadingDurationMs() { return 0; }
             pumpCovers();
         }, { rootMargin: '300px' }) : null;
         function setGnCover(img, url, fail) {
+            const small = gameThumbs.now(url);
+            if (small) { img.src = small; return; }
+            img.__thumb = { url, fail };
+            if (thumbObserver) thumbObserver.observe(img); else showThumb(img);
+        }
+        function showThumb(img) {
+            const { url, fail } = img.__thumb;
+            gameThumbs.get(url).then(src => {
+                if (src) img.src = src; else if (img.isConnected) setBigCover(img, url, fail);
+            });
+        }
+        // Only the pictures on screen and a few rows around it: setting up all 900 at once takes half a second.
+        const thumbObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => entries.forEach(en => {
+            if (!en.isIntersecting) return;
+            thumbObserver.unobserve(en.target);
+            showThumb(en.target);
+        }), { rootMargin: '900px', scrollMargin: '900px' }) : null;   // scrollMargin: inside scrolling panels too
+        function setBigCover(img, url, fail) {
             if (!gnWisp() || !gnCoverObserver) { img.src = url; return; }
             img.__gnCover = { img, url, fail };
             gnCoverObserver.observe(img);
@@ -8821,12 +8931,20 @@ function getLoadingDurationMs() { return 0; }
         async function loadGnMath() {
             const grid = document.getElementById('gamesGrid');
             if (gnLoaded && gnZones.length) return renderGnGames(document.getElementById('gamesSearch').value);
-            grid.innerHTML = '<p style="color:#9a9aa6">Loading library…</p>';
             // GN-Math edits zones.json by hand and sometimes breaks it (on 2026-12-07 an entry lost its "},", and
             // iPhone Safari showed "The string did not match the expected pattern"). So: parse it; if that fails,
             // repair the usual slips; if that fails too, use the last list that worked in this browser.
             // The saved copy's key doesn't start with lumen_, so settings sync leaves it alone.
             const GN_SAVED = 'gnmath_zones_last_good';
+            // That saved list shows straight away; the new one replaces it once it's here, if it's different.
+            let saved = '';
+            await null;   // setView('games') can run before the rest of this script has
+            try {
+                const l = JSON.parse(localStorage.getItem(GN_SAVED) || 'null');
+                if (Array.isArray(l) && l.length) { gnZones = l; gnLoaded = true; saved = JSON.stringify(l); }
+            } catch (e) {}
+            if (saved) renderGnGames(document.getElementById('gamesSearch').value);
+            else grid.innerHTML = '<p style="color:#9a9aa6">Loading library…</p>';
             const parseList = (text) => {
                 try { const l = JSON.parse(text); if (Array.isArray(l)) return l; } catch (e) {}
                 // Each game is "  {" ... "  }," at two spaces. A game line that follows one that never closed gets
@@ -8849,22 +8967,24 @@ function getLoadingDurationMs() { return 0; }
                 throw new Error(how + ': not a game list (' + text.length + ' characters)');
             };
             try {
+                let fresh;
                 try {
-                    gnZones = await readList(await gnFetch(GN_ZONES_URL), gnWisp() ? 'Wisp' : 'GitHub');
+                    fresh = await readList(await gnFetch(GN_ZONES_URL), gnWisp() ? 'Wisp' : 'GitHub');
                 } catch (first) {
                     log('Games: ' + first.message + '; trying GitHub directly', 'warn');
-                    try { gnZones = await readList(await fetch(GN_ZONES_URL, { cache: 'no-store' }), 'GitHub'); }
+                    try { fresh = await readList(await fetch(GN_ZONES_URL, { cache: 'no-store' }), 'GitHub'); }
                     catch (second) {
-                        let saved = null;
-                        try { saved = JSON.parse(localStorage.getItem(GN_SAVED) || 'null'); } catch (e) {}
-                        if (!Array.isArray(saved) || !saved.length) throw new Error(first.message + ' / ' + second.message);
+                        if (!saved) throw new Error(first.message + ' / ' + second.message);
                         log('Games: ' + second.message + '; showing the last list that loaded', 'warn');
-                        gnZones = saved;
+                        return;
                     }
                 }
-                try { localStorage.setItem(GN_SAVED, JSON.stringify(gnZones)); } catch (e) { /* full: skip */ }
+                const text = JSON.stringify(fresh);
+                if (text === saved) return;
+                try { localStorage.setItem(GN_SAVED, text); } catch (e) { /* full: skip */ }
+                gnZones = fresh;
                 gnLoaded = true;
-                renderGnGames(document.getElementById('gamesSearch').value);
+                if (gamesMode !== 'cloud') renderGnGames(document.getElementById('gamesSearch').value);
             } catch (err) {
                 grid.innerHTML = `<p style="color:#f87171">Failed to load games: ${err.message}</p>`;
             }
@@ -9009,7 +9129,7 @@ function getLoadingDurationMs() { return 0; }
             renderGnChips();
             q = q.toLowerCase().trim();
             grid.innerHTML = '';
-            if (gnCoverObserver) gnCoverObserver.disconnect(); // old cards are gone
+            if (gnCoverObserver) { gnCoverObserver.disconnect(); thumbObserver.disconnect(); } // old cards are gone
             gnCoverQueue.length = 0;
             renderGameShelves();
             const list = gnZones.filter(z => z.id !== -1 && gnInCat(z) && (!q || String(z.name || '').toLowerCase().includes(q)));
@@ -9086,6 +9206,7 @@ function getLoadingDurationMs() { return 0; }
         function loadGamesView() {
             applyGamesMode();
             if (gamesMode === 'cloud') { loadCloudGames(); cmWarmUp(); } else loadGnMath();
+            gameThumbs.all().catch(() => {});   // the rest of them, after the ones on screen
         }
         document.querySelectorAll('#view-games .games-mode-btn').forEach(b => b.addEventListener('click', () => {
             if (b.dataset.mode === gamesMode) return;
@@ -9387,7 +9508,7 @@ function getLoadingDurationMs() { return 0; }
             const q = document.getElementById('gamesSearch').value.toLowerCase().trim();
             const list = cmGames.filter(g => (cmCat === 'all' || cmCats(g).indexOf(cmCat) >= 0) &&
                 (!q || String(g.title).toLowerCase().indexOf(q) >= 0));
-            if (gnCoverObserver) gnCoverObserver.disconnect(); // the cards it was watching are gone
+            if (gnCoverObserver) { gnCoverObserver.disconnect(); thumbObserver.disconnect(); } // the cards they were watching are gone
             gnCoverQueue.length = 0;
             renderGameShelves();
             grid.textContent = '';
@@ -19946,6 +20067,8 @@ body.sidebar-collapsed .lh-rail .rail-engine-pill { opacity: 0 !important; point
             if (hdrTitle) hdrTitle.textContent = 'Lumen Official';
             if (hdrSub) hdrSub.textContent = 'Community Server';
         }
+        const boardBtn = document.getElementById('dcBoardBtn');
+        if (boardBtn) boardBtn.hidden = !!customSrv;   // it's about Lumen Official's channels
 
         renderCustomServerRail();
         renderCategorizedChannels();
@@ -22500,6 +22623,168 @@ body:has(#browserFrame.open:not(.closing)) #globalRail.lh-rail:focus-within {
 })();
 </script>
 
+<style id="lumen-board">
+/* The leaderboard window (uses the Gift Lux window's frame, .lgf-*). */
+/* --lumen- colors stay the same in the Light theme (it turns the others): dark text on the medals and the picked tab. */
+.lbd-card { display: flex; flex-direction: column; overflow: hidden;
+  --lumen-lbd-ink: #1c1206; --lumen-lbd-gold: #facc15; --lumen-lbd-silver: #cfcfd6; --lumen-lbd-bronze: #d9965f; }
+.lbd-card .lgf-head { margin-bottom: 14px; }
+.lbd-card .lgf-head svg { color: #facc15; }
+.lbd-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(127, 127, 140, 0.14); margin-bottom: 12px; }
+.lbd-tab { flex: 1; height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--muted, #9a9aa6); font-weight: 700; font-size: 0.86rem; cursor: pointer; }
+.lbd-tab:hover { color: var(--text, #fff); }
+.lbd-tab[aria-selected="true"] { background: linear-gradient(135deg, #facc15, #f59e0b); color: var(--lumen-lbd-ink); }
+.lbd-list { flex: 1 1 auto; height: 430px; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 8px 8px 0; outline: none;
+  scrollbar-width: thin; scrollbar-color: rgba(127, 127, 140, 0.5) transparent; }
+.lbd-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 7px 10px; border: 0; border-radius: 12px; background: transparent;
+  color: var(--text, #fff); text-align: left; font: inherit; }
+button.lbd-row { cursor: pointer; }
+button.lbd-row:hover, button.lbd-row:focus-visible { background: rgba(127, 127, 140, 0.16); outline: none; }
+.lbd-row.me { background: rgba(250, 204, 21, 0.11); }
+.lbd-rank { flex: 0 0 30px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 0.86rem; font-weight: 800;
+  color: var(--muted, #9a9aa6); font-variant-numeric: tabular-nums; }
+.lbd-rank.r1, .lbd-rank.r2, .lbd-rank.r3 { color: var(--lumen-lbd-ink); }
+.lbd-rank.r1 { background: var(--lumen-lbd-gold); }
+.lbd-rank.r2 { background: var(--lumen-lbd-silver); }
+.lbd-rank.r3 { background: var(--lumen-lbd-bronze); }
+.lbd-who { flex: 1; min-width: 0; }
+.lbd-name { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; font-weight: 700; white-space: nowrap; }
+.lbd-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.lbd-name .lumen-nametag, .lbd-name .lumen-streak { flex-shrink: 0; }
+.lbd-at { font-size: 0.74rem; color: var(--muted, #9a9aa6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbd-n { font-weight: 800; font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lbd-foot { border-top: 1px solid var(--border, rgba(255,255,255,0.09)); margin-top: 10px; padding-top: 10px; }
+.lbd-note { font-size: 0.74rem; color: var(--muted, #9a9aa6); margin-top: 8px; }
+.lbd-msg { padding: 60px 12px; text-align: center; color: var(--muted, #9a9aa6); font-size: 0.88rem; }
+.lbd-msg button { display: block; margin: 14px auto 0; }
+#dcBoardBtn { margin: 4px 0 10px !important; }
+#dcBoardBtn[hidden] { display: none !important; }
+#dcBoardBtn svg { color: #facc15; flex-shrink: 0; }
+#shopBoardBtn { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-height: 640px) { .lbd-list { height: 300px; } }
+@media (max-height: 480px) {
+  .lbd-card { padding: 12px 16px; }
+  .lbd-card .lgf-head, .lbd-tabs { margin-bottom: 6px; }
+  .lbd-tab { height: 28px; }
+  .lbd-note, .lbd-foot .lbd-at { display: none; }
+  .lbd-foot { margin-top: 4px; padding-top: 6px; }
+  .lbd-foot .lbd-row { min-height: 36px; padding-block: 3px; }
+}
+</style>
+<script>
+/* The leaderboard: who has the most Lux, and who has sent the most messages in Lumen Official's channels (router
+   src/chat.js, GET leaderboard; one request has both). Opened from the shop, the top of Lumen Official's channel list
+   and Ctrl+K. Clicking someone opens their profile card. */
+(function initLumenBoard() {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const fmt = n => Number(n || 0).toLocaleString();
+    const TABS = {
+        lux: { name: 'Lux', n: v => '✦ ' + fmt(v), note: 'Ranked by how much Lux people have right now.', none: 'Nobody has any Lux yet.', out: 'You have no Lux right now' },
+        chats: { name: 'Chats', n: v => fmt(v) + (v === 1 ? ' message' : ' messages'), note: 'Counts messages in Lumen Official’s channels, not DMs or other servers.', none: 'No messages yet.', out: 'You haven’t sent any messages yet' }
+    };
+    const TROPHY = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/><path d="M12 14v4M8 21h8M10 18h4"/></svg>';
+    let back = null, data = null, tab = 'lux';
+    function close() {
+        if (!back) return;
+        const b = back; back = null;
+        closeProfileCard();
+        b.classList.remove('show');
+        setTimeout(() => b.remove(), 200);
+    }
+    const rankTag = r => '<span class="lbd-rank' + (r <= 3 ? ' r' + r : '') + '">' + r + '</span>';
+
+    function rowFor(p, me) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'lbd-row' + (me && me.id === p.id ? ' me' : '');
+        const eq = profileCosmetics(p, false);
+        el.innerHTML = rankTag(p.rank)
+            + '<span class="lumen-pfp-wrap sm">' + (eq.accessory ? '<span class="lumen-pfp-acc">' + (eq.accessory.svg || '') + '</span>' : '')
+            + '<span class="chat-avatar' + (eq.effect ? ' ' + eq.effect.cssClass : '') + '"></span></span>'
+            + '<span class="lbd-who"><span class="lbd-name"><span class="' + [eq.color && eq.color.cssClass, eq.font && eq.font.cssClass].filter(Boolean).join(' ') + '">' + esc(shownName(p)) + '</span>'
+            + profileRoleBadge(p) + '</span>' + (p.displayName ? '<span class="lbd-at" style="display:block">@' + esc(p.username) + '</span>' : '') + '</span>'
+            + '<span class="lbd-n">' + TABS[tab].n(p.n) + '</span>';
+        applyChatAvatar(el.querySelector('.chat-avatar'), p.avatar, shownName(p));
+        el.addEventListener('click', e => { e.stopPropagation(); openProfileCard(p.id, el.querySelector('.lbd-n')); });
+        return el;
+    }
+
+    function draw() {
+        if (!back) return;
+        const t = TABS[tab], list = back.querySelector('.lbd-list'), foot = back.querySelector('.lbd-foot');
+        back.querySelectorAll('.lbd-tab').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
+        list.setAttribute('aria-labelledby', 'lbdTab-' + tab);
+        if (!data) return;
+        const d = data[tab], me = getSupabase().lumen.user();
+        list.innerHTML = '';
+        if (d.top.length) d.top.forEach(p => list.appendChild(rowFor(p, me)));
+        else list.innerHTML = '<div class="lbd-msg">' + t.none + '</div>';
+        list.scrollTop = 0;
+        foot.hidden = false;
+        foot.innerHTML = (d.me.rank ? '<div class="lbd-row me">' + rankTag(d.me.rank) + '<span class="lbd-who"><span class="lbd-name"><span>You</span></span><span class="lbd-at">out of '
+            + fmt(d.people) + (d.people === 1 ? ' person' : ' people') + '</span></span><span class="lbd-n">' + t.n(d.me.n) + '</span></div>'
+            : '<div class="lbd-row"><span class="lbd-who">' + t.out + '.</span></div>') + '<div class="lbd-note">' + t.note + '</div>';
+    }
+
+    function say(text, button, act) {
+        const list = back.querySelector('.lbd-list');
+        list.innerHTML = '<div class="lbd-msg">' + esc(text) + (button ? '<button type="button" class="lux-daily-btn">' + esc(button) + '</button>' : '') + '</div>';
+        if (button) list.querySelector('button').addEventListener('click', act);
+    }
+
+    async function load() {
+        const b = back;
+        if (!getSupabase().lumen.signedIn()) { say('Sign in to Lumen Chat to see the leaderboard.', 'Sign in', () => { close(); setView('chat'); }); return; }
+        say('Loading…');
+        const r = await getSupabase().lumen.call('leaderboard');
+        if (back !== b) return;
+        if (r.error || !r.data || !r.data.lux) { say((r.error && r.error.message) || 'Couldn’t load the leaderboard.', 'Try again', load); return; }
+        data = r.data;
+        draw();
+    }
+
+    function open(which) {
+        if (back) close();
+        if (TABS[which]) tab = which;
+        data = null;
+        back = document.createElement('div');
+        back.className = 'lgf-back';
+        back.innerHTML = '<div class="lgf-card lbd-card" role="dialog" aria-modal="true" aria-labelledby="lbdTitle">'
+            + '<div class="lgf-head">' + TROPHY + '<h2 id="lbdTitle">Leaderboard</h2><button type="button" class="lgf-x" aria-label="Close">✕</button></div>'
+            + '<div class="lbd-tabs" role="tablist">' + Object.entries(TABS).map(([k, t]) => '<button type="button" class="lbd-tab" role="tab" id="lbdTab-' + k + '" aria-controls="lbdList" data-tab="' + k + '">' + t.name + '</button>').join('') + '</div>'
+            + '<div class="lbd-list" id="lbdList" role="tabpanel" tabindex="-1"></div><div class="lbd-foot" hidden></div></div>';
+        document.body.appendChild(back);
+        const mine = back;
+        requestAnimationFrame(() => mine.classList.add('show'));
+        const pick = k => { tab = k; closeProfileCard(); draw(); };
+        back.querySelectorAll('.lbd-tab').forEach(b => {
+            b.addEventListener('click', () => pick(b.dataset.tab));
+            b.addEventListener('keydown', e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                pick(tab === 'lux' ? 'chats' : 'lux');
+                back.querySelector('.lbd-tab[data-tab="' + tab + '"]').focus();
+            });
+        });
+        back.addEventListener('click', e => { if (e.target === mine) close(); });
+        back.querySelector('.lgf-x').addEventListener('click', close);
+        back.querySelector('.lbd-list').addEventListener('scroll', () => closeProfileCard(), { passive: true });
+        draw();
+        back.querySelector('.lbd-tab[data-tab="' + tab + '"]').focus();
+        load();
+    }
+    // Escape closes the profile card first, then this. (Not when the Gift Lux window is on top.)
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !back || document.querySelector('.pf-pop')) return;
+        if ([...document.querySelectorAll('.lgf-back')].pop() === back) close();
+    }, true);
+
+    window.LumenBoard = { open };
+    document.getElementById('shopBoardBtn')?.addEventListener('click', () => open('lux'));
+    document.getElementById('dcBoardBtn')?.addEventListener('click', () => open('chats'));
+})();
+</script>
+
 <script id="lumen-engine-status">
 // ---- Engine status dots: green when an engine can run right now, red when it can't (hover a dot for why), grey
 // while checking. An engine is up when this browser can run it (service workers, and shared workers for Ultraviolet
@@ -23089,6 +23374,7 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
         { title: 'Lumen AI', words: 'ai chatbot ask lumen ai assistant', run: () => setView('ai') },
         { title: 'Chat', words: 'chat messages friends servers dm', run: () => setView('chat') },
         { title: 'Shop', words: 'shop lux store cosmetics buy daily', run: () => setView('shop') },
+        { title: 'Leaderboard', words: 'leaderboard top ranking rank most lux messages chats', run: () => window.LumenBoard && window.LumenBoard.open() },
         { title: 'Profile', words: 'profile account me avatar', run: () => setView('profile') },
         { title: 'Media', words: 'media movies tv vm', run: () => setView('vm') },
         { title: 'Settings', words: 'settings options preferences theme cloak panic', run: () => { const b = $('lhSettings'); if (b) b.click(); } },
@@ -23199,7 +23485,7 @@ body.low-detail .lp-backdrop { -webkit-backdrop-filter: none; backdrop-filter: n
                 img.alt = ''; img.referrerPolicy = 'no-referrer';
                 if (it.fav && !it.img) img.className = 'fav';
                 img.onerror = () => { img.remove(); ic.innerHTML = it.ic || esc(it.initials || ''); };
-                img.src = it.img || it.fav;
+                if (it.img) setGnCover(img, it.img, img.onerror); else img.src = it.fav;
                 ic.appendChild(img);
             } else ic.innerHTML = it.ic || esc(it.initials || '');
             const txt = document.createElement('span');
