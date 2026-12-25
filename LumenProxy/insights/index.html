@@ -289,6 +289,22 @@
     <div class="bars" id="aiTop"></div>
   </section>
 
+  <!-- The AI page's other models, which run on Nook (ai.nook in GET /~chat/insights/chat). The browser reports each answer. -->
+  <section class="card" id="nookStats" hidden aria-labelledby="nookStatsTitle">
+    <h2 id="nookStatsTitle">Nook models <small>the other models on the AI page</small></h2>
+    <div class="tiles top">
+      <div><div class="tile-label">Questions today</div><div class="tile-value" id="nookToday">–</div><div class="tile-sub">since 00:00 UTC</div></div>
+      <div><div class="tile-label">Last 7 days</div><div class="tile-value" id="nookWeek">–</div><div class="tile-sub" id="nookWeekSub"></div></div>
+      <div><div class="tile-label">Most used</div><div class="tile-value" id="nookBest">–</div><div class="tile-sub" id="nookBestSub"></div></div>
+    </div>
+    <p class="note">Counts answered questions only: not who asked or what they asked. Each person’s browser reports them, so the numbers are approximate. Counting began when this section was added.</p>
+    <h3 class="sub">Last 14 days <small>questions per day (UTC)</small></h3>
+    <div id="nookDaysChart"></div>
+    <details><summary>Numbers as a table</summary><table id="nookDaysTable"></table></details>
+    <h3 class="sub">Models <small>last 7 days</small></h3>
+    <div class="bars" id="nookModels"></div>
+  </section>
+
   <!-- Visitors, from Google Analytics (GET /~chat/insights/ga; router/src/analytics.js) -->
   <div id="ga" hidden>
     <div style="display:flex;flex-direction:column;gap:20px">
@@ -739,8 +755,27 @@
     $('aiStats').hidden = false;
   }
 
+  // The Nook models on the AI page: questions per day and which models people pick.
+  function renderNook(k) {
+    if (!k) return;
+    var week = k.days.slice(7).reduce(function (n, d) { return n + d.questions; }, 0), best = k.models[0];
+    $('nookToday').textContent = fmt(k.days[13].questions);
+    $('nookWeek').textContent = fmt(week);
+    $('nookWeekSub').textContent = 'about ' + fmt(Math.round(week / 7)) + ' a day';
+    $('nookBest').textContent = best.week ? best.name : '–';
+    $('nookBestSub').textContent = best.week ? Math.round(best.week / week * 100) + '% of the last 7 days' : 'no questions yet';
+    columns($('nookDaysChart'), k.days.map(function (d) {
+      var dt = new Date(d.day + 'T00:00:00Z');
+      return { v: d.questions, short: dt.toLocaleDateString([], { month: 'numeric', day: 'numeric', timeZone: 'UTC' }),
+        long: dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) };
+    }), { unit: 'questions', tick: function (i, len) { return i % 2 === (len - 1) % 2; } });
+    table($('nookDaysTable'), ['Day (UTC)', 'Questions'], k.days.slice().reverse().map(function (d) { return [d.day, fmt(d.questions)]; }));
+    bars($('nookModels'), k.models.filter(function (m) { return m.week; }).map(function (m) { return { name: m.name, requests: m.week, more: fmt(m.today) + ' today' }; }), false, 'questions', 'No one has asked a Nook model yet.');
+    $('nookStats').hidden = false;
+  }
+
   function loadChat() {
-    return api('insights/chat').then(function (c) { renderChat(c); renderAi(c.ai); }).catch(function (e) {
+    return api('insights/chat').then(function (c) { renderChat(c); renderAi(c.ai); renderNook(c.ai && c.ai.nook); }).catch(function (e) {
       $('chatStats').hidden = false;
       $('r2Note').textContent = e.message;
       $('r2Note').className = 'error';

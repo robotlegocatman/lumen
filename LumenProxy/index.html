@@ -24720,6 +24720,8 @@ body:has(#browserFrame.open:not(.closing)) #nk{display:none}
       if (!cur) { cur = { id: Date.now(), title: (text || 'Image').slice(0, 40), m: [] }; chats.unshift(cur); chats = chats.slice(0, 20); }
       cur.m.push({ role: 'user', content: text || '(image)' }, { role: 'assistant', content: reply });
       store.set('nk_chats', JSON.stringify(chats)); list();
+      // For the insights page: which model answered, nothing else (text/plain: no extra preflight request)
+      if (!lumen) fetch(LUMEN_CHAT_BASE + 'ai/nook', { method: 'POST', keepalive: true, headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ model: model[1] }) }).catch(() => {});
       if (!lumen && !key) store.set(today(), (Number(store.get(today())) || 0) + 1); paint();
     } catch (err) {
       if (err.name === 'AbortError') render(out, reply + '\n(Stopped)');
